@@ -23,9 +23,9 @@ namespace BattleOptions
     // The fix, for the player's own steps (walk, dash, ship, chocobo at the speed GetMoveSpeed gives;
     // scripted moves at other speeds are left alone so cutscene timing doesn't change):
     //  * a step's time is set so the player moves an even number of pixels a frame: the nearest of
-    //    1, 2, 1/2, 2/3, 3/4 ... (p/q, q <= 4) px a frame at the game's frame rate. Walking at 60 fps:
-    //    1 px a frame, 16 frames a tile (the SNES's own walk, 10% slower than the PR's 0.24 s); dash
-    //    2 px a frame (the SNES's Sprint Shoes).
+    //    1, 2, 4, 8 (dividing the 16 px tile) or 1/2, 1/3, 1/4 px a frame at the game's frame rate.
+    //    Walking at 60 fps: 1 px a frame, 16 frames a tile (the SNES's own walk, 10% slower than the
+    //    PR's 0.24 s); dash 2 px a frame (the SNES's Sprint Shoes; also Brave New World's 0.1 s dash).
     //  * the step's timer counts whole frames (deltaTime rounded to frames, so a dropped frame
     //    still counts) instead of the frame's measured time, which wobbles by a millisecond or two
     //    and flips the rounding;
@@ -219,10 +219,27 @@ namespace BattleOptions
             float d = Math.Max(Math.Abs(b.x - a.x), Math.Abs(b.y - a.y));   // the longer axis, px
             if (d <= 0f) return;
             float v = d / (t * fps);   // px a frame now
-            // whole pixels a frame (1, 2, 3 ...), or a pixel every 2-4 frames; nothing in between (4/3 px
-            // a frame, Brave New World's 0.2 s walk, is 1, 1, 2: still a judder)
+            // whole pixels a frame that divide the step (16 px: 1, 2, 4 or 8), the nearest to the game's
+            // speed, or a pixel every 2-4 frames; nothing in between (4/3 px a frame, Brave New World's 0.2 s
+            // walk, is 1, 1, 2: a judder; 3 px, its 0.1 s dash, is 3, 3, 3, 3, 3, 1 a tile: the Deck,
+            // 2026-11-29). BNW's dash is 2 px a frame, as its walk is 1.
             int bestP, bestQ;
-            if (v >= 0.75f) { bestP = Math.Max(1, (int)Math.Round(v)); bestQ = 1; }
+            if (v >= 0.75f)
+            {
+                int steps = (int)Math.Round(d);
+                bestP = Math.Max(1, (int)Math.Round(v));
+                if (steps >= 1 && Math.Abs(d - steps) < 0.01f)
+                {
+                    double best = double.MaxValue;
+                    for (int px = 1; px <= steps; px++)
+                    {
+                        if (steps % px != 0) continue;
+                        double off = Math.Abs(Math.Log(px / (double)v));
+                        if (off < best - 1e-9) { best = off; bestP = px; }
+                    }
+                }
+                bestQ = 1;
+            }
             else { bestP = 1; bestQ = Math.Min(4, Math.Max(2, (int)Math.Round(1f / v))); }
             float shaped = d * bestQ / (bestP * fps);
             if (Math.Abs(shaped - t) > 1e-5f) { p.moveTime = shaped; Shaped++; }
