@@ -12,7 +12,7 @@ namespace BattleOptions
     static class Settings
     {
         internal static ConfigFile File;
-        internal static ConfigEntry<bool> Pause, CastBars, EnemyAtb, EnemyHp, EnemyMp, EnemyStatus, EnemyElements, EnemyItems, FreeRespec, SnesArt;
+        internal static ConfigEntry<bool> Pause, CastBars, EnemyAtb, EnemyHp, EnemyMp, EnemyStatus, EnemyElements, EnemyItems, EnemyGlow, FreeRespec, SnesArt;
 
         internal static void Bind(ConfigFile cfg)
         {
@@ -34,6 +34,8 @@ namespace BattleOptions
                 "While the cursor is on an enemy: its elemental weaknesses, resistances, absorptions and immunities, and the statuses it is immune to. Config menu: Enemy Weaknesses.");
             EnemyItems = cfg.Bind("Settings", "EnemyStealDrop", false,
                 "While the cursor is on an enemy: what can be stolen from it and what it drops. Config menu: Enemy Steal/Drop.");
+            EnemyGlow = cfg.Bind("Settings", "EnemyStatusGlow", true,
+                "An enemy under Stop, Slow or Haste gets a pulsing outline in red, yellow or green (the colours its ATB gauge takes). Config menu: Enemy Status Glow.");
             FreeRespec = cfg.Bind("Settings", "FreeElRespec", false,
                 "Brave New World only: on the esper screen's EL row, Shortcut (Q) twice refunds every EL that character has spent, for free, to spend again. " +
                 "Config menu: Free EL Respec (shown only with Brave New World).");
@@ -76,6 +78,8 @@ namespace BattleOptions
         internal const string EnemyStatusHelp = "When you target an enemy, show the status effects on it now.";
         internal const string EnemyElementsHelp = "When you target an enemy, show its elemental weaknesses, resistances and immunities, and the statuses it is immune to.";
         internal const string EnemyItemsHelp = "When you target an enemy, show what you can steal from it and what it drops.";
+        internal const string EnemyGlowName = "Enemy Status Glow";
+        internal const string EnemyGlowHelp = "Outline an enemy under Stop, Slow or Haste in red, yellow or green.";
         internal const string FreeRespecName = "Free EL Respec";
         internal const string SnesArtName = "SNES Graphics";
         internal const string SnesArtHelp = "Show the original SNES sprites, portraits and monsters. Changes at the next map or battle.";

@@ -94,8 +94,18 @@ namespace BattleOptions
         }
 
         // every frame while the SNES layer is on
+        // a test machine's switch: BepInEx/BattleOptions/snes_tiles_on.txt turns map tiles and battle backgrounds on there
+        // while they're off for players (the Deck, 2026-11-29: the user's "deploy to deck please")
+        static bool markerChecked;
+
         internal static void Update()
         {
+            if (!markerChecked)
+            {
+                markerChecked = true;
+                try { if (File.Exists(Path.Combine(SnesArt.Dir, "snes_tiles_on.txt"))) { Enabled = SnesBattleBg.Enabled = true; Kit.Info("[snes maps] snes_tiles_on.txt: map tiles and battle backgrounds on"); } }
+                catch (Exception) { }
+            }
             if (!Enabled) return;
             if (!ready)
             {

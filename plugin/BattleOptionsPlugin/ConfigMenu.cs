@@ -31,7 +31,8 @@ namespace BattleOptions
         internal const int EnemyHpType = 7103, EnemyElementsType = 7104, EnemyItemsType = 7105, EnemyStatusType = 7106;
         internal const int FreeRespecType = 7107;   // Brave New World's ELs only
         internal const int SnesArtType = 7108;      // FF6 with the player's SNES ROM only (SnesArt.cs)
-        internal const int EnemyMpType = 7109;      // the last of ours (Ours)
+        internal const int EnemyMpType = 7109;
+        internal const int EnemyGlowType = 7110;    // the last of ours (Ours)
         internal const int Wait = 0, Active = 1, Pause = 2;            // Battle Mode's choices
         internal static int RowsAdded, MenusSeen;
         static bool BnwNatb => AppDomain.CurrentDomain.GetData("pr.bnw.natb") is bool on && on;
@@ -66,13 +67,14 @@ namespace BattleOptions
             (EnemyHpType, () => Settings.EnemyHp, Words.EnemyHpName, Words.EnemyHpHelp, () => true),
             (EnemyMpType, () => Settings.EnemyMp, Words.EnemyMpName, Words.EnemyMpHelp, () => true),
             (EnemyStatusType, () => Settings.EnemyStatus, Words.EnemyStatusName, Words.EnemyStatusHelp, () => true),
+            (EnemyGlowType, () => Settings.EnemyGlow, Words.EnemyGlowName, Words.EnemyGlowHelp, () => true),
             (EnemyElementsType, () => Settings.EnemyElements, Words.EnemyElementsName, Words.EnemyElementsHelp, () => EnemyInfo.ElementsOffered),
             (EnemyItemsType, () => Settings.EnemyItems, Words.EnemyItemsName, Words.EnemyItemsHelp, () => true),
             (FreeRespecType, () => Settings.FreeRespec, Words.FreeRespecName, Words.FreeRespecHelp, () => BnwEspers),
             (SnesArtType, () => Settings.SnesArt, Words.SnesArtName, Words.SnesArtHelp, () => SnesArt.Offered),
         };
 
-        static bool Ours(int type) => type >= CastBarsType && type <= EnemyMpType;
+        static bool Ours(int type) => type >= CastBarsType && type <= EnemyGlowType;
 
         static int OurRow(int type)
         {

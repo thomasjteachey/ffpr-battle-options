@@ -85,9 +85,11 @@ namespace BattleOptions
                 int a = Ptr3(rom, LayoutPtrs + 3 * idx[l]);
                 var raw = Lzss(rom, FileOffset(Bank(LayoutBase + a)));
                 int need = map.W[l] * map.H[l];
-                if (raw.Length < need) continue;
+                if (raw.Length == 0) continue;
+                // a layout shorter than the map (airship decks 6/10/13: 32x16 under 32x32) leaves the rest tile 0,
+                // as tools/snes_maps.py layout_rows pads it
                 map.Layouts[l] = new byte[need];
-                Array.Copy(raw, map.Layouts[l], need);
+                Array.Copy(raw, map.Layouts[l], Math.Min(need, raw.Length));
             }
             // tools/snes_rooms.py look(): four 7-bit graphics sets, the BG1 tileset ((word 11) >> 2 & 0x7F), BG2 (byte 12 >> 1)
             uint g = (uint)(p[7] | p[8] << 8 | p[9] << 16 | p[10] << 24);

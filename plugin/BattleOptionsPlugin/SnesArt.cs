@@ -71,6 +71,7 @@ namespace BattleOptions
                 applied = false;
             }
             if (applied) SnesMaps.Update();
+            ArtSwap.Tick();   // what's on screen put right for a while after a switch
         }
 
         // the folder's art, drawn again unless its stamp says it was drawn from this ROM with this map: null or the error

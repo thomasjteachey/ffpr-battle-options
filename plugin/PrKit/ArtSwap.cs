@@ -66,6 +66,18 @@ namespace PrKit
         static readonly HashSet<IntPtr> ours = new HashSet<IntPtr>();
         // every sprite made here (served or shadowed by a later layer): never mistaken for the game's original
         static readonly HashSet<IntPtr> made = new HashSet<IntPtr>();
+        // Switched off live (2026-11-29, BO's SNES Graphics on the Deck: white portraits, SNES sprites kept): a preloaded
+        // address the game never loaded itself has no original to put back, and much of the game reads completeAssetDic
+        // (GetAssetData) without loading again. So such addresses are asked of the game again (RequestLoadAssetBundle, by
+        // the path list's group + key), and for a while after a change what's on screen (UI Images, SpriteRenderers)
+        // showing a sprite made here for an address no longer served gets the game's (or, switched on, ours) (SwapOnScreen).
+        static readonly Dictionary<IntPtr, string> madeFor = new Dictionary<IntPtr, string>();       // a made sprite -> its address
+        static readonly Dictionary<IntPtr, string> gameFor = new Dictionary<IntPtr, string>();       // the game's sprite -> its address
+        static readonly Dictionary<IntPtr, (SpriteAtlas Atlas, string Frame)> copies = new Dictionary<IntPtr, (SpriteAtlas, string)>();   // atlas frames handed out
+        static readonly HashSet<string> reloading = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        static readonly Dictionary<IntPtr, (UnityEngine.UI.Image Image, string Address)> watched = new Dictionary<IntPtr, (UnityEngine.UI.Image, string)>();
+        static float swapUntil = -1f;
+        public static int Swapped;
         sealed class Layer
         {
             public string Name, Folder;
@@ -187,19 +199,22 @@ namespace PrKit
                 foreach (var e in AllEntries())
                     if (e.Sprite != null && !e.Sprite.WasCollected && e.Sprite) ours.Add(e.Sprite.Pointer);
                 Served = AtlasServed = 0;
-                int replaced = 0, restored = 0;
+                int replaced = 0, restored = 0, asked = 0;
                 var dic = ResourceManager.Instance?.completeAssetDic;
                 if (dic != null)
                 {
-                    // addresses no longer ours: the game's own asset back (or gone, to be loaded again)
+                    // addresses no longer ours: the game's own asset back (or gone, and asked of the game again)
+                    WatchImages(old);
                     foreach (var addr in old.Keys)
                     {
                         if (sprites.ContainsKey(addr) || !dic.ContainsKey(addr)) continue;
                         if (originals.TryGetValue(addr, out var orig) && orig != null) dic[addr] = orig;
-                        else dic.Remove(addr);
+                        else { dic.Remove(addr); reloading.Add(addr); }
                         originals.Remove(addr);
                         restored++;
                     }
+                    reloading.RemoveWhere(a => sprites.ContainsKey(a));
+                    asked = RequestOriginals(ResourceManager.Instance);
                     // addresses the game already holds, and preloaded entries the game
                     // may fetch from another cache without calling CheckCompleteAsset
                     foreach (var kv in sprites)
@@ -217,15 +232,17 @@ namespace PrKit
                         var cur = dic[kv.Key];
                         if (cur != null && cur.Pointer == spr.Pointer) continue;              // already this one
                         bool curOurs = cur != null && (ours.Contains(cur.Pointer) || made.Contains(cur.Pointer));
-                        if (!originals.ContainsKey(kv.Key) && !curOurs) originals[kv.Key] = cur;
+                        if (!originals.ContainsKey(kv.Key) && !curOurs) { originals[kv.Key] = cur; NoteGame(cur, kv.Key); }
                         dic[kv.Key] = spr;
                         replaced++;
                     }
                 }
                 var names = string.Join(", ", layers.ConvertAll(l => l.Name == "" ? "base" : l.Name));
                 Last = $"{(layer.Name == "" ? "base" : layer.Name)}: {(on ? folder : "off")}; layers [{names}]: {sprites.Count} sprites, " +
-                       $"{atlases.Count} atlases; {replaced} loaded assets replaced, {restored} restored; {clock.ElapsedMilliseconds} ms";
+                       $"{atlases.Count} atlases; {replaced} loaded assets replaced, {restored} restored ({asked} asked of the game again); {clock.ElapsedMilliseconds} ms";
+                swapUntil = Time.realtimeSinceStartup + 20f;
             }
+            SwapOnScreen();
             RefreshUiImages();
             Kit.Info($"{Tag} {Last}");
             return Last;
@@ -267,6 +284,155 @@ namespace PrKit
                 }
             }
             catch (Exception ex) { Hooks.WarnOnce("art UI image", ex); }
+        }
+
+        static void NoteGame(Il2CppSystem.Object o, string address)
+        {
+            try { var s = o?.TryCast<Sprite>(); if (s != null) gameFor[s.Pointer] = address; } catch (Exception) { }
+        }
+
+        static void NoteCopy(Sprite copy, SpriteAtlas atlas, string frame)
+        {
+            if (copy == null) return;
+            if (copies.Count > 50000) copies.Clear();
+            copies[copy.Pointer] = (atlas, frame);
+        }
+
+        // UI Images showing a sprite made here for an address about to go: the game may empty them (GetAssetData while
+        // the game's copy loads again), so they're put right once it's in (SwapOnScreen)
+        static void WatchImages(Dictionary<string, Entry> old)
+        {
+            try
+            {
+                foreach (var image in UnityEngine.Object.FindObjectsOfType<UnityEngine.UI.Image>())
+                {
+                    var s = image?.sprite;
+                    if (s != null && madeFor.TryGetValue(s.Pointer, out var addr) && old.ContainsKey(addr) && !sprites.ContainsKey(addr))
+                        watched[image.Pointer] = (image, addr);
+                }
+            }
+            catch (Exception ex) { Hooks.WarnOnce("art watch images", ex); }
+        }
+
+        // the addresses switched off with nothing to put back: the game loads its own again (by the path list's
+        // group + key, as the game's own loaders ask); the count asked
+        static int RequestOriginals(ResourceManager rm)
+        {
+            if (reloading.Count == 0 || rm == null) return 0;
+            int n = 0;
+            try
+            {
+                var data = Il2CppSystem.Asset.AssetBundlePathMatch.Instance?.originalData;
+                if (data == null) return 0;
+                foreach (var g in data)
+                {
+                    if (g.Value == null) continue;
+                    foreach (var k in g.Value)
+                    {
+                        if (k.Value == null || !reloading.Contains(k.Value)) continue;
+                        try { rm.RequestLoadAssetBundle<Sprite>(g.Key, k.Key, false); n++; }
+                        catch (Exception e) { Hooks.WarnOnce("art reload " + k.Value, e); }
+                    }
+                }
+            }
+            catch (Exception e) { Hooks.WarnOnce("art reload", e); }
+            return n;
+        }
+
+        // Call every frame (a layer's owner): for 20 s after a layer change, what's on screen is put right (SwapOnScreen)
+        public static void Tick()
+        {
+            if (swapUntil < 0f) return;
+            if (Time.realtimeSinceStartup > swapUntil) { swapUntil = -1f; lock (gate) watched.Clear(); return; }
+            if (Time.frameCount % 15 == 0) SwapOnScreen();
+        }
+
+        // what a sprite on screen should be now: the game's for an address no longer served (once it's back in
+        // completeAssetDic), ours for one served now, the game's atlas frame for a frame no longer served; null: keep it
+        static Sprite Replacement(Sprite s, Il2CppSystem.Collections.Generic.Dictionary<string, Il2CppSystem.Object> dic)
+        {
+            if (s == null) return null;
+            var p = s.Pointer;
+            if (madeFor.TryGetValue(p, out var addr))
+            {
+                if (sprites.TryGetValue(addr, out var e)) { var mine = Make(addr, e); return mine != null && mine.Pointer != p ? mine : null; }
+                if (addr.IndexOf("Assets/", StringComparison.Ordinal) != 0) return null;   // an atlas frame's master sprite
+                return GameSprite(addr, dic);
+            }
+            if (gameFor.TryGetValue(p, out var addr2) && sprites.TryGetValue(addr2, out var e2)) return Make(addr2, e2);
+            if (copies.TryGetValue(p, out var c))
+            {
+                var atlas = c.Atlas;
+                if (atlas == null || atlas.WasCollected || !atlas) return null;
+                if (atlases.TryGetValue(atlas.name ?? "", out var m) && m.ContainsKey(c.Frame)) return null;
+                return atlas.GetSprite(c.Frame);   // (GetSpritePre lets the game answer: not served now)
+            }
+            return null;
+        }
+
+        static Sprite GameSprite(string addr, Il2CppSystem.Collections.Generic.Dictionary<string, Il2CppSystem.Object> dic)
+        {
+            if (!dic.ContainsKey(addr)) return null;
+            var cur = dic[addr]?.TryCast<Sprite>();
+            if (cur == null || made.Contains(cur.Pointer)) return null;
+            reloading.Remove(addr);
+            gameFor[cur.Pointer] = addr;
+            return cur;
+        }
+
+        static void SwapOnScreen()
+        {
+            var dic = ResourceManager.Instance?.completeAssetDic;
+            if (dic == null) return;
+            try
+            {
+                lock (gate)
+                {
+                    if (madeFor.Count == 0 && copies.Count == 0) return;
+                    foreach (var image in UnityEngine.Object.FindObjectsOfType<UnityEngine.UI.Image>())
+                    {
+                        var s = image.sprite;
+                        var r = s == null && watched.TryGetValue(image.Pointer, out var w) ? GameSprite(w.Address, dic) : Replacement(s, dic);
+                        if (r != null) { image.sprite = r; Swapped++; }
+                    }
+                    foreach (var sr in UnityEngine.Object.FindObjectsOfType<SpriteRenderer>())
+                    {
+                        var r = Replacement(sr.sprite, dic);
+                        if (r != null) { sr.sprite = r; Swapped++; }
+                    }
+                }
+            }
+            catch (Exception ex) { Hooks.WarnOnce("art swap on screen", ex); }
+        }
+
+        // harness: what's on screen now (UI Images and SpriteRenderers: made here / atlas copies / empty)
+        public static string DescribeScreen()
+        {
+            int images = 0, imagesOurs = 0, empty = 0, renderers = 0, renderersOurs = 0, copied = 0;
+            var emptyNames = new List<string>();
+            lock (gate)
+            {
+                foreach (var image in UnityEngine.Object.FindObjectsOfType<UnityEngine.UI.Image>())
+                {
+                    if (!image.isActiveAndEnabled) continue;
+                    images++;
+                    var s = image.sprite;
+                    if (s == null) { empty++; if (emptyNames.Count < 8 && watched.ContainsKey(image.Pointer)) emptyNames.Add(image.gameObject.name); }
+                    else if (madeFor.ContainsKey(s.Pointer)) imagesOurs++;
+                }
+                foreach (var sr in UnityEngine.Object.FindObjectsOfType<SpriteRenderer>())
+                {
+                    if (!sr.isVisible && !sr.enabled) continue;
+                    renderers++;
+                    var s = sr.sprite;
+                    if (s == null) continue;
+                    if (madeFor.ContainsKey(s.Pointer)) renderersOurs++;
+                    else if (copies.ContainsKey(s.Pointer)) copied++;
+                }
+                return $"screen: {images} images ({imagesOurs} made here, {empty} empty; watched empty [{string.Join(", ", emptyNames)}]), " +
+                       $"{renderers} sprite renderers ({renderersOurs} made here, {copied} atlas copies); {reloading.Count} addresses loading again, " +
+                       $"{watched.Count} images watched, {Swapped} swapped, swapping {(swapUntil > 0 ? "on" : "off")}";
+            }
         }
 
         static IEnumerable<Entry> AllEntries()
@@ -517,6 +683,7 @@ namespace PrKit
                 e.Sprite = spr;
                 ours.Add(spr.Pointer);
                 made.Add(spr.Pointer);
+                madeFor[spr.Pointer] = name;
                 return spr;
             }
             catch (Exception ex)
@@ -548,7 +715,7 @@ namespace PrKit
                         if (cur != null && ours.Contains(cur.Pointer)) { __result = true; return; }
                         var spr = Make(addressName, e);
                         if (spr == null) return;
-                        if (!originals.ContainsKey(addressName)) originals[addressName] = cur;
+                        if (!originals.ContainsKey(addressName)) { originals[addressName] = cur; NoteGame(cur, addressName); }
                         dic[addressName] = spr;
                     }
                     else
@@ -584,6 +751,7 @@ namespace PrKit
                     var spr = Make(__instance.name + "/" + name, e);
                     if (spr == null) return true;
                     __result = UnityEngine.Object.Instantiate(spr);
+                    NoteCopy(__result, __instance, name);
                     AtlasServed++;
                     return false;
                 }
@@ -604,7 +772,9 @@ namespace PrKit
                     {
                         var spr = Make(__instance.name + "/" + kv.Key, kv.Value);
                         if (spr == null) return true;
-                        sprites[i++] = UnityEngine.Object.Instantiate(spr);
+                        var copy = UnityEngine.Object.Instantiate(spr);
+                        NoteCopy(copy, __instance, kv.Key);
+                        sprites[i++] = copy;
                     }
                     __result = i;
                     AtlasServed++;

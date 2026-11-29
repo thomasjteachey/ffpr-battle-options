@@ -26,7 +26,7 @@ namespace BattleOptions
         internal static void Register()
         {
             if (SnesArt.Offered) ArtHarness.Register("boart", "SNES Graphics'");   // the kit's ArtSwap inspector
-            Harness.Register("bo", Run, "bo [set <pause|cast|enemy|hp|mp|status|weak|items|respec|snes> <on|off> | snes | snesmap [pr|snes|redo] | walk [frames] | walkfix <on|off> | menu | open | cfg | layout | enemies | info | elements | addstatus [id] | auto | where | battle <party> | find <name>]: Battle Options' state");
+            Harness.Register("bo", Run, "bo [set <pause|cast|enemy|hp|mp|status|glow|weak|items|respec|snes> <on|off> | snes | snesmap [pr|snes|redo] | walk [frames] | walkfix <on|off> | menu | open | cfg | layout | enemies | info | elements | addstatus [id] | auto | where | battle <party> | find <name>]: Battle Options' state");
         }
 
         static string Run(string[] args)
@@ -39,7 +39,7 @@ namespace BattleOptions
                 if (args.Length >= 1 && args[0] == "menu") return ConfigMenu.Describe();
                 if (args.Length >= 1 && args[0] == "snesmap") return SnesMaps.Harness(args);
                 if (args.Length >= 1 && args[0] == "snesbg") return SnesBattleBg.Describe(args);
-                if (args.Length >= 1 && args[0] == "snes") return args.Length > 1 && args[1] == "bodies" ? SnesArt.DescribeBodies() : SnesArt.Describe();
+                if (args.Length >= 1 && args[0] == "snes") return args.Length > 1 && args[1] == "bodies" ? SnesArt.DescribeBodies() : args.Length > 1 && args[1] == "screen" ? ArtSwap.DescribeScreen() : SnesArt.Describe();
                 if (args.Length >= 1 && args[0] == "enemies") return EnemyAtb.Describe();
                 if (args.Length >= 1 && args[0] == "bodies") return EnemyAtb.DescribeBodies();
                 if (args.Length >= 1 && args[0] == "info") return EnemyInfo.Describe();
@@ -103,6 +103,7 @@ namespace BattleOptions
                     else if (args[1] == "weak") Settings.Set(Settings.EnemyElements, on);
                     else if (args[1] == "items") Settings.Set(Settings.EnemyItems, on);
                     else if (args[1] == "status") Settings.Set(Settings.EnemyStatus, on);
+                    else if (args[1] == "glow") Settings.Set(Settings.EnemyGlow, on);
                     else if (args[1] == "respec") Settings.Set(Settings.FreeRespec, on);
                     else if (args[1] == "snes") Settings.Set(Settings.SnesArt, on);
                     else return "set what? pause, cast, enemy, hp, mp, status, weak, items, respec or snes";
@@ -175,6 +176,7 @@ namespace BattleOptions
                 $"cast drawn {CastBars.Drawn} full {CastBars.FullValue} gauge art {(CastBars.GaugeImage?.sprite != null ? CastBars.GaugeImage.sprite.name : "none")}",
                 $"enemy gauges shown {EnemyAtb.Shown} fill {EnemyAtb.Art} in {EnemyAtb.Where}",
                 $"enemy hp {Settings.EnemyHp.Value} (shown {EnemyAtb.HpShown}) mp {Settings.EnemyMp.Value} (shown {EnemyAtb.MpShown}) status {Settings.EnemyStatus.Value} weak {Settings.EnemyElements.Value} items {Settings.EnemyItems.Value} panel '{EnemyInfo.Shown}'",
+                $"glow {Settings.EnemyGlow.Value} lit {EnemyGlow.Lit} '{EnemyGlow.Now}'",
             };
             var bm = BattlePlugManager.Instance();
             var progress = bm?.BattleProgress?.TryCast<BattleProgressATB>();
