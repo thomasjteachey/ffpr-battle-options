@@ -23,8 +23,11 @@ namespace BattleOptions
     //   bo walkfix <on|off>    smooth walking off/on for this run (a before/after; players always have it)
     static class TestCommands
     {
-        internal static void Register() =>
-            Harness.Register("bo", Run, "bo [set <pause|cast|enemy|hp|status|weak|items|respec> <on|off> | walk [frames] | walkfix <on|off> | menu | open | cfg | layout | enemies | info | elements | addstatus [id] | auto | where | battle <party> | find <name>]: Battle Options' state");
+        internal static void Register()
+        {
+            if (SnesArt.Offered) ArtHarness.Register("boart", "SNES Graphics'");   // the kit's ArtSwap inspector
+            Harness.Register("bo", Run, "bo [set <pause|cast|enemy|hp|mp|status|weak|items|respec|snes> <on|off> | snes | walk [frames] | walkfix <on|off> | menu | open | cfg | layout | enemies | info | elements | addstatus [id] | auto | where | battle <party> | find <name>]: Battle Options' state");
+        }
 
         static string Run(string[] args)
         {
@@ -34,6 +37,7 @@ namespace BattleOptions
                     return args.Length > 1 && int.TryParse(args[1], out var wf) ? SmoothWalk.StartLog(wf) : SmoothWalk.Describe();
                 if (args.Length >= 2 && args[0] == "walkfix") { SmoothWalk.On = args[1] == "on"; return $"smooth walking {(SmoothWalk.On ? "on" : "off")}"; }
                 if (args.Length >= 1 && args[0] == "menu") return ConfigMenu.Describe();
+                if (args.Length >= 1 && args[0] == "snes") return args.Length > 1 && args[1] == "bodies" ? SnesArt.DescribeBodies() : SnesArt.Describe();
                 if (args.Length >= 1 && args[0] == "enemies") return EnemyAtb.Describe();
                 if (args.Length >= 1 && args[0] == "bodies") return EnemyAtb.DescribeBodies();
                 if (args.Length >= 1 && args[0] == "info") return EnemyInfo.Describe();
@@ -83,7 +87,7 @@ namespace BattleOptions
                 {
                     var rects = EnemyAtb.Layout(out var why);
                     var parts = new List<string>();
-                    foreach (var (id, r, amount, hp, maxHp) in rects) parts.Add($"enemy {id} at {r.x:0},{r.y:0} {r.width:0}x{r.height:0} {amount:P0} hp {hp}/{maxHp}");
+                    foreach (var (id, r, amount, hp, maxHp, mp, maxMp) in rects) parts.Add($"enemy {id} at {r.x:0},{r.y:0} {r.width:0}x{r.height:0} {amount:P0} hp {hp}/{maxHp} mp {mp}/{maxMp}");
                     return $"screen {UnityEngine.Screen.width}x{UnityEngine.Screen.height}: " + (parts.Count > 0 ? string.Join("; ", parts) : why);
                 }
                 if (args.Length >= 3 && args[0] == "set")
@@ -93,11 +97,13 @@ namespace BattleOptions
                     else if (args[1] == "cast") Settings.Set(Settings.CastBars, on);
                     else if (args[1] == "enemy") Settings.Set(Settings.EnemyAtb, on);
                     else if (args[1] == "hp") Settings.Set(Settings.EnemyHp, on);
+                    else if (args[1] == "mp") Settings.Set(Settings.EnemyMp, on);
                     else if (args[1] == "weak") Settings.Set(Settings.EnemyElements, on);
                     else if (args[1] == "items") Settings.Set(Settings.EnemyItems, on);
                     else if (args[1] == "status") Settings.Set(Settings.EnemyStatus, on);
                     else if (args[1] == "respec") Settings.Set(Settings.FreeRespec, on);
-                    else return "set what? pause, cast, enemy, hp, status, weak, items or respec";
+                    else if (args[1] == "snes") Settings.Set(Settings.SnesArt, on);
+                    else return "set what? pause, cast, enemy, hp, mp, status, weak, items, respec or snes";
                 }
                 return State();
             }
@@ -166,7 +172,7 @@ namespace BattleOptions
                 $"casts held {PauseAtb.ChantsHeld} status held {PauseAtb.ConditionsHeld}",
                 $"cast drawn {CastBars.Drawn} full {CastBars.FullValue} gauge art {(CastBars.GaugeImage?.sprite != null ? CastBars.GaugeImage.sprite.name : "none")}",
                 $"enemy gauges shown {EnemyAtb.Shown} fill {EnemyAtb.Art} in {EnemyAtb.Where}",
-                $"enemy hp {Settings.EnemyHp.Value} (shown {EnemyAtb.HpShown}) status {Settings.EnemyStatus.Value} weak {Settings.EnemyElements.Value} items {Settings.EnemyItems.Value} panel '{EnemyInfo.Shown}'",
+                $"enemy hp {Settings.EnemyHp.Value} (shown {EnemyAtb.HpShown}) mp {Settings.EnemyMp.Value} (shown {EnemyAtb.MpShown}) status {Settings.EnemyStatus.Value} weak {Settings.EnemyElements.Value} items {Settings.EnemyItems.Value} panel '{EnemyInfo.Shown}'",
             };
             var bm = BattlePlugManager.Instance();
             var progress = bm?.BattleProgress?.TryCast<BattleProgressATB>();

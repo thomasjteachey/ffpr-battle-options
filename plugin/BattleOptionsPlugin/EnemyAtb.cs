@@ -27,23 +27,28 @@ namespace BattleOptions
     //
     // Enemy HP (0.3.0): each enemy's HP as a number just above its gauge (where the gauge would be,
     // with Enemy ATB off), in the battle menus' own font. Like the gauge, a KO'd enemy's number keeps
-    // its last value until the death animation starts, then goes. The root here also holds
+    // its last value until the death animation starts, then goes. Enemy MP (0.4.0): the same, its MP
+    // in light blue on the HP's line, after it (or alone); not for an enemy with no MP at all. Both
+    // current only, no "/max" (0.4.0).
+    // The root here also holds
     // EnemyInfo's panel (weaknesses, steal/drop).
     class EnemyAtb : Feature
     {
         internal static int Shown;               // gauges shown this frame (test)
         internal static int HpShown;             // HP numbers shown this frame (test)
+        internal static int MpShown;             // MP numbers shown this frame (test)
         internal static string Art = "plain";    // the fill's look (test)
         internal static string Where = "none";   // where the gauges sit in the battle UI (test, log)
 
         static bool inBattle;
 
-        static readonly List<(int Id, Rect Rect, float Amount, int Hp, int MaxHp)> none = new List<(int, Rect, float, int, int)>();
+        static readonly List<(int Id, Rect Rect, float Amount, int Hp, int MaxHp, int Mp, int MaxMp)> none = new List<(int, Rect, float, int, int, int, int)>();
 
         public override void Update()
         {
             Shown = 0;
             HpShown = 0;
+            MpShown = 0;
             var bm = BattlePlugManager.Instance();
             if (bm == null || !bm.IsBattle())
             {
@@ -55,7 +60,7 @@ namespace BattleOptions
             if (!inBattle) NewBattle();
             inBattle = true;
             WatchActions(bm);
-            bool marks = Settings.EnemyAtb.Value || Settings.EnemyHp.Value;
+            bool marks = Settings.EnemyAtb.Value || Settings.EnemyHp.Value || Settings.EnemyMp.Value;
             if (!marks && !EnemyInfo.Wanted) { Hide(); return; }
             var ui = BattleUIManager.Instance;
             if (ui == null || Hidden(ui) != null || !Ready(ui)) { Hide(); return; }
@@ -68,6 +73,7 @@ namespace BattleOptions
             down.Clear();
             lastAmount.Clear();
             lastHp.Clear();
+            lastMp.Clear();
             tints.Clear();
             lastAction = -100f;
         }
@@ -82,10 +88,10 @@ namespace BattleOptions
         }
 
         // Where each enemy's gauge goes this frame (screen rect, top-left origin), how full it is
-        // (-1: no gauge known) and its HP; why: what hid them all, if nothing is listed.
-        internal static List<(int Id, Rect Rect, float Amount, int Hp, int MaxHp)> Layout(out string why)
+        // (-1: no gauge known), its HP and MP; why: what hid them all, if nothing is listed.
+        internal static List<(int Id, Rect Rect, float Amount, int Hp, int MaxHp, int Mp, int MaxMp)> Layout(out string why)
         {
-            var list = new List<(int, Rect, float, int, int)>();
+            var list = new List<(int, Rect, float, int, int, int, int)>();
             why = null;
             var bm = BattlePlugManager.Instance();
             if (bm == null || !bm.IsBattle()) { why = "no battle"; return list; }
@@ -110,23 +116,27 @@ namespace BattleOptions
                 var body = entity?.CharacterSR?.MeshRenderer;
                 if (body == null || !body.enabled || !body.gameObject.activeInHierarchy || Invisible(body)) continue;
                 float amount;
-                int hp;
+                int hp, mp;
                 if (KnockedOut(enemy, p.CurrentHP, conditions))
                 {
                     // the gauge and HP as they were when the blow landed, until the death animation starts
                     if (Dying(id, entity) || !lastHp.TryGetValue(id, out hp)) continue;
+                    if (!lastMp.TryGetValue(id, out mp)) mp = 0;
                     if (!lastAmount.TryGetValue(id, out amount)) amount = -1f;
                 }
                 else
                 {
                     down.Remove(id);   // alive (again: revived)
                     hp = lastHp[id] = p.CurrentHP;
+                    mp = lastMp[id] = p.CurrentMP;
                     if (gauges.ContainsKey(enemy)) amount = lastAmount[id] = Mathf.Clamp01(gauges[enemy] / max);
                     else amount = -1f;
                 }
                 tints[id] = SafeTint(enemy);
                 int maxHp = 0;
                 try { maxHp = p.ConfirmedMaxHp(); } catch (Exception) { }
+                int maxMp = 0;
+                try { maxMp = p.ConfirmedMaxMp(); } catch (Exception) { }
                 var cam = CameraFor(body.gameObject.layer);
                 if (cam == null) continue;
                 var b = body.bounds;
@@ -138,7 +148,7 @@ namespace BattleOptions
                 float w = Mathf.Clamp(Mathf.Abs(right.x - left.x) * k * 0.6f, 44f * s, 110f * s);
                 float h = Mathf.Max(4f, 7f * s);
                 float y = Screen.height - left.y * k + 3f * s;
-                list.Add((id, new Rect(cx - w / 2f, y, w, h), amount, hp, maxHp));
+                list.Add((id, new Rect(cx - w / 2f, y, w, h), amount, hp, maxHp, mp, maxMp));
             }
             if (list.Count == 0) why = "no enemy shown";
             return list;
@@ -234,6 +244,11 @@ namespace BattleOptions
 
         // KO'd: no HP, or the game's "combat ineffective" check. Both are set when the blow is worked
         // out, at the start of the action that lands it, long before the monster dies on screen.
+        // Not a monster with HP that a battle script made "combat ineffective" on purpose (ConditionType
+        // CombatIneffective, 669, condition 81): FF VI's Ifrit and Shiva carry it the whole fight (sc_b_2009:
+        // the win check skips them, their scripts end it), so the check said KO'd at full HP and they had
+        // no gauge or HP (the user, 2026-11-29, BNW: "why aren't ATB bars and HP numbers showing up for
+        // ifrit and shiva").
         static bool KnockedOut(BattleUnitData unit, int hp, Last.Battle.BattleConditionController conditions)
         {
             if (hp <= 0) return true;
@@ -241,13 +256,28 @@ namespace BattleOptions
             {
                 if (conditions == null) return false;
                 FindConditionChecks(conditions.GetType());
-                return CallCondition(ineffective, conditions, unit);
+                return CallCondition(ineffective, conditions, unit) && !ScriptedIneffective(unit);
             }
             catch (Exception e)
             {
                 Hooks.WarnOnce("enemy gauge KO check", e);
                 return false;
             }
+        }
+
+        // CombatIneffective by name (FF IV / V may number it otherwise, or lack it: then nothing is)
+        static int scriptedType = int.MinValue;
+
+        static bool ScriptedIneffective(BattleUnitData unit)
+        {
+            if (scriptedType == int.MinValue)
+                scriptedType = Enum.TryParse("CombatIneffective", out Last.Defaine.ConditionType t) ? (int)t : -1;
+            if (scriptedType < 0) return false;
+            var list = unit?.BattleUnitDataInfo?.Parameter?.CurrentConditionList;
+            if (list == null) return false;
+            foreach (var c in list)
+                if (c != null && c.ConditionType == scriptedType) return true;
+            return false;
         }
 
         // A KO'd enemy's gauge goes when its death animation starts (the fizzle), not when the blow
@@ -260,6 +290,7 @@ namespace BattleOptions
         static readonly HashSet<int> down = new HashSet<int>();
         static readonly Dictionary<int, float> lastAmount = new Dictionary<int, float>();
         static readonly Dictionary<int, int> lastHp = new Dictionary<int, int>();
+        static readonly Dictionary<int, int> lastMp = new Dictionary<int, int>();
 
         // Stop, Slow and Haste on an enemy's gauge: red, yellow, green, as Brave New World colours the
         // party's bars (the user, 2026-11-28: hasted or slowed enemies gave no clue). The ConditionType
@@ -405,11 +436,18 @@ namespace BattleOptions
                 catch (Exception ex) { anim = ex.GetType().Name; }
                 bool ko = p != null && KnockedOut(e, p.CurrentHP, conditions);
                 var body = entity?.CharacterSR?.MeshRenderer;
+                var conds = new List<string>();
+                try
+                {
+                    var list = p?.CurrentConditionList;
+                    if (list != null) foreach (var c in list) if (c != null) conds.Add($"{c.Id}:{c.ConditionType}");
+                }
+                catch (Exception ex) { conds.Add(ex.GetType().Name); }
                 parts.Add($"enemy {e.UniqueId} hp {p?.CurrentHP} ko {ko} gone {Gone(e, conditions)} " +
                           $"hidden {(body == null ? "no body" : Invisible(body).ToString())} anim {anim} " +
-                          $"down {down.Contains(e.UniqueId)} gauge {listed.Contains(e.UniqueId)}");
+                          $"down {down.Contains(e.UniqueId)} gauge {listed.Contains(e.UniqueId)} conds [{string.Join(" ", conds)}]");
             }
-            parts.Add($"acting {Time.unscaledTime - lastAction < 0.1f} shown {Shown} hp shown {HpShown}" + (why != null ? $" ({why})" : "") +
+            parts.Add($"acting {Time.unscaledTime - lastAction < 0.1f} shown {Shown} hp shown {HpShown} mp shown {MpShown}" + (why != null ? $" ({why})" : "") +
                       $" root {(root != null ? $"{root.activeSelf} [{rootRect.GetSiblingIndex()}]" : "none")} in {Where}");
             return string.Join(" | ", parts);
         }
@@ -460,18 +498,18 @@ namespace BattleOptions
             if (root != null && root.activeSelf) root.SetActive(false);   // Unity's null: gone with the battle UI
         }
 
-        // The root's gauges and HP numbers for this frame's list (the root is shown).
-        static void Place(List<(int Id, Rect Rect, float Amount, int Hp, int MaxHp)> list)
+        // The root's gauges and HP / MP numbers for this frame's list (the root is shown).
+        static void Place(List<(int Id, Rect Rect, float Amount, int Hp, int MaxHp, int Mp, int MaxMp)> list)
         {
             var ui = BattleUIManager.Instance;
             var canvas = ui != null && ui.canvas != null ? ui.canvas.rootCanvas : null;
             var cam = canvas == null || canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;
             TakeArt();
             float s = Screen.height / 720f;
-            bool atb = Settings.EnemyAtb.Value, hpOn = Settings.EnemyHp.Value;
+            bool atb = Settings.EnemyAtb.Value, hpOn = Settings.EnemyHp.Value, mpOn = Settings.EnemyMp.Value;
             float labelH = LineHeight(0.03f);
             int used = 0;
-            foreach (var (id, r, amount, hp, maxHp) in list)
+            foreach (var (id, r, amount, hp, maxHp, mp, maxMp) in list)
             {
                 // the screen rect (top-left origin) in the root's own space (y up)
                 if (!Local(new Vector2(r.xMin, Screen.height - r.yMin), cam, out var topLeft) ||
@@ -497,23 +535,32 @@ namespace BattleOptions
                     if (g.FillImage.color != fill) g.FillImage.color = fill;
                     Shown++;
                 }
-                SetActive(g.Label, hpOn);
-                if (hpOn)
+                bool mpLine = mpOn && (maxMp > 0 || mp > 0);   // not for an enemy with no MP
+                SetActive(g.Label, hpOn || mpLine);
+                if (hpOn || mpLine)
                 {
                     // just above the gauge, or where the gauge would be
                     g.Label.anchoredPosition = new Vector2(0f, gauge ? o + labelH * 0.05f : -h);
                     g.Label.sizeDelta = new Vector2(Mathf.Max(w * 2f, labelH * 8f), labelH);
                     int size = Mathf.Max(8, Mathf.RoundToInt(labelH * 0.9f));
                     if (g.LabelText.fontSize != size) g.LabelText.fontSize = size;
-                    var text = maxHp > 0 ? $"{hp}/{maxHp}" : hp.ToString();
+                    // one line: HP in red, then MP in light blue. Current values only, no "/max"
+                    // (the user, 2026-11-29: "i don't want my hp or mp to show the max values anymore
+                    // for the enemies", "so then you can put the hp and mp on one row")
+                    string text = hpOn ? $"<color={HpColor}>{hp}</color>" : null;
+                    if (mpLine) text = (text != null ? text + "  " : "") + $"<color={MpColor}>{mp}</color>";
                     if (g.LabelValue != text) g.LabelText.text = g.LabelValue = text;
-                    HpShown++;
+                    if (hpOn) HpShown++;
+                    if (mpLine) MpShown++;
                 }
                 if (!g.Go.activeSelf) g.Go.SetActive(true);
             }
             for (int i = used; i < pool.Count; i++)
                 if (pool[i].Go.activeSelf) pool[i].Go.SetActive(false);
         }
+
+        const string HpColor = "#FF7A7A";   // red: the HP (the user, 2026-11-29: "make the hp red")
+        const string MpColor = "#9CD3FF";   // light blue: the MP
 
         static void SetActive(Component c, bool on)
         {
@@ -666,20 +713,60 @@ namespace BattleOptions
 
         // The fill's look: the first character gauge sprite seen (and its colour), kept. Its sprite
         // can change (a full gauge's), and the enemies' fill shouldn't flicker with it.
+        // Only the sprite's middle (0.4.0): the whole one is a capsule with rounded ends
+        // (UI_Common_ATBgauge02, 176x16), which looked curved squeezed into the enemy gauge's square
+        // frame (the user, 2026-11-29: "the ATB bar is kind of curved despite being in a very rectangle
+        // box"). The middle keeps the game's shading with square ends; without one, the plain fill.
         static Sprite art;
         static Color artColor = Fill;
+        static bool artTaken, artCut;
+
+        static bool Alive(Sprite s)
+        {
+            try { return s != null && s.texture != null; }
+            catch (Exception) { return false; }
+        }
 
         static void TakeArt()
         {
-            if (art != null) return;
+            if (artTaken)
+            {
+                if (!artCut || Alive(art)) return;
+                artTaken = false;   // the atlas went with a battle UI: cut it again from the next one
+                art = null;
+                artColor = Fill;
+                foreach (var g in pool) Paint(g.FillImage);
+            }
             var img = CastBars.GaugeImage;
             var sprite = img != null ? img.sprite : null;
             if (sprite == null) return;
-            art = sprite;
-            artColor = img.color;
-            Art = $"{sprite.name} {sprite.rect.width:0}x{sprite.rect.height:0}";
+            artTaken = true;
+            art = Middle(sprite);
+            artCut = art != null;
+            artColor = art != null ? img.color : Fill;
+            Art = $"{sprite.name} {sprite.rect.width:0}x{sprite.rect.height:0}" +
+                  (art != null ? $", middle {art.rect.width:0}x{art.rect.height:0}" : ", plain (no middle)");
             foreach (var g in pool) Paint(g.FillImage);
             Kit.Info($"[enemy atb] gauge fill: {Art}");
+        }
+
+        // The sprite's middle columns, a cap's width (half its height) off each end and a pixel more,
+        // as a sprite of its own; null if it can't be cut (a tightly packed or too short sprite).
+        static Sprite Middle(Sprite sprite)
+        {
+            try
+            {
+                var tex = sprite.texture;
+                if (tex == null || sprite.packed && sprite.packingMode == SpritePackingMode.Tight) return null;
+                var r = sprite.textureRect;
+                float cap = Mathf.Ceil(r.height / 2f) + 1f;
+                if (r.width < cap * 2f + 4f) return null;
+                var mid = new Rect(r.x + cap, r.y, r.width - cap * 2f, r.height);
+                var s = Sprite.Create(tex, mid, new Vector2(0.5f, 0.5f), sprite.pixelsPerUnit, 0, SpriteMeshType.FullRect);
+                if (s != null) s.name = sprite.name + " (middle)";
+                return s;
+            }
+            catch (Exception e) { Hooks.WarnOnce("enemy atb middle", e); return null; }
         }
 
         static void Paint(UiImage image)

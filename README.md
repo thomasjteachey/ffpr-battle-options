@@ -8,11 +8,13 @@ Battle settings in the game's own **Config** menu, for FINAL FANTASY IV, V and V
 | **Battle Mode** | Wait / Active / **Pause** | Pause is Wait, and all of the battle's time also stops while you choose a command and while an action plays out: every ATB gauge (your party's and the enemies'), every chosen action's cast time and every status timer (Regen, Poison, Stop, Doom...). |
 | **Cast Bars** | Off / On | While a character waits between a chosen command and its action (a spell's cast, an attack's wind-up, Jump's time in the air), their ATB gauge shows the wait left, draining. |
 | **Enemy ATB** | Off / On | Each enemy's ATB gauge is shown under it, behind the battle menus. A defeated enemy's gauge stays until its death animation starts; one that escapes loses it at once. In FINAL FANTASY VI the fill turns red under Stop, yellow under Slow and green under Haste. |
-| **Enemy HP** | Off / On | Each enemy's HP (current / max) just above its ATB gauge, or where the gauge would be with Enemy ATB off. A defeated enemy's number stays until its death animation starts. |
+| **Enemy HP** | Off / On | Each enemy's current HP, in red, just above its ATB gauge, or where the gauge would be with Enemy ATB off. A defeated enemy's number stays until its death animation starts. |
+| **Enemy MP** | Off / On | Each enemy's current MP in light blue, on the same line after its HP (or alone with Enemy HP off). Enemies with no MP at all show none. |
 | **Enemy Status** | Off / On | While the target cursor is on an enemy, a panel at the top right shows the status effects on it now (Poison, Slow, Protect...), updated as they change. |
 | **Enemy Weaknesses** | Off / On | In the same panel: the elements it is weak to, resists, absorbs and is immune to, and the statuses that can't affect it, read live from the game (a mod's own data, and changes in battle such as Tools' "now weak against fire"). |
 | **Enemy Steal/Drop** | Off / On | In the same panel: what the enemy can be stolen (the rare steal marked) and what it drops, from the active mod's own tables; after a successful steal, nothing left. |
 | **Free EL Respec** | Off / On | Brave New World only (the row shows only with it installed): on the esper screen's EL row ("Unspent EL"), press Shortcut (Q on a keyboard; the button that opens the magicite list) twice to refund every EL that character has spent, for free, and spend them again. EP, EL and banked SP stay; current HP/MP drop to the new maximums if needed. |
+| **SNES Graphics** | Off / On | FINAL FANTASY VI only, with your own SNES ROM: the original SNES sprites instead of the Pixel Remaster's (the party and townsfolk on the field and in battle, the menu portraits, the monsters). Put your Final Fantasy III (USA) ROM (1.0 or 1.1, `.sfc` or `.smc`, header or not) in `BepInEx/BattleOptions` and the row appears; the art is drawn from it on your PC the first time it's turned on (about a second, into `BepInEx/BattleOptions/snes_art`). Nothing from the ROM ships with the mod. Switching takes effect at the next map or battle. Map tiles, battle backgrounds, spell effects and menus are still the Pixel Remaster's. |
 
 **Smooth walking** (a fix, always on, no Config row): the Pixel Remasters move the party a little more
 than a pixel a frame, so every few frames a step jumps two pixels and walking stutters. With the mod every
@@ -21,7 +23,7 @@ the unmodded PR), dashing 2, ships and the chocobo evenly too; the time left at 
 into the next; on 60/120 Hz screens the game waits for the refresh (still 60 fps). Scripted moves keep
 their timing.
 
-The Enemy HP, Status, Weaknesses, Steal/Drop and Free EL Respec settings start Off. The Cast Bars, Enemy ATB and enemy rows
+The Enemy HP, MP, Status, Weaknesses, Steal/Drop and Free EL Respec settings start Off. The Cast Bars, Enemy ATB and enemy rows
 sit under the battle settings (after Battle Messages). The choices
 are kept in `BepInEx/config/prmod.battleoptions.cfg`; under Pause the game's own config keeps Wait,
 so removing the mod leaves the game on Wait.

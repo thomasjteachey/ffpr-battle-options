@@ -12,7 +12,7 @@ namespace BattleOptions
     static class Settings
     {
         internal static ConfigFile File;
-        internal static ConfigEntry<bool> Pause, CastBars, EnemyAtb, EnemyHp, EnemyStatus, EnemyElements, EnemyItems, FreeRespec;
+        internal static ConfigEntry<bool> Pause, CastBars, EnemyAtb, EnemyHp, EnemyMp, EnemyStatus, EnemyElements, EnemyItems, FreeRespec, SnesArt;
 
         internal static void Bind(ConfigFile cfg)
         {
@@ -26,6 +26,8 @@ namespace BattleOptions
                 "Each enemy's ATB gauge is shown under it. Config menu: Enemy ATB.");
             EnemyHp = cfg.Bind("Settings", "EnemyHp", false,
                 "Each enemy's HP is shown under it, above its ATB gauge. Config menu: Enemy HP.");
+            EnemyMp = cfg.Bind("Settings", "EnemyMp", false,
+                "Each enemy's MP is shown under it, above its HP (or its ATB gauge). Config menu: Enemy MP.");
             EnemyStatus = cfg.Bind("Settings", "EnemyStatus", false,
                 "While the cursor is on an enemy: the status effects on it now. Config menu: Enemy Status.");
             EnemyElements = cfg.Bind("Settings", "EnemyWeaknesses", false,
@@ -35,6 +37,9 @@ namespace BattleOptions
             FreeRespec = cfg.Bind("Settings", "FreeElRespec", false,
                 "Brave New World only: on the esper screen's EL row, Shortcut (Q) twice refunds every EL that character has spent, for free, to spend again. " +
                 "Config menu: Free EL Respec (shown only with Brave New World).");
+            SnesArt = cfg.Bind("Settings", "SnesGraphics", false,
+                "FINAL FANTASY VI only: the original SNES sprites, portraits and monsters instead of the Pixel Remaster's, drawn from your own " +
+                "FF6/FF3 US SNES ROM in BepInEx/BattleOptions. Config menu: SNES Graphics (shown only when that folder holds the ROM).");
             PublishFreeRespec();
             FreeRespec.SettingChanged += (_, __) => PublishFreeRespec();
         }
@@ -62,15 +67,19 @@ namespace BattleOptions
         internal const string CastBarsHelp = "Show the wait between a chosen command and its action on the character's ATB gauge.";
         internal const string EnemyAtbHelp = "Show each enemy's ATB gauge under it.";
         internal const string EnemyHpName = "Enemy HP";
+        internal const string EnemyMpName = "Enemy MP";
         internal const string EnemyStatusName = "Enemy Status";
         internal const string EnemyElementsName = "Enemy Weaknesses";
         internal const string EnemyItemsName = "Enemy Steal/Drop";
         internal const string EnemyHpHelp = "Show each enemy's HP under it, above its ATB gauge.";
+        internal const string EnemyMpHelp = "Show each enemy's MP under it, above its HP.";
         internal const string EnemyStatusHelp = "When you target an enemy, show the status effects on it now.";
         internal const string EnemyElementsHelp = "When you target an enemy, show its elemental weaknesses, resistances and immunities, and the statuses it is immune to.";
         internal const string EnemyItemsHelp = "When you target an enemy, show what you can steal from it and what it drops.";
         internal const string FreeRespecName = "Free EL Respec";
-        internal const string FreeRespecHelp = "On an esper's EL row, press Shortcut twice to refund every EL that character has spent, for free, and spend them again.";
+        internal const string SnesArtName = "SNES Graphics";
+        internal const string SnesArtHelp = "Show the original SNES sprites, portraits and monsters (from your own SNES ROM). Changes at the next map or battle.";
+        internal const string FreeRespecHelp ="On an esper's EL row, press Shortcut twice to refund every EL that character has spent, for free, and spend them again.";
 
         internal static string On => Msg("MENU_CONFIG_ITEMS_DETAIL_OPTION_1", "On");
         internal static string Off => Msg("MENU_CONFIG_ITEMS_DETAIL_OPTION_2", "Off");

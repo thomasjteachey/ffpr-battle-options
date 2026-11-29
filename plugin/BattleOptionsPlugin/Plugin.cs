@@ -15,6 +15,7 @@ namespace BattleOptions
     //  * Cast Bars: a character's ATB gauge drains through the wait between a chosen command and
     //    its action (CastBars.cs; Brave New World's Wait Gauge, made a setting for every game)
     //  * Enemy ATB: each enemy's ATB gauge under it (EnemyAtb.cs)
+    //  * SNES Graphics (FF6): the original SNES sprites, portraits and monsters from the player's own ROM (SnesArt.cs)
     //  * a fix, not a setting: the field walk's stutter (SmoothWalk.cs: whole pixels a frame, the step
     //    timer in whole frames, no time lost between tiles, vsync on 60/120 Hz screens)
     // The rows: ConfigMenu.cs. The choices live in BepInEx/config/prmod.battleoptions.cfg
@@ -26,7 +27,7 @@ namespace BattleOptions
     public class Plugin : BasePlugin
     {
         public const string Guid = "prmod.battleoptions";
-        public const string Version = "0.3.8";
+        public const string Version = "0.4.0";
         internal static FeatureHost Features;
 
         public override void Load()
@@ -68,12 +69,13 @@ namespace BattleOptions
             Features.Add(new EnemyAtb());
             Features.Add(new EnemyInfo());   // after EnemyAtb: its panel goes in that root
             Features.Add(new SmoothWalk());  // a fix, not a setting: the field walk's stutter
+            Features.Add(new SnesArt());     // FF6 with the player's SNES ROM: the original sprites (SnesArt.cs)
             Features.ApplyAll();
             if (TestRun.Running) TestCommands.Register();
             Lap("hooks");
             AddComponent<BattleOptionsRunner>();
             Lap("runner");
-            Kit.Info($"[settings] Pause {Settings.Pause.Value}, Cast Bars {Settings.CastBars.Value}, Enemy ATB {Settings.EnemyAtb.Value}, Enemy HP {Settings.EnemyHp.Value}, Status {Settings.EnemyStatus.Value}, Weaknesses {Settings.EnemyElements.Value}, Steal/Drop {Settings.EnemyItems.Value}, Free EL Respec {Settings.FreeRespec.Value}");
+            Kit.Info($"[settings] Pause {Settings.Pause.Value}, Cast Bars {Settings.CastBars.Value}, Enemy ATB {Settings.EnemyAtb.Value}, Enemy HP {Settings.EnemyHp.Value}, Enemy MP {Settings.EnemyMp.Value}, Status {Settings.EnemyStatus.Value}, Weaknesses {Settings.EnemyElements.Value}, Steal/Drop {Settings.EnemyItems.Value}, Free EL Respec {Settings.FreeRespec.Value}, SNES Graphics {Settings.SnesArt.Value}");
             Kit.Info($"[load] {clock.Elapsed.TotalSeconds:0.00} s (ms: {string.Join(", ", laps)})");
         }
     }

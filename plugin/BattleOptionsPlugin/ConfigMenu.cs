@@ -20,7 +20,7 @@ namespace BattleOptions
     //  * Battle Mode (type 1): the game's choices Wait (0) and Active (1) are Config.BattleModeIndex and
     //    SystemConfig.ATBBattleType (Wait 0, Active 1). Pause is a third choice (2): the game keeps Wait
     //    (index 0, Wait) and Settings.Pause says the rest.
-    //  * Cast Bars, Enemy ATB, Enemy HP, Enemy Weaknesses, Enemy Steal/Drop: rows of our own after the
+    //  * Cast Bars, Enemy ATB, Enemy HP, Enemy MP, Enemy Weaknesses, Enemy Steal/Drop: rows of our own after the
     //    battle rows (Cast Bars not in FF V), copies of an On/Off row
     //    (Memory cursor position or Continued auto mode) with types of our own; for a type it doesn't
     //    know, every one of the game's switches does nothing (decompiled), so the hooks below do it all.
@@ -30,6 +30,8 @@ namespace BattleOptions
         internal const int CastBarsType = 7101, EnemyAtbType = 7102;   // ours: not one of the game's
         internal const int EnemyHpType = 7103, EnemyElementsType = 7104, EnemyItemsType = 7105, EnemyStatusType = 7106;
         internal const int FreeRespecType = 7107;   // Brave New World's ELs only
+        internal const int SnesArtType = 7108;      // FF6 with the player's SNES ROM only (SnesArt.cs)
+        internal const int EnemyMpType = 7109;      // the last of ours (Ours)
         internal const int Wait = 0, Active = 1, Pause = 2;            // Battle Mode's choices
         internal static int RowsAdded, MenusSeen;
         static bool BnwNatb => AppDomain.CurrentDomain.GetData("pr.bnw.natb") is bool on && on;
@@ -62,13 +64,15 @@ namespace BattleOptions
             (CastBarsType, () => Settings.CastBars, Words.CastBarsName, Words.CastBarsHelp, () => CastBars.Offered),
             (EnemyAtbType, () => Settings.EnemyAtb, Words.EnemyAtbName, Words.EnemyAtbHelp, () => true),
             (EnemyHpType, () => Settings.EnemyHp, Words.EnemyHpName, Words.EnemyHpHelp, () => true),
+            (EnemyMpType, () => Settings.EnemyMp, Words.EnemyMpName, Words.EnemyMpHelp, () => true),
             (EnemyStatusType, () => Settings.EnemyStatus, Words.EnemyStatusName, Words.EnemyStatusHelp, () => true),
             (EnemyElementsType, () => Settings.EnemyElements, Words.EnemyElementsName, Words.EnemyElementsHelp, () => EnemyInfo.ElementsOffered),
             (EnemyItemsType, () => Settings.EnemyItems, Words.EnemyItemsName, Words.EnemyItemsHelp, () => true),
             (FreeRespecType, () => Settings.FreeRespec, Words.FreeRespecName, Words.FreeRespecHelp, () => BnwEspers),
+            (SnesArtType, () => Settings.SnesArt, Words.SnesArtName, Words.SnesArtHelp, () => SnesArt.Offered),
         };
 
-        static bool Ours(int type) => type >= CastBarsType && type <= FreeRespecType;
+        static bool Ours(int type) => type >= CastBarsType && type <= EnemyMpType;
 
         static int OurRow(int type)
         {

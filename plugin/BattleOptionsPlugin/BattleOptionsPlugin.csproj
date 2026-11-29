@@ -6,4 +6,8 @@
   </PropertyGroup>
   <!-- the kit: plugin/PrKit/*.cs, the game's BepInEx + interop references (pr/MODDING.md) -->
   <Import Project="..\PrKit\PrKit.props" />
+  <!-- SNES Graphics' map (tools/snes_art.py: ROM offsets and pose numbers, no game data), read by SnesArt.cs -->
+  <ItemGroup>
+    <EmbeddedResource Include="snes_art.json" LogicalName="snes_art.json" />
+  </ItemGroup>
 </Project>

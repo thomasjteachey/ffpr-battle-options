@@ -241,8 +241,11 @@ namespace PrKit.Ff6
         // the battle's opening, the other way round: a member the mod's formation shows from the start that the
         // PR's battle script hides (sc_b_2009 puts NoSelect on Shiva, who comes in later in vanilla; BNW's
         // Ifrit and Shiva fight together): lifted for the battle's first 4 seconds (the script's own
-        // BattleCondition may come a few frames in). The PR's NotTargeting stays (the mod's AI decides it: FB 06)
-        static readonly int[] HideConditions = { 416, 625, 673, 675 };
+        // BattleCondition may come a few frames in). The PR's NotTargeting stays (the mod's AI decides it: FB 06).
+        // CombatIneffective (669) goes too: the PR keeps Ifrit and Shiva at it all fight (its routine ends the
+        // battle, the win check skips them), so the game never killed them at 0 HP: Ifrit's "I sense a kindred
+        // spirit..." / FB 02 left him standing at 0 HP and the battle went on (the user, 2026-11-29, BNW)
+        static readonly int[] HideConditions = { 416, 625, 669, 673, 675 };
 
         static void StartShows(Fight f)
         {
