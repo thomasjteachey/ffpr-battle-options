@@ -27,6 +27,8 @@ namespace BattleOptions
         const float TickSeconds = 0.5f;   // a change ticks over this long, whatever its size
         const float MaxWait = 30f;        // a popup never shown (collected, or stuck) stops holding after this
         const float HoldSeconds = 4f;     // a change waits this long for its popup
+        const float ActingHoldSeconds = 12f;   // ... or this long while an action plays (Fire Dance: popups 3+ s late)
+        const float ClaimSeconds = 10f;   // a late popup this soon after the number followed the game is already shown
 
         sealed class Popup { public MonoBehaviour View; public int Value; public bool Mp; public float Made; }
 
@@ -38,6 +40,8 @@ namespace BattleOptions
             public float Time = -1f;                // last tick
             public float Since = -1f;               // holding since (a change with no popup yet, or the last popup)
             public int Actual = int.MinValue;       // the game's value last seen (test log)
+            public float Unclaimed;                 // a change shown by following the game, no popup yet (signed)
+            public float UnclaimedAt = -1f;
         }
 
         sealed class Unit
@@ -149,8 +153,20 @@ namespace BattleOptions
                 if (!gone && now - w.Made < MaxWait && !dead) continue;
                 var s = w.Mp ? u.Mp : u.Hp;
                 int max = w.Mp ? maxMp : maxHp;
+                float change = -w.Value;
+                // the number already followed the game to this change (its popup came after the hold): not twice
+                // (the user, 2026-11-29: "when i firedance, the numbers tick down TWICE ... once before the combat
+                // number and once after")
+                if (s.UnclaimedAt >= 0f && now - s.UnclaimedAt < ClaimSeconds && s.Unclaimed != 0f && Mathf.Sign(s.Unclaimed) == Mathf.Sign(change))
+                {
+                    float claimed = Mathf.Sign(change) * Mathf.Min(Mathf.Abs(s.Unclaimed), Mathf.Abs(change));
+                    s.Unclaimed -= claimed;
+                    change -= claimed;
+                    if (TestRun.Running)
+                        Kit.Info($"[enemy hp] popup {w.Value} for unit {Id(unit)}: {Mathf.Abs(claimed):0} of it already shown (the number followed the game first)");
+                }
                 if (s.Time >= 0f)
-                    s.Committed = Mathf.Clamp(s.Committed - w.Value, 0f, max > 0 ? max : float.MaxValue);
+                    s.Committed = Mathf.Clamp(s.Committed + change, 0f, max > 0 ? max : float.MaxValue);
                 s.Since = now;   // a multi-hit's next popup may follow
                 if (s.Time >= 0f) s.Steps.Add(s.Committed);
                 u.Waiting.RemoveAt(i--);
@@ -172,14 +188,16 @@ namespace BattleOptions
 
         // The number keeps its value while a popup is waiting, and for up to HoldSeconds after the game's value
         // moved away from it (the game works the result out 0.7-1.4 s before it makes the popup, which it makes
-        // as it shows it: PC, Ifrit + Shiva, 2026-11-29) or after the last popup shown (a multi-hit's next). A
-        // change no popup ever comes for (a script's) shows once that has passed.
+        // as it shows it: PC, Ifrit + Shiva, 2026-11-29) or after the last popup shown (a multi-hit's next), and
+        // for up to ActingHoldSeconds while an action is still playing (Fire Dance's popups come 1.4-3.1 s after
+        // the change on the PC, later on the Deck). A change no popup ever comes for (a script's) shows once that
+        // has passed.
         static bool Holds(Shown s, int actual, bool waiting, float now)
         {
             if (waiting) return true;
             if (s.Time < 0f || actual == Mathf.RoundToInt(s.Committed)) { s.Since = -1f; return false; }
             if (s.Since < 0f) s.Since = now;
-            return now - s.Since < HoldSeconds;
+            return now - s.Since < (acting ? ActingHoldSeconds : HoldSeconds);
         }
 
         // Ticks to each shown popup's result in turn, then to the game's value: dual wield's two hits tick
@@ -195,7 +213,14 @@ namespace BattleOptions
                 s.Time = now;
                 return actual;
             }
-            if (!hold) s.Committed = actual;
+            if (!hold && Mathf.RoundToInt(s.Committed) != actual)
+            {
+                // shown without its popup: a popup that still comes for it is already on the number
+                if (s.UnclaimedAt < 0f || now - s.UnclaimedAt >= ClaimSeconds) s.Unclaimed = 0f;
+                s.Unclaimed += actual - s.Committed;
+                s.UnclaimedAt = now;
+                s.Committed = actual;
+            }
             float dt = Mathf.Max(0f, now - s.Time);
             s.Time = now;
             float target = s.Steps.Count > 0 ? s.Steps[0] : s.Committed;

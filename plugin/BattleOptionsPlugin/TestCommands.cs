@@ -26,8 +26,13 @@ namespace BattleOptions
         internal static void Register()
         {
             if (SnesArt.Offered) ArtHarness.Register("boart", "SNES Graphics'");   // the kit's ArtSwap inspector
+            if (Game.Current == PrGame.FF6) Ff6Probes();   // units / unithp / cond / act (battle_options_test --hp --act)
             Harness.Register("bo", Run, "bo [set <pause|cast|enemy|hp|mp|status|glow|weak|items|respec|snes> <on|off> | snes | snesmap [pr|snes|redo] | walk [frames] | walkfix <on|off> | menu | open | cfg | layout | enemies | info | elements | addstatus [id] | auto | where | battle <party> | find <name>]: Battle Options' state");
         }
+
+        // the kit's FF VI battle probes; its own method, so FF IV / V never JIT the FF VI types
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        static void Ff6Probes() => PrKit.Ff6.HarnessBattle.Register();
 
         static string Run(string[] args)
         {

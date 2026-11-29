@@ -78,6 +78,7 @@ namespace BattleOptions
             lastHp.Clear();
             lastMp.Clear();
             dyingAt.Clear();
+            koAt.Clear();
             EnemyHpTicker.Clear();
             tints.Clear();
             lastAction = -100f;
@@ -131,6 +132,7 @@ namespace BattleOptions
                     // the gauge as it was when the blow landed, until the death animation starts; the
                     // HP holds until the killing popup shows, ticks to 0, and shows 0 while it dies
                     if (!lastHp.ContainsKey(id)) continue;   // never seen alive
+                    if (!koAt.ContainsKey(id)) koAt[id] = Time.unscaledTime;
                     bool dying = Dying(id, entity);
                     if (dying)
                     {
@@ -145,6 +147,7 @@ namespace BattleOptions
                 {
                     down.Remove(id);   // alive (again: revived)
                     dyingAt.Remove(id);
+                    koAt.Remove(id);
                     lastHp[id] = p.CurrentHP;
                     lastMp[id] = p.CurrentMP;
                     (hp, mp) = EnemyHpTicker.Values(enemy, p.CurrentHP, maxHp, p.CurrentMP, maxMp, false);
@@ -361,6 +364,11 @@ namespace BattleOptions
         // a dying enemy's HP number (0) stays this long after its death animation starts, or until its
         // sprite has faded out, whichever is first
         static readonly Dictionary<int, float> dyingAt = new Dictionary<int, float>();
+        static readonly Dictionary<int, float> koAt = new Dictionary<int, float>();   // when its KO was first seen
+        // A KO with no action playing and no death animation counts as dying only this long after it was seen:
+        // Fire Dance KOs its targets up to ~4 s before its action plays and its popups show (PC, 2026-11-29), and
+        // the number must wait for them (the user: "the numbers tick down TWICE ... once before the combat number")
+        const float KoGraceSeconds = 6f;
         const float DeathLabelSeconds = 1.5f;
 
         // Stop, Slow and Haste on an enemy's gauge: red, yellow, green, as Brave New World colours the
@@ -414,7 +422,8 @@ namespace BattleOptions
         {
             if (down.Contains(id)) return true;
             if (InDeathAnimation(entity)) { down.Add(id); return true; }
-            return Time.unscaledTime - lastAction > 1f;
+            return Time.unscaledTime - lastAction > 1f &&
+                   (!koAt.TryGetValue(id, out var ko) || Time.unscaledTime - ko > KoGraceSeconds);
         }
 
         static void WatchActions(BattlePlugManager bm)
