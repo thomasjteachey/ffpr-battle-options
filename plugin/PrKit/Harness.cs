@@ -411,8 +411,6 @@ namespace PrKit
             Add("encount", Encount, "encount <party>: a random-encounter style battle");
             Add("log", _ => TakeLog(), "log: battle actions since the last log");
             Add("enemyhp", EnemyHp, "enemyhp <hp> [unique]: set the battle's enemies' HP (one by its unique id), so a real hit finishes them");
-            Add("cond", a => CondCommand(a), "cond <ConditionType name or number> [unique] [off]: give the battle's enemies a status (one by its unique id) " +
-                "the game's way (EventCommand.AddConditionEnemy), or take it off; e.g. cond Heist, cond Slow 3, cond Stop 5 off");
             Add("shot", Shot, "shot <file.png> [width [height]] [layers]: the game's picture to a PNG, drawn from its cameras " +
                 "('layers': each off-screen layer too) (a windowless run with graphics: probe_headless.ps1 -Graphics)");
             Add("shotinfo", _ => ShotInfo(), "shotinfo: the screen, every camera (target, viewport), image showing a texture and root canvas (mode, camera): what shot draws");
@@ -1176,42 +1174,6 @@ namespace PrKit
                 done.Add($"{Who(e)} (unique {e.UniqueId}) {p.CurrentHP}");
             }
             return done.Count == 0 ? "no enemy changed" : "enemy HP: " + string.Join(", ", done);
-        }
-
-        // cond: a status on the enemies (the 2026-11-28 status-visuals check: Haste/Slow/Stop on a monster in
-        // one command, no spell to cast). Its own method: a game whose interop lacks a name fails only here
-        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-        static string CondCommand(string[] a)
-        {
-            if (!InBattle) return "error: not in battle";
-            if (a.Length < 1) return "error: cond <ConditionType> [unique] [off]";
-            int type;
-            if (int.TryParse(a[0], out int n)) type = n;
-            else if (Enum.TryParse(a[0], true, out Last.Defaine.ConditionType t)) type = (int)t;
-            else return $"error: no ConditionType {a[0]}";
-            bool off = a.Any(x => x.Equals("off", StringComparison.OrdinalIgnoreCase));
-            int only = a.Length > 1 && int.TryParse(a[1], out int u) ? u : -1;
-            var ec = BattlePlugManager.Instance()?.EventCommand;
-            if (ec == null) return "error: no EventCommand";
-            int id = type;
-            if (off)
-            {
-                // RecoveryConditionEnemy takes the condition's master id (the first row of that type), not its type
-                id = -1;
-                foreach (var kv in Last.Data.Master.MasterManager.Instance.GetList<Last.Data.Master.Condition>())
-                    if (kv.Value != null && kv.Value.ConditionType == type && (id < 0 || kv.Value.Id < id)) id = kv.Value.Id;
-                if (id < 0) return $"error: no condition row of type {type}";
-            }
-            var done = new List<string>();
-            foreach (var e in BattlePlugManager.Instance().GetEnemyUnits() ?? new BattleEnemyData[0])
-            {
-                var p = e?.BattleUnitDataInfo?.Parameter;
-                if (p == null || p.CurrentHP <= 0 || (only >= 0 && e.UniqueId != only)) continue;
-                if (off) ec.RecoveryConditionEnemy(e.UniqueId, id);
-                else ec.AddConditionEnemy(e.UniqueId, type);
-                done.Add($"{Who(e)} (unique {e.UniqueId})");
-            }
-            return done.Count == 0 ? "no enemy changed" : $"condition {type} {(off ? "off" : "on")}: " + string.Join(", ", done);
         }
 
         static string State()

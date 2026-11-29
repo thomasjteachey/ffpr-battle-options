@@ -15,6 +15,8 @@ namespace BattleOptions
     //  * Cast Bars: a character's ATB gauge drains through the wait between a chosen command and
     //    its action (CastBars.cs; Brave New World's Wait Gauge, made a setting for every game)
     //  * Enemy ATB: each enemy's ATB gauge under it (EnemyAtb.cs)
+    //  * a fix, not a setting: the field walk's stutter (SmoothWalk.cs: whole pixels a frame, the step
+    //    timer in whole frames, no time lost between tiles, vsync on 60/120 Hz screens)
     // The rows: ConfigMenu.cs. The choices live in BepInEx/config/prmod.battleoptions.cfg
     // [Settings]; under Pause the game's own config keeps Wait, so removing the mod leaves Wait.
     // It names only the engine code all the Pixel Remasters share (Last.*) and finds each game's own
@@ -24,7 +26,7 @@ namespace BattleOptions
     public class Plugin : BasePlugin
     {
         public const string Guid = "prmod.battleoptions";
-        public const string Version = "0.3.2";
+        public const string Version = "0.3.3";
         internal static FeatureHost Features;
 
         public override void Load()
@@ -65,6 +67,7 @@ namespace BattleOptions
             Features.Add(new CastBars());
             Features.Add(new EnemyAtb());
             Features.Add(new EnemyInfo());   // after EnemyAtb: its panel goes in that root
+            Features.Add(new SmoothWalk());  // a fix, not a setting: the field walk's stutter
             Features.ApplyAll();
             if (TestRun.Running) TestCommands.Register();
             Lap("hooks");

@@ -19,15 +19,20 @@ namespace BattleOptions
     //   bo where               scene, field, script, menus, battle (every ATB PR; the kit's state is FF VI's)
     //   bo battle <party>      a random-encounter battle (the kit's encount needs FF VI's MasterManager)
     //   bo find <name>         the monster parties with a monster of that name
+    //   bo walk <frames>       record the field player's position for that many frames; bo walk: the record
+    //   bo walkfix <on|off>    smooth walking off/on for this run (a before/after; players always have it)
     static class TestCommands
     {
         internal static void Register() =>
-            Harness.Register("bo", Run, "bo [set <pause|cast|enemy|hp|status|weak|items> <on|off> | menu | open | cfg | layout | enemies | info | elements | addstatus [id] | auto | where | battle <party> | find <name>]: Battle Options' state");
+            Harness.Register("bo", Run, "bo [set <pause|cast|enemy|hp|status|weak|items> <on|off> | walk [frames] | walkfix <on|off> | menu | open | cfg | layout | enemies | info | elements | addstatus [id] | auto | where | battle <party> | find <name>]: Battle Options' state");
 
         static string Run(string[] args)
         {
             try
             {
+                if (args.Length >= 1 && args[0] == "walk")
+                    return args.Length > 1 && int.TryParse(args[1], out var wf) ? SmoothWalk.StartLog(wf) : SmoothWalk.Describe();
+                if (args.Length >= 2 && args[0] == "walkfix") { SmoothWalk.On = args[1] == "on"; return $"smooth walking {(SmoothWalk.On ? "on" : "off")}"; }
                 if (args.Length >= 1 && args[0] == "menu") return ConfigMenu.Describe();
                 if (args.Length >= 1 && args[0] == "enemies") return EnemyAtb.Describe();
                 if (args.Length >= 1 && args[0] == "info") return EnemyInfo.Describe();

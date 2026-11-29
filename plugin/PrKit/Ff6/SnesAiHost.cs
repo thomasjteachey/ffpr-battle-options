@@ -93,6 +93,7 @@ namespace PrKit.Ff6
             // BNW's bosses at 0 HP (kept at 1 by UpdateConditionHp_Prefix; their scripts see 0): UniqueId ->
             // the battle time they got there
             public readonly Dictionary<int, double> AtZero = new Dictionary<int, double>();
+            public readonly HashSet<int> ZeroDropped = new HashSet<int>();   // its waiting act dropped since it got to 0 HP
             public readonly HashSet<int> Dying = new HashSet<int>();   // their script let them die
             public readonly HashSet<int> PendingKill = new HashSet<int>();   // FB 0B 07 this pass: dies next frame
             public readonly HashSet<int> EraseOnDeath = new HashSet<int>();   // its death's final attack: the erase-all

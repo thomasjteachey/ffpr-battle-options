@@ -518,7 +518,21 @@ namespace PrKit.Ff6
                 int uid = me.UniqueId;
                 slot = f.Slot.TryGetValue(uid, out int s) ? s : 0;
                 snesId = f.SnesId.TryGetValue(uid, out int sid) ? sid : -1;
-                if (f.Monsters.TryGetValue(uid, out var m) && !f.Hidden.Contains(slot))
+                // a BNW boss held at 0 HP whose death script hasn't run yet (no counter pass came: HP lost to Sap or
+                // poison, or the turn came first): BNW runs it the moment HP hits 0 (DeathCounterFix), before any
+                // turn of its own, so it runs here first; a death it decides takes the turn (the user's Deck,
+                // 2026-11-29: Dadaluma "speeds up", his Slim Jim, then died)
+                if (f.AtZero.ContainsKey(uid) && !f.ZeroCountered.Contains(uid) && f.Monsters.ContainsKey(uid))
+                {
+                    f.ZeroCountered.Add(uid);
+                    try { DeathScript(f, me, false); }
+                    catch (Exception e) { Hooks.WarnOnce("enemy-ai-turn-death-script", e); }
+                }
+                if (Doomed(f, uid))
+                {
+                    if (Verbose) Log($" turn: monster {snesId} slot {slot} is dying: an idle turn");
+                }
+                else if (f.Monsters.TryGetValue(uid, out var m) && !f.Hidden.Contains(slot))
                 {
                     acts = SnesAi.RunMain(m, 4 + slot, new View(f, units));
                     var entries = new List<SnesAiAction>();
@@ -535,7 +549,7 @@ namespace PrKit.Ff6
                     // a fight like theirs only ends by its monsters' final attack: the PR's win check skips them)
                     if (q.Count > 0 && q[0].Item1 == EraseAll && f.AtZero.ContainsKey(uid))
                     {
-                        EraseThroughDeath(f, me);
+                        EraseThroughDeath(f, me, false);   // its own turn being chosen: nothing of its waits
                         q.Clear();
                     }
                 }
@@ -823,6 +837,7 @@ namespace PrKit.Ff6
                     f.AtZero[uid] = f.Clock;
                     f.ZeroCountered.Remove(uid);
                     f.ZeroForced.Remove(uid);
+                    f.ZeroDropped.Remove(uid);
                     if (Verbose) Log($": monster {id} (unique {uid}) at 0 HP: its script decides");
                 }
                 return false;
@@ -849,7 +864,7 @@ namespace PrKit.Ff6
 
         // a held BNW boss's counter section run by the host (no AI pass asked for it): variables, entries
         // (a restore) at once, its first act (an attack, or everyone dying like a boss) queued as a counter
-        static void DeathScript(Fight f, BattleEnemyData ed)
+        static void DeathScript(Fight f, BattleEnemyData ed, bool dropActs = true)
         {
             int uid = ed.UniqueId;
             if (!f.Monsters.TryGetValue(uid, out var m)) return;
@@ -871,18 +886,44 @@ namespace PrKit.Ff6
             if (Verbose) Log(" counter: " + LastCounter);
             // its acts aren't queued (an act queued outside an AI pass never finishes: 2026-11-19); everyone
             // dying like a boss goes through its death (the erase-all as its final attack)
-            if (q.Count > 0 && q[0].ability == EraseAll) EraseThroughDeath(f, ed);
+            if (q.Count > 0 && q[0].ability == EraseAll) EraseThroughDeath(f, ed, dropActs);
         }
 
         // A held boss's "everyone dies like a boss": the PR's erase-all, queued as a counter by a living
         // monster, stages and never finishes (in game 2026-11-19, the Guardian's sixth death); as a final
         // attack it works (BNW's compiled bosses, WC's deaths). So the boss dies the game's way next frame
         // and its final-attack pass queues the erase-all.
-        static void EraseThroughDeath(Fight f, BattleEnemyData ed)
+        static void EraseThroughDeath(Fight f, BattleEnemyData ed, bool dropActs = true)
         {
             if (ed == null) return;
             f.EraseOnDeath.Add(ed.UniqueId);
             f.PendingKill.Add(ed.UniqueId);
+            if (dropActs) DropWaitingActs(ed);
+        }
+
+        // dies next frame (its script said so, or the game's death is under way): no turn of its own any more
+        static bool Doomed(Fight f, int uid) => f.PendingKill.Contains(uid) || f.EraseOnDeath.Contains(uid) || f.Dying.Contains(uid);
+
+        // A BNW boss just held at 0 HP, or one its script just doomed, loses the turn it already had waiting, as the
+        // game's own death would drop it (BattleUtility.RemoveActReady: the waiting stack, its chant, its gauge; the
+        // act playing now and final attacks stay). The death itself comes later (ZeroHpChecks), and without this
+        // the waiting act played first (the user's Deck, 2026-11-29: Dadaluma's Slim Jim, "Dadaluma speeds up",
+        // then he died).
+        static void DropWaitingActs(BattleEnemyData ed)
+        {
+            try
+            {
+                int waiting = 0;
+                var stack = BattlePlugManager.Instance()?.BattleActExection?.BattleActDataStack;
+                if (stack != null)
+                    foreach (var a in stack)
+                        if (a?.AttackUnitData != null && a.AttackUnitData.Pointer == ed.Pointer) waiting++;
+                if (BattleUtility.IsActReady(ed)) BattleUtility.RemoveActReady(ed, true, false, false);   // its gauge too
+                else if (waiting > 0) BattlePlugManager.Instance().BattleActExection.RemoveAct(ed, true);
+                else return;
+                if (Verbose) Log($": unique {ed.UniqueId} at 0 HP or dying: its waiting turn dropped ({waiting} queued)");
+            }
+            catch (Exception e) { Hooks.WarnOnce("enemy-ai-drop-acts", e); }
         }
 
         // tests: a monster brought to 0 HP and the game's own death check on it (what a killing hit ends in)
@@ -964,6 +1005,12 @@ namespace PrKit.Ff6
                 var p = ed.BattleUnitDataInfo?.Parameter;
                 if (p == null) continue;
                 if (p.CurrentHP > 1) { f.AtZero.Remove(ed.UniqueId); continue; }   // healed
+                // the turn it had waiting when the hit took it to 0 HP: BNW runs its death script first (at once,
+                // as a counter), so that turn never comes if the script kills it; here the script may wait seconds
+                // for a counter pass the game doesn't raise for a killing hit (in game 2026-11-29), and the waiting
+                // turn played meanwhile (the user's Deck: Dadaluma's Slim Jim, "Dadaluma speeds up", then he died).
+                // The frame after the hit (the hit's act still playing), the waiting turn goes, its gauge with it.
+                if (f.ZeroDropped.Add(ed.UniqueId)) DropWaitingActs(ed);
                 // no counter or final-attack pass ran its death script (HP lost to poison or a counterattack, a
                 // sleeping boss, or the PR no longer raising those flags for it): BNW still runs it
                 // (c2.asm DeathCounterFix), so the host runs it here and queues its act as a counter
