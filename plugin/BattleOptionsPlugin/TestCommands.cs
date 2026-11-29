@@ -14,10 +14,15 @@ namespace BattleOptions
     //   bo layout              where each enemy's gauge goes (a no-graphics run may never paint)
     //   bo enemies             each enemy's HP, KO, animator state and gauge; where the gauges sit
     //   bo auto                Active mode and the party on auto (a headless battle runs by itself)
+    //   bo info                the target cursor's enemy, the info panel, every enemy's info lines
+    //   bo cfg                 the field menu's Config (the one with battle settings)
+    //   bo where               scene, field, script, menus, battle (every ATB PR; the kit's state is FF VI's)
+    //   bo battle <party>      a random-encounter battle (the kit's encount needs FF VI's MasterManager)
+    //   bo find <name>         the monster parties with a monster of that name
     static class TestCommands
     {
         internal static void Register() =>
-            Harness.Register("bo", Run, "bo [set <pause|cast|enemy> <on|off> | menu | open | layout | enemies | auto]: Battle Options' state");
+            Harness.Register("bo", Run, "bo [set <pause|cast|enemy|hp|status|weak|items> <on|off> | menu | open | cfg | layout | enemies | info | elements | addstatus [id] | auto | where | battle <party> | find <name>]: Battle Options' state");
 
         static string Run(string[] args)
         {
@@ -26,6 +31,8 @@ namespace BattleOptions
                 if (args.Length >= 1 && args[0] == "menu") return ConfigMenu.Describe();
                 if (args.Length >= 1 && args[0] == "enemies") return EnemyAtb.Describe();
                 if (args.Length >= 1 && args[0] == "info") return EnemyInfo.Describe();
+                if (args.Length >= 1 && args[0] == "elements") return EnemyInfo.DescribeNames();
+                if (args.Length >= 1 && args[0] == "addstatus") return EnemyInfo.AddStatus(args.Length > 1 && int.TryParse(args[1], out var sid) ? sid : 0);
                 if (args.Length >= 1 && args[0] == "auto")
                 {
                     // Wait freezes a headless battle (command menus open with nobody to answer)
@@ -53,6 +60,19 @@ namespace BattleOptions
                     menu.ShowBySpecifiedCommandId(Last.Defaine.MenuCommandId.Config, null);
                     return "main menu Config opened";
                 }
+                // FF IV/V: the kit's state and encount commands use FF VI-only members (Integrator.IsMainCoreAlive,
+                // MasterManager.isInitialized), so these use only what every ATB PR has
+                if (args.Length >= 1 && args[0] == "where") return Where();
+                if (args.Length >= 2 && args[0] == "battle" && int.TryParse(args[1], out var pid))
+                {
+                    var fc = UnityEngine.Object.FindObjectOfType<FieldMap>()?.fieldController;
+                    if (fc == null) return "error: not on the field";
+                    var party = EnemyInfo.Row<Last.Data.Master.MonsterParty>(pid);
+                    if (party == null) return $"error: no party {pid}";
+                    fc.Last_Map_IMapEncounter_ExcuteEncount(party, party.BattleBackgroundAssetId);
+                    return $"encounter {pid} started";
+                }
+                if (args.Length >= 2 && args[0] == "find") return Find(string.Join(" ", args, 1, args.Length - 1));
                 if (args.Length >= 1 && args[0] == "layout")
                 {
                     var rects = EnemyAtb.Layout(out var why);
@@ -69,11 +89,60 @@ namespace BattleOptions
                     else if (args[1] == "hp") Settings.Set(Settings.EnemyHp, on);
                     else if (args[1] == "weak") Settings.Set(Settings.EnemyElements, on);
                     else if (args[1] == "items") Settings.Set(Settings.EnemyItems, on);
-                    else return "set what? pause, cast, enemy, hp, weak or items";
+                    else if (args[1] == "status") Settings.Set(Settings.EnemyStatus, on);
+                    else return "set what? pause, cast, enemy, hp, status, weak or items";
                 }
                 return State();
             }
             catch (Exception e) { return "error: " + e; }
+        }
+
+        // bo where: the scene, the field, a script running, the menus there
+        static string Where()
+        {
+            var scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
+            var fm = UnityEngine.Object.FindObjectOfType<FieldMap>();
+            string script = "?";
+            try { script = Last.Interpreter.Integrator.Instance?.scriptName ?? "none"; } catch (Exception) { }
+            int menus = 0;
+            foreach (var m in UnityEngine.Resources.FindObjectsOfTypeAll<Last.UI.KeyInput.MainMenuController>())
+                if (m != null && m.gameObject.scene.IsValid()) menus++;
+            var bm = BattlePlugManager.Instance();
+            bool title = UnityEngine.Object.FindObjectOfType<Last.UI.KeyInput.TitleWindowController>() != null;
+            return $"scene {scene} title {title} field {fm != null} controller {fm?.fieldController != null} script '{script}' " +
+                   $"main menus {menus} battle {bm != null && bm.IsBattle()} time scale {UnityEngine.Time.timeScale} frame {UnityEngine.Time.frameCount}";
+        }
+
+        // bo find <name>: the monster parties with a monster whose name has <name> (Monster1..9 by reflection:
+        // each game has its own count)
+        static string Find(string name)
+        {
+            var mm = Last.Data.Master.MasterManager.Instance;
+            var monsters = mm?.GetList<Last.Data.Master.Monster>();
+            var parties = mm?.GetList<Last.Data.Master.MonsterParty>();
+            if (monsters == null || parties == null) return "error: no master data";
+            var ids = new Dictionary<int, string>();
+            foreach (var kv in monsters)
+            {
+                var n = GameText.Get(kv.Value.MesIdName) ?? "";
+                if (n.IndexOf(name, StringComparison.OrdinalIgnoreCase) >= 0) ids[kv.Key] = n;
+            }
+            var found = new List<string>();
+            var props = new List<System.Reflection.PropertyInfo>();
+            for (int i = 1; i <= 9; i++)
+            {
+                var p = typeof(Last.Data.Master.MonsterParty).GetProperty("Monster" + i);
+                if (p != null) props.Add(p);
+            }
+            foreach (var kv in parties)
+            {
+                var names = new List<string>();
+                foreach (var p in props)
+                    if (p.GetValue(kv.Value) is int m && m > 0 && ids.TryGetValue(m, out var n)) names.Add($"{n} ({m})");
+                if (names.Count > 0) found.Add($"party {kv.Key}: {string.Join(", ", names)}");
+                if (found.Count >= 12) break;
+            }
+            return $"{ids.Count} monsters match; " + (found.Count > 0 ? string.Join(" | ", found) : "no party");
         }
 
         static string State()
@@ -89,7 +158,7 @@ namespace BattleOptions
                 $"casts held {PauseAtb.ChantsHeld} status held {PauseAtb.ConditionsHeld}",
                 $"cast drawn {CastBars.Drawn} full {CastBars.FullValue} gauge art {(CastBars.GaugeImage?.sprite != null ? CastBars.GaugeImage.sprite.name : "none")}",
                 $"enemy gauges shown {EnemyAtb.Shown} fill {EnemyAtb.Art} in {EnemyAtb.Where}",
-                $"enemy hp {Settings.EnemyHp.Value} (shown {EnemyAtb.HpShown}) weak {Settings.EnemyElements.Value} items {Settings.EnemyItems.Value} panel '{EnemyInfo.Shown}'",
+                $"enemy hp {Settings.EnemyHp.Value} (shown {EnemyAtb.HpShown}) status {Settings.EnemyStatus.Value} weak {Settings.EnemyElements.Value} items {Settings.EnemyItems.Value} panel '{EnemyInfo.Shown}'",
             };
             var bm = BattlePlugManager.Instance();
             var progress = bm?.BattleProgress?.TryCast<BattleProgressATB>();

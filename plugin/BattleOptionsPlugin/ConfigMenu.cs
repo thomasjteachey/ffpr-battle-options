@@ -28,7 +28,7 @@ namespace BattleOptions
     {
         internal const int BattleMode = 1, BattleMessage = 3;
         internal const int CastBarsType = 7101, EnemyAtbType = 7102;   // ours: not one of the game's
-        internal const int EnemyHpType = 7103, EnemyElementsType = 7104, EnemyItemsType = 7105;
+        internal const int EnemyHpType = 7103, EnemyElementsType = 7104, EnemyItemsType = 7105, EnemyStatusType = 7106;
         internal const int Wait = 0, Active = 1, Pause = 2;            // Battle Mode's choices
         internal static int RowsAdded, MenusSeen;
         static bool BnwNatb => AppDomain.CurrentDomain.GetData("pr.bnw.natb") is bool on && on;
@@ -59,11 +59,12 @@ namespace BattleOptions
             (CastBarsType, () => Settings.CastBars, Words.CastBarsName, Words.CastBarsHelp, () => CastBars.Offered),
             (EnemyAtbType, () => Settings.EnemyAtb, Words.EnemyAtbName, Words.EnemyAtbHelp, () => true),
             (EnemyHpType, () => Settings.EnemyHp, Words.EnemyHpName, Words.EnemyHpHelp, () => true),
+            (EnemyStatusType, () => Settings.EnemyStatus, Words.EnemyStatusName, Words.EnemyStatusHelp, () => true),
             (EnemyElementsType, () => Settings.EnemyElements, Words.EnemyElementsName, Words.EnemyElementsHelp, () => EnemyInfo.ElementsOffered),
             (EnemyItemsType, () => Settings.EnemyItems, Words.EnemyItemsName, Words.EnemyItemsHelp, () => true),
         };
 
-        static bool Ours(int type) => type >= CastBarsType && type <= EnemyItemsType;
+        static bool Ours(int type) => type >= CastBarsType && type <= EnemyStatusType;
 
         static int OurRow(int type)
         {

@@ -68,6 +68,7 @@ namespace BattleOptions
             down.Clear();
             lastAmount.Clear();
             lastHp.Clear();
+            tints.Clear();
             lastAction = -100f;
         }
 
@@ -123,6 +124,7 @@ namespace BattleOptions
                     if (gauges.ContainsKey(enemy)) amount = lastAmount[id] = Mathf.Clamp01(gauges[enemy] / max);
                     else amount = -1f;
                 }
+                tints[id] = SafeTint(enemy);
                 int maxHp = 0;
                 try { maxHp = p.ConfirmedMaxHp(); } catch (Exception) { }
                 var cam = CameraFor(body.gameObject.layer);
@@ -189,6 +191,52 @@ namespace BattleOptions
         static readonly HashSet<int> down = new HashSet<int>();
         static readonly Dictionary<int, float> lastAmount = new Dictionary<int, float>();
         static readonly Dictionary<int, int> lastHp = new Dictionary<int, int>();
+
+        // Stop, Slow and Haste on an enemy's gauge: red, yellow, green, as Brave New World colours the
+        // party's bars (the user, 2026-11-28: hasted or slowed enemies gave no clue). The ConditionType
+        // names are looked up by name, so a game without one just skips it (FF IV / V / VI share them).
+        static readonly Dictionary<int, Color?> tints = new Dictionary<int, Color?>();
+        internal static readonly Color StopTint = new Color(213 / 255f, 41 / 255f, 41 / 255f);
+        internal static readonly Color SlowTint = new Color(1f, 222 / 255f, 0f);
+        internal static readonly Color HasteTint = new Color(41 / 255f, 213 / 255f, 41 / 255f);
+        static (Last.Defaine.ConditionType Type, Color Tint)[] tintTypes;
+        static bool tintBroken;
+
+        // StatusTint's body names FF6's BattleUnitDataInfo.GetConfirmedConditionType: in a game whose interop
+        // lacks it (the same DLL runs in FF IV / V) it fails as it compiles, which only a caller can catch
+        internal static Color? SafeTint(BattleUnitData unit)
+        {
+            if (tintBroken) return null;
+            try { return StatusTint(unit); }
+            catch (Exception e)
+            {
+                tintBroken = true;
+                Kit.Info($"[enemy atb] no status colours in this game ({e.GetType().Name})");
+                return null;
+            }
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static Color? StatusTint(BattleUnitData unit)
+        {
+            if (tintTypes == null)
+            {
+                var found = new List<(Last.Defaine.ConditionType, Color)>();
+                foreach (var (name, c) in new[] { ("Stop", StopTint), ("Slow", SlowTint), ("Heist", HasteTint) })
+                    if (Enum.TryParse(name, out Last.Defaine.ConditionType t)) found.Add((t, c));
+                tintTypes = found.ToArray();
+                Kit.Info($"[enemy atb] status colours for {found.Count} of 3 statuses (Stop, Slow, Haste)");
+            }
+            try
+            {
+                var have = unit?.BattleUnitDataInfo?.GetConfirmedConditionType();
+                if (have == null) return null;
+                foreach (var (t, c) in tintTypes)
+                    if (have.Contains(t)) return c;
+            }
+            catch (Exception e) { Hooks.WarnOnce("enemy-atb-tint", e); }
+            return null;
+        }
         static float lastAction = -100f;
 
         static bool Dying(int id, BattleSpriteEntity entity)
@@ -352,7 +400,7 @@ namespace BattleOptions
             bool atb = Settings.EnemyAtb.Value, hpOn = Settings.EnemyHp.Value;
             float labelH = LineHeight(0.03f);
             int used = 0;
-            foreach (var (_, r, amount, hp, maxHp) in list)
+            foreach (var (id, r, amount, hp, maxHp) in list)
             {
                 // the screen rect (top-left origin) in the root's own space (y up)
                 if (!Local(new Vector2(r.xMin, Screen.height - r.yMin), cam, out var topLeft) ||
@@ -374,6 +422,8 @@ namespace BattleOptions
                 {
                     g.Fill.anchorMax = new Vector2(amount, 1f);
                     if (g.FillImage.enabled != amount > 0f) g.FillImage.enabled = amount > 0f;
+                    var fill = tints.TryGetValue(id, out var t) && t != null ? t.Value : art != null ? artColor : Fill;
+                    if (g.FillImage.color != fill) g.FillImage.color = fill;
                     Shown++;
                 }
                 SetActive(g.Label, hpOn);

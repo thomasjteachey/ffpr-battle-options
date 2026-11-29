@@ -12,7 +12,7 @@ namespace BattleOptions
     static class Settings
     {
         internal static ConfigFile File;
-        internal static ConfigEntry<bool> Pause, CastBars, EnemyAtb, EnemyHp, EnemyElements, EnemyItems;
+        internal static ConfigEntry<bool> Pause, CastBars, EnemyAtb, EnemyHp, EnemyStatus, EnemyElements, EnemyItems;
 
         internal static void Bind(ConfigFile cfg)
         {
@@ -26,6 +26,8 @@ namespace BattleOptions
                 "Each enemy's ATB gauge is shown under it. Config menu: Enemy ATB.");
             EnemyHp = cfg.Bind("Settings", "EnemyHp", false,
                 "Each enemy's HP is shown under it, above its ATB gauge. Config menu: Enemy HP.");
+            EnemyStatus = cfg.Bind("Settings", "EnemyStatus", false,
+                "While the cursor is on an enemy: the status effects on it now. Config menu: Enemy Status.");
             EnemyElements = cfg.Bind("Settings", "EnemyWeaknesses", false,
                 "While the cursor is on an enemy: its elemental weaknesses, resistances, absorptions and immunities, and the statuses it is immune to. Config menu: Enemy Weaknesses.");
             EnemyItems = cfg.Bind("Settings", "EnemyStealDrop", false,
@@ -52,9 +54,11 @@ namespace BattleOptions
         internal const string CastBarsHelp = "Show the wait between a chosen command and its action on the character's ATB gauge.";
         internal const string EnemyAtbHelp = "Show each enemy's ATB gauge under it.";
         internal const string EnemyHpName = "Enemy HP";
+        internal const string EnemyStatusName = "Enemy Status";
         internal const string EnemyElementsName = "Enemy Weaknesses";
         internal const string EnemyItemsName = "Enemy Steal/Drop";
         internal const string EnemyHpHelp = "Show each enemy's HP under it, above its ATB gauge.";
+        internal const string EnemyStatusHelp = "When you target an enemy, show the status effects on it now.";
         internal const string EnemyElementsHelp = "When you target an enemy, show its elemental weaknesses, resistances and immunities, and the statuses it is immune to.";
         internal const string EnemyItemsHelp = "When you target an enemy, show what you can steal from it and what it drops.";
 

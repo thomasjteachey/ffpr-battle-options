@@ -7,12 +7,13 @@ Battle settings in the game's own **Config** menu, for FINAL FANTASY IV, V and V
 |---|---|---|
 | **Battle Mode** | Wait / Active / **Pause** | Pause is Wait, and all of the battle's time also stops while you choose a command and while an action plays out: every ATB gauge (your party's and the enemies'), every chosen action's cast time and every status timer (Regen, Poison, Stop, Doom...). |
 | **Cast Bars** | Off / On | While a character waits between a chosen command and its action (a spell's cast, an attack's wind-up, Jump's time in the air), their ATB gauge shows the wait left, draining. |
-| **Enemy ATB** | Off / On | Each enemy's ATB gauge is shown under it, behind the battle menus. A defeated enemy's gauge stays until its death animation starts; one that escapes loses it at once. |
+| **Enemy ATB** | Off / On | Each enemy's ATB gauge is shown under it, behind the battle menus. A defeated enemy's gauge stays until its death animation starts; one that escapes loses it at once. In FINAL FANTASY VI the fill turns red under Stop, yellow under Slow and green under Haste. |
 | **Enemy HP** | Off / On | Each enemy's HP (current / max) just above its ATB gauge, or where the gauge would be with Enemy ATB off. A defeated enemy's number stays until its death animation starts. |
-| **Enemy Weaknesses** | Off / On | While the target cursor is on an enemy, a panel at the top right lists the elements it is weak to, resists, absorbs and is immune to, and the statuses that can't affect it, read live from the game (a mod's own data, and changes in battle such as Tools' "now weak against fire"). |
+| **Enemy Status** | Off / On | While the target cursor is on an enemy, a panel at the top right shows the status effects on it now (Poison, Slow, Protect...), updated as they change. |
+| **Enemy Weaknesses** | Off / On | In the same panel: the elements it is weak to, resists, absorbs and is immune to, and the statuses that can't affect it, read live from the game (a mod's own data, and changes in battle such as Tools' "now weak against fire"). |
 | **Enemy Steal/Drop** | Off / On | In the same panel: what the enemy can be stolen (the rare steal marked) and what it drops, from the active mod's own tables; after a successful steal, nothing left. |
 
-The new Enemy HP, Weaknesses and Steal/Drop settings start Off. The Cast Bars, Enemy ATB and enemy rows
+The Enemy HP, Status, Weaknesses and Steal/Drop settings start Off. The Cast Bars, Enemy ATB and enemy rows
 sit under the battle settings (after Battle Messages). The choices
 are kept in `BepInEx/config/prmod.battleoptions.cfg`; under Pause the game's own config keeps Wait,
 so removing the mod leaves the game on Wait.

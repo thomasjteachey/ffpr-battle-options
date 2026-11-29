@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.RegularExpressions;
 using HarmonyLib;
@@ -16,6 +17,7 @@ namespace BattleOptions
 {
     // Enemy Weaknesses and Enemy Steal/Drop: while the target cursor is on one enemy, a panel at the
     // battle screen's top right lists
+    //  * the statuses on it now (Enemy Status, 0.3.2: its parameter's CurrentConditionList),
     //  * its elements by how it takes them (weak, resists = half, absorbs, immune) and the statuses
     //    it can't get (Enemy Weaknesses; each game's element names: the tables below),
     //  * what it can still be stolen and what it drops (Enemy Steal/Drop).
@@ -38,7 +40,7 @@ namespace BattleOptions
     class EnemyInfo : Feature
     {
         internal static bool ElementsOffered => Game.Current == PrGame.FF4 || Game.Current == PrGame.FF5 || Game.Current == PrGame.FF6;
-        internal static bool Wanted => (ElementsOffered && Settings.EnemyElements.Value) || Settings.EnemyItems.Value;
+        internal static bool Wanted => (ElementsOffered && Settings.EnemyElements.Value) || Settings.EnemyItems.Value || Settings.EnemyStatus.Value;
 
         internal static int Hooked;              // target hooks in place (test)
         internal static string Shown = "";       // the panel's text, if shown (test)
@@ -155,6 +157,11 @@ namespace BattleOptions
             var monster = Monster(enemy);
             var name = monster != null ? Plain(GameText.Get(monster.MesIdName)) : "";
             if (name.Length > 0) lines.Add(rich ? $"<b>{name}</b>" : name);
+            if (Settings.EnemyStatus.Value)
+            {
+                var now = Current(enemy.BattleUnitDataInfo?.Parameter);
+                lines.Add(Line("Status", now.Count > 0 ? string.Join(", ", now) : "none"));
+            }
             if (ElementsOffered && Settings.EnemyElements.Value)
             {
                 var p = enemy.BattleUnitDataInfo?.Parameter;
@@ -203,21 +210,43 @@ namespace BattleOptions
             var names = new List<string>();
             var map = p?.ConfirmedResistanceCondtionList();
             if (map == null) return names;
+            // FF V's list also marks the statuses the enemy has now (it can't get them again): a
+            // silenced enemy read "Status immune: Silence" (2026-11-28). Those are on the Status line;
+            // left out by name (the list's keys aren't the status rows' ids there)
+            var now = Current(p);
             foreach (var kv in map)
             {
                 if (kv.Value != 1) continue;
                 string n;
-                if (kv.Key == 5) n = "Death";
-                else if (Unnamed.TryGetValue(kv.Key, out var text)) n = Plain(GameText.Get(text));   // a row without its own name
-                else
-                {
-                    var cond = Master.Get<Condition>(kv.Key);
-                    var key = cond?.MesIdName;
-                    n = key != null && key != "None" ? Plain(GameText.Get(key)) : "";
-                }
+                n = kv.Key == 5 ? "Death" : ConditionName(kv.Key, Row<Condition>(kv.Key));
+                if (n.Length > 0 && !names.Contains(n) && !now.Contains(n)) names.Add(n);
+            }
+            return names;
+        }
+
+        // Enemy Status: the statuses on the enemy now (its parameter's CurrentConditionList, the game's
+        // own list, read again with each refresh), by the same names, once each; KO left out (a KO'd
+        // enemy can't be targeted)
+        static List<string> Current(Last.Data.CharacterParameterBase p)
+        {
+            var names = new List<string>();
+            var list = p?.CurrentConditionList;
+            if (list == null) return names;
+            foreach (var c in list)
+            {
+                if (c == null || c.Id == 5) continue;
+                var n = ConditionName(c.Id, c);
                 if (n.Length > 0 && !names.Contains(n)) names.Add(n);
             }
             return names;
+        }
+
+        // a status's name: the game's text for its row, or for a row named "None" the per-game table above
+        static string ConditionName(int id, Condition row)
+        {
+            if (Unnamed.TryGetValue(id, out var text)) return Plain(GameText.Get(text));
+            var key = row?.MesIdName;
+            return key != null && key != "None" ? Plain(GameText.Get(key)) : "";
         }
 
         // Content ids to names, in slot order, once each; slots after the first marked rare.
@@ -229,7 +258,7 @@ namespace BattleOptions
             {
                 int c = slots[i];
                 if (c <= 0 || !seen.Add(c)) continue;
-                var content = Master.Get<Content>(c);
+                var content = Row<Content>(c);
                 var n = content != null ? Plain(GameText.Get(content.MesIdName)) : "";
                 if (n.Length == 0) n = $"item {c}";
                 names.Add(i > 0 ? $"{n} (rare)" : n);
@@ -237,19 +266,51 @@ namespace BattleOptions
             return names;
         }
 
+        // A master row by id. Not the kit's Master.Get: it asks MasterManager.isInitialized, which FF IV's
+        // build doesn't have (MissingMethodException when the method is compiled, 2026-11-28), so every
+        // status and item name failed there and the panel never showed.
+        internal static T Row<T>(int id) where T : MasterBase
+        {
+            try { return RowOf<T>(id); }
+            catch (Exception) { return null; }
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static T RowOf<T>(int id) where T : MasterBase => MasterManager.Instance?.GetData<T>(id);
+
+        // FF V and VI count a steal per enemy (stealedTargetsDic); FF IV's plug has no such list, only
+        // StealCountMaxByMonster(monster), its own "nothing more to steal" test. Each game's member is
+        // reached in its own method: a member a game lacks fails when its method is compiled, so it
+        // has to stay out of the methods every game runs.
         static bool Stolen(BattleEnemyData enemy, Monster monster)
         {
             try
             {
-                var dic = BattlePlugManager.Instance()?.BattleStealItemPlug?.stealedTargetsDic;
-                int key = monster.Id * 100 + enemy.UniqueId;
-                return dic != null && dic.ContainsKey(key) && dic[key] >= 1;
+                var plug = BattlePlugManager.Instance()?.BattleStealItemPlug;
+                if (plug == null) return false;
+                return Game.Current == PrGame.FF4 ? StolenFF4(plug, monster) : StolenByEnemy(plug, enemy, monster);
             }
             catch (Exception e)
             {
                 Hooks.WarnOnce("enemy info stolen", e);
                 return false;
             }
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static bool StolenByEnemy(BattleStealItemPlug plug, BattleEnemyData enemy, Monster monster)
+        {
+            var dic = plug.stealedTargetsDic;
+            int key = monster.Id * 100 + enemy.UniqueId;
+            return dic != null && dic.ContainsKey(key) && dic[key] >= 1;
+        }
+
+        static System.Reflection.MethodInfo stealMax;
+
+        static bool StolenFF4(BattleStealItemPlug plug, Monster monster)
+        {
+            stealMax ??= plug.GetType().GetMethod("StealCountMaxByMonster");
+            return stealMax != null && stealMax.Invoke(plug, new object[] { monster }) is bool b && b;
         }
 
         static readonly Regex Tags = new Regex("<[^>]*>");
@@ -307,6 +368,39 @@ namespace BattleOptions
             panelRect.sizeDelta = new Vector2(width, height);
             panelRect.anchoredPosition = new Vector2(-margin, -margin);
             Shown = Tags.Replace(value, "").Replace("\n", " | ");
+        }
+
+        // test: bo elements (this game's element names and its unnamed statuses' names)
+        internal static string DescribeNames()
+        {
+            var parts = new List<string>();
+            foreach (var id in Elements.Keys) parts.Add($"{id} {ElementName(id)}");
+            var statuses = new List<string>();
+            foreach (var kv in Unnamed) statuses.Add($"{kv.Key} {ConditionName(kv.Key, null)}");
+            return $"elements: {string.Join(", ", parts)} | unnamed statuses: {(statuses.Count > 0 ? string.Join(", ", statuses) : "none")}";
+        }
+
+        // test: bo addstatus [id] - a status row put on every enemy's CurrentConditionList (the list
+        // Enemy Status reads; not the game's own way to inflict one, so only for showing it): the given
+        // id, else the first named one after KO
+        internal static string AddStatus(int id)
+        {
+            var bm = BattlePlugManager.Instance();
+            if (bm == null || !bm.IsBattle()) return "no battle";
+            Condition row = null;
+            for (int i = id > 0 ? id : 6; i <= (id > 0 ? id : 40) && row == null; i++)
+            {
+                var c = Row<Condition>(i);
+                if (c != null && ConditionName(i, c).Length > 0) row = c;
+            }
+            if (row == null) return "no named status";
+            int n = 0;
+            foreach (var e in bm.GetEnemyUnits())
+            {
+                var list = e?.BattleUnitDataInfo?.Parameter?.CurrentConditionList;
+                if (list != null) { list.Add(row); n++; }
+            }
+            return $"status {row.Id} '{ConditionName(row.Id, row)}' on {n} enemies";
         }
 
         // test: bo info
