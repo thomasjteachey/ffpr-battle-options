@@ -184,19 +184,25 @@ namespace BattleOptions
             return string.Join(" | ", parts);
         }
 
-        // A sprite the battle hid with BattleSpriteEntity.Hide: its renderer stays enabled, the
-        // material's _TintColorWeight goes to 1 and _TintColor's alpha to 0 (decompiled
-        // tools/decomp/enemy_hidden). Formations keep hidden monsters that way: the Opera House's
-        // Ultros is four copies (monster party 475), one shown at a time (the user, 2026-11-29: "ultros
-        // has 4 hp bars?"). sharedMaterial: the game's own renderer.material instance once it has
-        // tinted the sprite, so no copy is made here. Mid-fade sprites (alpha above 0) keep theirs.
+        // A sprite drawn as nothing though its renderer stays enabled. Formations keep hidden monsters
+        // that way: the Opera House's Ultros is four copies (monster party 475), one shown at a time
+        // (the user, 2026-11-29: "ultros has 4 hp bars?"). `bo bodies` there: the hidden three are fully
+        // dissolved (Last/LastSpriteMaster with IS_DISSOVLE, _IsDissovle 1, _Alpha 0; the shown one
+        // _Alpha 1), their tint untouched. BattleSpriteEntity.Hide hides the other way: _TintColorWeight
+        // 1 and _TintColor's alpha 0 (decompiled tools/decomp/enemy_hidden). A monster's dissolve-in
+        // entrance or death fizzle passes through these too (a gauge from its first visible frame).
+        // sharedMaterial: the game's own renderer.material instance once it has set these, so no copy
+        // is made here. Mid-fade sprites (alpha above 0) keep theirs.
         static bool Invisible(MeshRenderer body)
         {
             try
             {
                 var m = body.sharedMaterial;
-                return m != null && m.HasProperty(TintWeight) && m.HasProperty(Tint) &&
-                       m.GetFloat(TintWeight) > 0.5f && m.GetColor(Tint).a <= 0.01f;
+                if (m == null) return false;
+                if (m.HasProperty(TintWeight) && m.HasProperty(Tint) &&
+                    m.GetFloat(TintWeight) > 0.5f && m.GetColor(Tint).a <= 0.01f) return true;
+                return m.IsKeywordEnabled(DissolveKeyword) && m.HasProperty(Dissolve) && m.HasProperty(DissolveAlpha) &&
+                       m.GetFloat(Dissolve) > 0.5f && m.GetFloat(DissolveAlpha) <= 0.01f;
             }
             catch (Exception e)
             {
@@ -204,7 +210,8 @@ namespace BattleOptions
                 return false;
             }
         }
-        const string Tint = "_TintColor", TintWeight = "_TintColorWeight";
+        const string Tint = "_TintColor", TintWeight = "_TintColorWeight",
+                     DissolveKeyword = "IS_DISSOVLE", Dissolve = "_IsDissovle", DissolveAlpha = "_Alpha";
 
         // Out of the fight though still listed: fled or removed (BattleUtility.IsEscape, IsRemove), or
         // taken out of the battle (withdrawal: one status, SortId 628). The user, 2026-11-18: bars
