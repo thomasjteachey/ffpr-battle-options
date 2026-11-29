@@ -26,7 +26,7 @@ namespace BattleOptions
         internal static void Register()
         {
             if (SnesArt.Offered) ArtHarness.Register("boart", "SNES Graphics'");   // the kit's ArtSwap inspector
-            Harness.Register("bo", Run, "bo [set <pause|cast|enemy|hp|mp|status|weak|items|respec|snes> <on|off> | snes | walk [frames] | walkfix <on|off> | menu | open | cfg | layout | enemies | info | elements | addstatus [id] | auto | where | battle <party> | find <name>]: Battle Options' state");
+            Harness.Register("bo", Run, "bo [set <pause|cast|enemy|hp|mp|status|weak|items|respec|snes> <on|off> | snes | snesmap [pr|snes|redo] | walk [frames] | walkfix <on|off> | menu | open | cfg | layout | enemies | info | elements | addstatus [id] | auto | where | battle <party> | find <name>]: Battle Options' state");
         }
 
         static string Run(string[] args)
@@ -37,6 +37,8 @@ namespace BattleOptions
                     return args.Length > 1 && int.TryParse(args[1], out var wf) ? SmoothWalk.StartLog(wf) : SmoothWalk.Describe();
                 if (args.Length >= 2 && args[0] == "walkfix") { SmoothWalk.On = args[1] == "on"; return $"smooth walking {(SmoothWalk.On ? "on" : "off")}"; }
                 if (args.Length >= 1 && args[0] == "menu") return ConfigMenu.Describe();
+                if (args.Length >= 1 && args[0] == "snesmap") return SnesMaps.Harness(args);
+                if (args.Length >= 1 && args[0] == "snesbg") return SnesBattleBg.Describe(args);
                 if (args.Length >= 1 && args[0] == "snes") return args.Length > 1 && args[1] == "bodies" ? SnesArt.DescribeBodies() : SnesArt.Describe();
                 if (args.Length >= 1 && args[0] == "enemies") return EnemyAtb.Describe();
                 if (args.Length >= 1 && args[0] == "bodies") return EnemyAtb.DescribeBodies();

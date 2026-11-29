@@ -38,8 +38,8 @@ namespace BattleOptions
                 "Brave New World only: on the esper screen's EL row, Shortcut (Q) twice refunds every EL that character has spent, for free, to spend again. " +
                 "Config menu: Free EL Respec (shown only with Brave New World).");
             SnesArt = cfg.Bind("Settings", "SnesGraphics", false,
-                "FINAL FANTASY VI only: the original SNES sprites, portraits and monsters instead of the Pixel Remaster's, drawn from your own " +
-                "FF6/FF3 US SNES ROM in BepInEx/BattleOptions. Config menu: SNES Graphics (shown only when that folder holds the ROM).");
+                "FINAL FANTASY VI only: the original SNES sprites, portraits and monsters instead of the Pixel Remaster's (the art comes with the mod in " +
+                "BepInEx/BattleOptions/snes_art; a Final Fantasy III (USA) ROM there adds the field maps' tiles). Config menu: SNES Graphics.");
             PublishFreeRespec();
             FreeRespec.SettingChanged += (_, __) => PublishFreeRespec();
         }
@@ -78,7 +78,7 @@ namespace BattleOptions
         internal const string EnemyItemsHelp = "When you target an enemy, show what you can steal from it and what it drops.";
         internal const string FreeRespecName = "Free EL Respec";
         internal const string SnesArtName = "SNES Graphics";
-        internal const string SnesArtHelp = "Show the original SNES sprites, portraits and monsters (from your own SNES ROM). Changes at the next map or battle.";
+        internal const string SnesArtHelp = "Show the original SNES sprites, portraits and monsters. Changes at the next map or battle.";
         internal const string FreeRespecHelp ="On an esper's EL row, press Shortcut twice to refund every EL that character has spent, for free, and spend them again.";
 
         internal static string On => Msg("MENU_CONFIG_ITEMS_DETAIL_OPTION_1", "On");

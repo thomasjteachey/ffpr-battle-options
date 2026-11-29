@@ -44,6 +44,9 @@ namespace BattleOptions
 
         static readonly List<(int Id, Rect Rect, float Amount, int Hp, int MaxHp, int Mp, int MaxMp)> none = new List<(int, Rect, float, int, int, int, int)>();
 
+        // the HP / MP numbers change when the damage popups show, and tick there (EnemyHpTicker.cs)
+        public override void Apply(HarmonyLib.Harmony harmony) => EnemyHpTicker.Apply(harmony);
+
         public override void Update()
         {
             Shown = 0;
@@ -74,6 +77,8 @@ namespace BattleOptions
             lastAmount.Clear();
             lastHp.Clear();
             lastMp.Clear();
+            dyingAt.Clear();
+            EnemyHpTicker.Clear();
             tints.Clear();
             lastAction = -100f;
         }
@@ -115,28 +120,38 @@ namespace BattleOptions
                 var entity = events.GetEnemyEntity(id);
                 var body = entity?.CharacterSR?.MeshRenderer;
                 if (body == null || !body.enabled || !body.gameObject.activeInHierarchy || Invisible(body)) continue;
-                float amount;
-                int hp, mp;
-                if (KnockedOut(enemy, p.CurrentHP, conditions))
-                {
-                    // the gauge and HP as they were when the blow landed, until the death animation starts
-                    if (Dying(id, entity) || !lastHp.TryGetValue(id, out hp)) continue;
-                    if (!lastMp.TryGetValue(id, out mp)) mp = 0;
-                    if (!lastAmount.TryGetValue(id, out amount)) amount = -1f;
-                }
-                else
-                {
-                    down.Remove(id);   // alive (again: revived)
-                    hp = lastHp[id] = p.CurrentHP;
-                    mp = lastMp[id] = p.CurrentMP;
-                    if (gauges.ContainsKey(enemy)) amount = lastAmount[id] = Mathf.Clamp01(gauges[enemy] / max);
-                    else amount = -1f;
-                }
-                tints[id] = SafeTint(enemy);
                 int maxHp = 0;
                 try { maxHp = p.ConfirmedMaxHp(); } catch (Exception) { }
                 int maxMp = 0;
                 try { maxMp = p.ConfirmedMaxMp(); } catch (Exception) { }
+                float amount;
+                int hp, mp;
+                if (KnockedOut(enemy, p.CurrentHP, conditions))
+                {
+                    // the gauge as it was when the blow landed, until the death animation starts; the
+                    // HP holds until the killing popup shows, ticks to 0, and shows 0 while it dies
+                    if (!lastHp.ContainsKey(id)) continue;   // never seen alive
+                    bool dying = Dying(id, entity);
+                    if (dying)
+                    {
+                        if (!dyingAt.TryGetValue(id, out var at)) dyingAt[id] = at = Time.unscaledTime;
+                        if (Time.unscaledTime - at > DeathLabelSeconds) continue;
+                        amount = -1f;   // the gauge goes as the death animation starts (2026-11-20)
+                    }
+                    else if (!lastAmount.TryGetValue(id, out amount)) amount = -1f;
+                    (hp, mp) = EnemyHpTicker.Values(enemy, p.CurrentHP, maxHp, p.CurrentMP, maxMp, dying);
+                }
+                else
+                {
+                    down.Remove(id);   // alive (again: revived)
+                    dyingAt.Remove(id);
+                    lastHp[id] = p.CurrentHP;
+                    lastMp[id] = p.CurrentMP;
+                    (hp, mp) = EnemyHpTicker.Values(enemy, p.CurrentHP, maxHp, p.CurrentMP, maxMp, false);
+                    if (gauges.ContainsKey(enemy)) amount = lastAmount[id] = Mathf.Clamp01(gauges[enemy] / max);
+                    else amount = -1f;
+                }
+                tints[id] = SafeTint(enemy);
                 var cam = CameraFor(body.gameObject.layer);
                 if (cam == null) continue;
                 var b = body.bounds;
@@ -151,8 +166,60 @@ namespace BattleOptions
                 list.Add((id, new Rect(cx - w / 2f, y, w, h), amount, hp, maxHp, mp, maxMp));
             }
             if (list.Count == 0) why = "no enemy shown";
+            else Separate(list);
             return list;
         }
+
+        // Enemies whose sprites end at about the same height had their gauges and numbers drawn over
+        // each other: Number 128 and its blade (the user's Deck screenshot, 2026-11-29: "hp and mp values
+        // overlapping on boss"). Each one's footprint (gauge, and its numbers above at their widest: the
+        // max's digits, so it doesn't shift as they tick) is kept clear of those placed before it: the
+        // biggest sprite's stays where it is, a smaller one moves down below it, or above it when below
+        // would reach the menus.
+        internal static int Moved;   // gauges moved this frame (test)
+
+        static void Separate(List<(int Id, Rect Rect, float Amount, int Hp, int MaxHp, int Mp, int MaxMp)> list)
+        {
+            Moved = 0;
+            if (list.Count < 2) return;
+            bool hpOn = Settings.EnemyHp.Value, mpOn = Settings.EnemyMp.Value;
+            float lineH = Screen.height * 0.03f;            // the numbers' line (LineHeight(0.03f), in screen pixels)
+            float charW = lineH * 0.6f;                     // a digit's width, with some room
+            float gap = Mathf.Max(2f, 3f * Screen.height / 720f);
+            float bottom = Screen.height * 0.74f;          // the menus' top
+            var order = new List<int>();
+            for (int i = 0; i < list.Count; i++) order.Add(i);
+            order.Sort((a, b) => list[b].Rect.width.CompareTo(list[a].Rect.width));
+            var placed = new List<Rect>();
+            foreach (int i in order)
+            {
+                var e = list[i];
+                int chars = 0;
+                if (hpOn) chars += Digits(Math.Max(e.Hp, e.MaxHp));
+                if (mpOn && (e.MaxMp > 0 || e.Mp > 0)) chars += (chars > 0 ? 2 : 0) + Digits(Math.Max(e.Mp, e.MaxMp));
+                float textW = chars * charW, above = chars > 0 ? lineH : 0f;
+                Rect Foot(Rect r)
+                {
+                    float x0 = Mathf.Min(r.xMin, r.center.x - textW / 2f), x1 = Mathf.Max(r.xMax, r.center.x + textW / 2f);
+                    return Rect.MinMaxRect(x0 - gap, r.yMin - above - gap, x1 + gap, r.yMax + gap);
+                }
+                var rect = e.Rect;
+                for (int tries = 0; tries < 8; tries++)
+                {
+                    var foot = Foot(rect);
+                    int hit = placed.FindIndex(p => p.Overlaps(foot));
+                    if (hit < 0) break;
+                    var other = placed[hit];
+                    float down = other.yMax - foot.yMin;   // just below the other's footprint
+                    float up = foot.yMax - other.yMin;     // just above it
+                    rect.y += rect.yMax + down <= bottom ? down : -up;
+                }
+                if (rect.y != e.Rect.y) { list[i] = (e.Id, rect, e.Amount, e.Hp, e.MaxHp, e.Mp, e.MaxMp); Moved++; }
+                placed.Add(Foot(rect));
+            }
+        }
+
+        static int Digits(int n) => Math.Max(1, Math.Abs(n).ToString().Length);
 
         // Each enemy's sprite as Unity draws it: renderer, material, shader properties, transform
         // (test: bo bodies; finding how a formation's hidden monsters are hidden)
@@ -291,6 +358,10 @@ namespace BattleOptions
         static readonly Dictionary<int, float> lastAmount = new Dictionary<int, float>();
         static readonly Dictionary<int, int> lastHp = new Dictionary<int, int>();
         static readonly Dictionary<int, int> lastMp = new Dictionary<int, int>();
+        // a dying enemy's HP number (0) stays this long after its death animation starts, or until its
+        // sprite has faded out, whichever is first
+        static readonly Dictionary<int, float> dyingAt = new Dictionary<int, float>();
+        const float DeathLabelSeconds = 1.5f;
 
         // Stop, Slow and Haste on an enemy's gauge: red, yellow, green, as Brave New World colours the
         // party's bars (the user, 2026-11-28: hasted or slowed enemies gave no clue). The ConditionType
@@ -351,7 +422,9 @@ namespace BattleOptions
             try
             {
                 var ex = bm.BattleActExection;
-                if (ex != null && ex.GetStatingAct()) lastAction = Time.unscaledTime;
+                bool now = ex != null && ex.GetStatingAct();
+                if (now) lastAction = Time.unscaledTime;
+                EnemyHpTicker.Acting(now);
             }
             catch (Exception e) { Hooks.WarnOnce("enemy gauge action check", e); }
         }
@@ -422,8 +495,9 @@ namespace BattleOptions
             var bm = BattlePlugManager.Instance();
             if (bm == null || !bm.IsBattle()) return "no battle";
             var listed = new HashSet<int>();
+            var shownHp = new Dictionary<int, int>();
             var layout = Layout(out var why);
-            foreach (var l in layout) listed.Add(l.Id);
+            foreach (var l in layout) { listed.Add(l.Id); shownHp[l.Id] = l.Hp; }
             var conditions = bm.BattleConditionController;
             var parts = new List<string>();
             foreach (var e in bm.GetEnemyUnits())
@@ -445,9 +519,11 @@ namespace BattleOptions
                 catch (Exception ex) { conds.Add(ex.GetType().Name); }
                 parts.Add($"enemy {e.UniqueId} hp {p?.CurrentHP} ko {ko} gone {Gone(e, conditions)} " +
                           $"hidden {(body == null ? "no body" : Invisible(body).ToString())} anim {anim} " +
-                          $"down {down.Contains(e.UniqueId)} gauge {listed.Contains(e.UniqueId)} conds [{string.Join(" ", conds)}]");
+                          $"down {down.Contains(e.UniqueId)} gauge {listed.Contains(e.UniqueId)} conds [{string.Join(" ", conds)}] " +
+                          $"shown hp {(shownHp.TryGetValue(e.UniqueId, out var sh) ? sh.ToString() : "none")}");
             }
-            parts.Add($"acting {Time.unscaledTime - lastAction < 0.1f} shown {Shown} hp shown {HpShown} mp shown {MpShown}" + (why != null ? $" ({why})" : "") +
+            parts.Add(EnemyHpTicker.Describe());
+            parts.Add($"acting {Time.unscaledTime - lastAction < 0.1f} shown {Shown} hp shown {HpShown} mp shown {MpShown} moved {Moved}" + (why != null ? $" ({why})" : "") +
                       $" root {(root != null ? $"{root.activeSelf} [{rootRect.GetSiblingIndex()}]" : "none")} in {Where}");
             return string.Join(" | ", parts);
         }

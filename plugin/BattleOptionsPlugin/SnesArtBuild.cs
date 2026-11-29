@@ -39,7 +39,7 @@ namespace BattleOptions
 
         internal sealed class Result
         {
-            public int Battle, Field, Faces, Monsters, Pngs;
+            public int Battle, Field, Faces, Monsters, Backgrounds, Pngs;
             public string Fingerprint;
         }
 
@@ -83,6 +83,9 @@ namespace BattleOptions
                 var img = Monster(rom, m.GetProperty("m").GetInt32());
                 if (img != null) outList.Add(($"monster/{m.GetProperty("address").GetString()}", img));
             }
+            if (data.TryGetProperty("backgrounds", out var bgs))
+                foreach (var b in bgs.EnumerateArray())
+                    outList.Add(($"background/{b.GetProperty("address").GetString()}", Background(rom, b.GetProperty("b").GetInt32())));
             return outList;
         }
 
@@ -173,6 +176,17 @@ namespace BattleOptions
                 sprites[address] = Entry(png, 0, 0, img.W, img.H, pv[0].GetDouble(), pv[1].GetDouble(), true);
                 res.Monsters++;
             }
+            if (data.TryGetProperty("backgrounds", out var bgs))
+                foreach (var b in bgs.EnumerateArray())
+                {
+                    var address = b.GetProperty("address").GetString();
+                    if (!byKey.TryGetValue($"background/{address}", out var img)) continue;
+                    var png = $"g_{address.Substring(address.LastIndexOf('/') + 1)}.png".ToLowerInvariant();
+                    WritePng(Path.Combine(folder, png), img);
+                    res.Pngs++;
+                    sprites[address] = Entry(png, 0, 0, img.W, img.H, 0.5, 0.5, true);
+                    res.Backgrounds++;
+                }
             var art = new SortedDictionary<string, object>(StringComparer.Ordinal) { ["sprites"] = sprites, ["atlases"] = atlases };
             File.WriteAllText(Path.Combine(folder, "art.json"), JsonSerializer.Serialize(art));
             return res;
@@ -368,6 +382,86 @@ namespace BattleOptions
             for (int y = 0; y < h; y++)
                 for (int x = 0; x < w; x++) crop[y * w + x] = px[(y0 + y) * side + x0 + x];
             return Rgba(crop, w, h, Palette(rom, MonPal + 16 * palIndex, bpp3 ? 8 : 16));
+        }
+
+        // --- battle backgrounds (tools/snes_art.py background(): the twin) ----------------------------------------
+        // The table (6 bytes an entry at 0x270000: graphics sets x3, layouts x2, palette & 0x7F), graphics pointers at
+        // 0x271650 (3 bytes, set & 0x7F; LZSS in banks E7+, raw below: 8 KB with bit 7, else 4 KB), layout offsets at
+        // 0x271848 (2 bytes from 0x270000, LZSS -> a 32x32 tilemap), palettes at 0x270150 (48 colours). VRAM as the battle
+        // loads it: set 1 at chars 0-127 (an 8 KB set: 0-255), set 2 at 128-255, set 3 at 896-1023; tile palettes 5-7 are
+        // the 48 colours' rows. The top 152 lines are the picture (the menu covers the rest); the PR's sprite is 512x256
+        // (pivot centre, 1 px a unit): the SNES picture at 2x, lines 30-151, its bottom at the PR painting's bottom (y 244).
+        const int BgTable = 0x270000, BgGfx = 0x271650, BgLayouts = 0x271848, BgPals = 0x270150, BgLines = 152, BgTop = 30;
+
+        static byte[] BgSet(byte[] rom, int i, int size)
+        {
+            var d = new byte[size];
+            if (i == 0xFF) return d;
+            int ptr = rom[BgGfx + 3 * (i & 0x7F)] | rom[BgGfx + 3 * (i & 0x7F) + 1] << 8 | rom[BgGfx + 3 * (i & 0x7F) + 2] << 16;
+            int p = ptr - 0xC00000;
+            if (ptr >= 0xE70000)
+            {
+                var src = SnesMapBuild.Lzss(rom, p);
+                Array.Copy(src, d, Math.Min(src.Length, size));
+            }
+            else Array.Copy(rom, p, d, 0, Math.Min(size, (i & 0x80) != 0 ? 0x2000 : 0x1000));
+            return d;
+        }
+
+        internal static Image Background(byte[] rom, int b)
+        {
+            int e = BgTable + 6 * b;
+            var low = BgSet(rom, rom[e], 0x2000);
+            if (rom[e + 1] != 0xFF && (rom[e] & 0x80) == 0) Array.Copy(BgSet(rom, rom[e + 1], 0x1000), 0, low, 0x1000, 0x1000);
+            var top = BgSet(rom, rom[e + 2], 0x1000);
+            int la = BgTable + (rom[BgLayouts + 2 * rom[e + 3]] | rom[BgLayouts + 2 * rom[e + 3] + 1] << 8);
+            var lay = new byte[2048];
+            var raw = SnesMapBuild.Lzss(rom, la);
+            Array.Copy(raw, lay, Math.Min(raw.Length, 2048));
+            int pa = BgPals + 0x60 * (rom[e + 5] & 0x7F);
+            var pal = new byte[48 * 4];
+            for (int i = 0; i < 48; i++)
+            {
+                int c = rom[pa + 2 * i] | rom[pa + 2 * i + 1] << 8;
+                pal[4 * i] = (byte)((c & 31) << 3); pal[4 * i + 1] = (byte)((c >> 5 & 31) << 3); pal[4 * i + 2] = (byte)((c >> 10 & 31) << 3); pal[4 * i + 3] = 255;
+            }
+            var snes = new byte[256 * BgLines * 4];
+            for (int i = 3; i < snes.Length; i += 4) snes[i] = 255;   // black
+            for (int t = 0; t < 32 * ((BgLines + 7) / 8); t++)
+            {
+                int w = lay[2 * t] | lay[2 * t + 1] << 8, ch = w & 0x3FF;
+                byte[] src; int o;
+                if (ch >> 8 == 0) { src = low; o = 32 * ch; }
+                else if (ch >> 7 == 7) { src = top; o = 32 * (ch & 0x7F); }
+                else continue;
+                int pb = (((w >> 10 & 7) - 5) % 3 + 3) % 3 * 16;
+                for (int y = 0; y < 8; y++)
+                {
+                    int Y = (t / 32) * 8 + y;
+                    if (Y >= BgLines) break;
+                    int yy = (w & 0x8000) != 0 ? 7 - y : y;
+                    int p0 = src[o + 2 * yy], p1 = src[o + 2 * yy + 1], p2 = src[o + 16 + 2 * yy], p3 = src[o + 17 + 2 * yy];
+                    for (int x = 0; x < 8; x++)
+                    {
+                        int sh = (w & 0x4000) != 0 ? x : 7 - x;
+                        int c = (p0 >> sh & 1) | (p1 >> sh & 1) << 1 | (p2 >> sh & 1) << 2 | (p3 >> sh & 1) << 3;
+                        if (c == 0) continue;
+                        Buffer.BlockCopy(pal, (pb + c) * 4, snes, (Y * 256 + (t % 32) * 8 + x) * 4, 4);
+                    }
+                }
+            }
+            var img = new Image { W = 512, H = 256, Rgba = new byte[512 * 256 * 4] };
+            for (int Y = 0; Y < 256; Y++)
+            {
+                int sy = BgTop + (Y >> 1);
+                for (int X = 0; X < 512; X++)
+                {
+                    int d = (Y * 512 + X) * 4;
+                    if (sy >= BgLines) { img.Rgba[d + 3] = 255; continue; }
+                    Buffer.BlockCopy(snes, (sy * 256 + (X >> 1)) * 4, img.Rgba, d, 4);
+                }
+            }
+            return img;
         }
 
         // --- the ROM -----------------------------------------------------------------------------------------
