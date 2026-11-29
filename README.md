@@ -9,7 +9,7 @@ Battle settings in the game's own **Config** menu, for FINAL FANTASY IV, V and V
 | **Cast Bars** | Off / On | While a character waits between a chosen command and its action (a spell's cast, an attack's wind-up, Jump's time in the air), their ATB gauge shows the wait left, draining. |
 | **Enemy ATB** | Off / On | Each enemy's ATB gauge is shown under it, behind the battle menus. A defeated enemy's gauge stays until its death animation starts; one that escapes loses it at once. |
 | **Enemy HP** | Off / On | Each enemy's HP (current / max) just above its ATB gauge, or where the gauge would be with Enemy ATB off. A defeated enemy's number stays until its death animation starts. |
-| **Enemy Weaknesses** | Off / On | FF VI. While the target cursor is on an enemy, a panel at the top right lists the elements it is weak to, resists, absorbs and is immune to, and the statuses that can't affect it, read live from the game (a mod's own data, and changes in battle such as Tools' "now weak against fire"). |
+| **Enemy Weaknesses** | Off / On | While the target cursor is on an enemy, a panel at the top right lists the elements it is weak to, resists, absorbs and is immune to, and the statuses that can't affect it, read live from the game (a mod's own data, and changes in battle such as Tools' "now weak against fire"). |
 | **Enemy Steal/Drop** | Off / On | In the same panel: what the enemy can be stolen (the rare steal marked) and what it drops, from the active mod's own tables; after a successful steal, nothing left. |
 
 The new Enemy HP, Weaknesses and Steal/Drop settings start Off. The Cast Bars, Enemy ATB and enemy rows

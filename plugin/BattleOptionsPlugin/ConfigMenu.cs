@@ -21,7 +21,7 @@ namespace BattleOptions
     //    SystemConfig.ATBBattleType (Wait 0, Active 1). Pause is a third choice (2): the game keeps Wait
     //    (index 0, Wait) and Settings.Pause says the rest.
     //  * Cast Bars, Enemy ATB, Enemy HP, Enemy Weaknesses, Enemy Steal/Drop: rows of our own after the
-    //    battle rows (Cast Bars not in FF V, Enemy Weaknesses FF VI only), copies of an On/Off row
+    //    battle rows (Cast Bars not in FF V), copies of an On/Off row
     //    (Memory cursor position or Continued auto mode) with types of our own; for a type it doesn't
     //    know, every one of the game's switches does nothing (decompiled), so the hooks below do it all.
     class ConfigMenu : Feature

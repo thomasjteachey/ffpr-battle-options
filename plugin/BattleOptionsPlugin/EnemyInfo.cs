@@ -17,7 +17,7 @@ namespace BattleOptions
     // Enemy Weaknesses and Enemy Steal/Drop: while the target cursor is on one enemy, a panel at the
     // battle screen's top right lists
     //  * its elements by how it takes them (weak, resists = half, absorbs, immune) and the statuses
-    //    it can't get (Enemy Weaknesses, FF VI only: the element names are FF VI's),
+    //    it can't get (Enemy Weaknesses; each game's element names: the tables below),
     //  * what it can still be stolen and what it drops (Enemy Steal/Drop).
     // All of it is read live from the game, so a mod's own data and rules count: elements and status
     // immunities from the enemy's own parameter (ConfirmedResistanceAttributeList / ...CondtionList,
@@ -37,7 +37,7 @@ namespace BattleOptions
     // none). Drawn before the battle menus (EnemyAtb's root), so every menu window draws over it.
     class EnemyInfo : Feature
     {
-        internal static bool ElementsOffered => Game.Current == PrGame.FF6;
+        internal static bool ElementsOffered => Game.Current == PrGame.FF4 || Game.Current == PrGame.FF5 || Game.Current == PrGame.FF6;
         internal static bool Wanted => (ElementsOffered && Settings.EnemyElements.Value) || Settings.EnemyItems.Value;
 
         internal static int Hooked;              // target hooks in place (test)
@@ -105,15 +105,46 @@ namespace BattleOptions
 
         // ---- what's shown ----
 
-        // FF VI's elements by id (from the monster table: Bomb absorbs 1 and is weak to 5 and 2,
-        // Anguiform absorbs 5 and is weak to 3, the undead absorb 6 and are weak to 7 and 1, Storm
-        // Dragon absorbs 8, Earth Dragon is weak to 5 and 8), named by the bestiary's texts.
-        static readonly Dictionary<int, (string Key, string Name)> Elements = new Dictionary<int, (string, string)>
+        // Each game's elements by id, named by its bestiary's texts (the English name if a game has none).
+        // The ids come from each game's monster table (2026-11-28; FF IV and V read from their data files):
+        //  FF VI: Bomb absorbs 1 and is weak to 5 and 2, Anguiform absorbs 5 and is weak to 3, the undead
+        //    absorb 6 and are weak to 7 and 1, Storm Dragon absorbs 8, Earth Dragon is weak to 5 and 8.
+        //  FF V (the same ids as FF VI): Ice Soldier absorbs 2 and is weak to 1, Sahagin absorbs 5 and is
+        //    weak to 3, Titan absorbs 4, Skeleton is weak to 1 and 7, Ifrit absorbs 1 and is weak to 2 and 5.
+        //  FF IV: Ice Lizard absorbs 2 and is weak to 1, Sahagin and Hydra are weak to 3, the undead are
+        //    weak to 1 and 5 and resist 4 (Cecil's Darkness is 4, Holy 5), flyers are weak to 6 (the
+        //    bestiary's Projectile: "Vulnerable to projectiles") and immune to 7 (Earthquake, Titan: Earth,
+        //    which FF IV's bestiary doesn't name).
+        static readonly Dictionary<int, (string Key, string Name)> ElementsFF6 = new Dictionary<int, (string, string)>
         {
             [1] = ("MSG_SYSTEM_380", "Fire"), [2] = ("MSG_SYSTEM_379", "Ice"), [3] = ("MSG_SYSTEM_378", "Lightning"),
             [4] = ("MSG_SYSTEM_374", "Earth"), [5] = ("MSG_SYSTEM_373", "Water"), [6] = ("MSG_SYSTEM_377", "Poison"),
             [7] = ("MSG_SYSTEM_375", "Holy"), [8] = ("MSG_SYSTEM_376", "Wind"),
         };
+        static readonly Dictionary<int, (string Key, string Name)> ElementsFF5 = new Dictionary<int, (string, string)>
+        {
+            [1] = ("MSG_SYSTEM_331", "Fire"), [2] = ("MSG_SYSTEM_332", "Ice"), [3] = ("MSG_SYSTEM_333", "Lightning"),
+            [4] = ("MSG_SYSTEM_336", "Earth"), [5] = ("MSG_SYSTEM_338", "Water"), [6] = ("MSG_SYSTEM_334", "Poison"),
+            [7] = ("MSG_SYSTEM_335", "Holy"), [8] = ("MSG_SYSTEM_337", "Wind"),
+        };
+        static readonly Dictionary<int, (string Key, string Name)> ElementsFF4 = new Dictionary<int, (string, string)>
+        {
+            [1] = ("MSG_SYSTEM_365", "Fire"), [2] = ("MSG_SYSTEM_366", "Ice"), [3] = ("MSG_SYSTEM_367", "Lightning"),
+            [4] = ("MSG_SYSTEM_368", "Darkness"), [5] = ("MSG_SYSTEM_369", "Holy"), [6] = ("MSG_SYSTEM_370", "Projectile"),
+            [7] = (null, "Earth"),
+        };
+        static Dictionary<int, (string Key, string Name)> Elements =>
+            Game.Current == PrGame.FF4 ? ElementsFF4 : Game.Current == PrGame.FF5 ? ElementsFF5 : ElementsFF6;
+
+        // Status rows whose own name is "None", named by the game's status texts: FF VI's Imp; FF V's
+        // Darkness, Poison, Petrify, Mini and Toad (the same condition types FF IV names: 9, 10, 11, 401, 402).
+        static readonly Dictionary<int, string> UnnamedFF6 = new Dictionary<int, string> { [13] = "MSG_SYSTEM_110" };
+        static readonly Dictionary<int, string> UnnamedFF5 = new Dictionary<int, string>
+        {
+            [9] = "MSG_SYSTEM_114", [10] = "MSG_SYSTEM_414", [11] = "MSG_SYSTEM_119", [13] = "MSG_SYSTEM_117", [14] = "MSG_SYSTEM_118",
+        };
+        static Dictionary<int, string> Unnamed =>
+            Game.Current == PrGame.FF6 ? UnnamedFF6 : Game.Current == PrGame.FF5 ? UnnamedFF5 : new Dictionary<int, string>();
 
         const string Label = "<color=#f2d26b>{0}</color>  {1}";
 
@@ -164,7 +195,7 @@ namespace BattleOptions
         }
 
         static string ElementName(int id) =>
-            Elements.TryGetValue(id, out var e) ? (Plain(GameText.Get(e.Key)) is var t && t.Length > 0 ? t : e.Name) : $"element {id}";
+            Elements.TryGetValue(id, out var e) ? (e.Key != null && Plain(GameText.Get(e.Key)) is var t && t.Length > 0 ? t : e.Name) : $"element {id}";
 
         // The statuses the enemy can't get, by the game's own names (KO as "Death"), once each.
         static List<string> Statuses(Last.Data.CharacterParameterBase p)
@@ -177,7 +208,7 @@ namespace BattleOptions
                 if (kv.Value != 1) continue;
                 string n;
                 if (kv.Key == 5) n = "Death";
-                else if (kv.Key == 13 && Game.Current == PrGame.FF6) n = Plain(GameText.Get("MSG_SYSTEM_110"));   // Imp: its row has no name
+                else if (Unnamed.TryGetValue(kv.Key, out var text)) n = Plain(GameText.Get(text));   // a row without its own name
                 else
                 {
                     var cond = Master.Get<Condition>(kv.Key);
