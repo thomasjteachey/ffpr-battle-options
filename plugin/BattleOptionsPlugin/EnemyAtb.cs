@@ -8,6 +8,7 @@ using Last.UI;
 using PrKit;
 using UnityEngine;
 using UiImage = UnityEngine.UI.Image;
+using UiText = UnityEngine.UI.Text;
 
 namespace BattleOptions
 {
@@ -23,17 +24,26 @@ namespace BattleOptions
     // (the user, 2026-11-20: "the enemy atb gauge doesn't bleed through menus"). The look is
     // unchanged: a light frame, a dark back and the character gauge's own fill (its sprite and
     // colour, CastBars.GaugeImage), a plain yellow until a character's gauge has been seen.
+    //
+    // Enemy HP (0.3.0): each enemy's HP as a number just above its gauge (where the gauge would be,
+    // with Enemy ATB off), in the battle menus' own font. Like the gauge, a KO'd enemy's number keeps
+    // its last value until the death animation starts, then goes. The root here also holds
+    // EnemyInfo's panel (weaknesses, steal/drop).
     class EnemyAtb : Feature
     {
         internal static int Shown;               // gauges shown this frame (test)
+        internal static int HpShown;             // HP numbers shown this frame (test)
         internal static string Art = "plain";    // the fill's look (test)
         internal static string Where = "none";   // where the gauges sit in the battle UI (test, log)
 
         static bool inBattle;
 
+        static readonly List<(int Id, Rect Rect, float Amount, int Hp, int MaxHp)> none = new List<(int, Rect, float, int, int)>();
+
         public override void Update()
         {
             Shown = 0;
+            HpShown = 0;
             var bm = BattlePlugManager.Instance();
             if (bm == null || !bm.IsBattle())
             {
@@ -45,28 +55,42 @@ namespace BattleOptions
             if (!inBattle) NewBattle();
             inBattle = true;
             WatchActions(bm);
-            if (!Settings.EnemyAtb.Value) { Hide(); return; }
-            Place(Layout(out _));
+            bool marks = Settings.EnemyAtb.Value || Settings.EnemyHp.Value;
+            if (!marks && !EnemyInfo.Wanted) { Hide(); return; }
+            var ui = BattleUIManager.Instance;
+            if (ui == null || Hidden(ui) != null || !Ready(ui)) { Hide(); return; }
+            if (!root.activeSelf) root.SetActive(true);
+            Place(marks ? Layout(out _) : none);
         }
 
         static void NewBattle()
         {
             down.Clear();
             lastAmount.Clear();
+            lastHp.Clear();
             lastAction = -100f;
         }
 
-        // Where each enemy's gauge goes this frame (screen rect, top-left origin) and how full it is;
-        // why: what hid them all, if nothing is listed.
-        internal static List<(int Id, Rect Rect, float Amount)> Layout(out string why)
+        // Why the battle UI isn't showing now (paused, its menus hidden, faded out), or null.
+        internal static string Hidden(BattleUIManager ui)
         {
-            var list = new List<(int, Rect, float)>();
+            if (ui == null) return "no battle UI";
+            if (ui.IsPause() || ui.isHideMenu) return "battle paused or its menus hidden";
+            if (ui.canvasGroup != null && ui.canvasGroup.alpha < 0.05f) return "battle UI faded out";
+            return null;
+        }
+
+        // Where each enemy's gauge goes this frame (screen rect, top-left origin), how full it is
+        // (-1: no gauge known) and its HP; why: what hid them all, if nothing is listed.
+        internal static List<(int Id, Rect Rect, float Amount, int Hp, int MaxHp)> Layout(out string why)
+        {
+            var list = new List<(int, Rect, float, int, int)>();
             why = null;
             var bm = BattlePlugManager.Instance();
             if (bm == null || !bm.IsBattle()) { why = "no battle"; return list; }
             var ui = BattleUIManager.Instance;
-            if (ui == null || ui.IsPause() || ui.isHideMenu) { why = "battle paused or its menus hidden"; return list; }
-            if (ui.canvasGroup != null && ui.canvasGroup.alpha < 0.05f) { why = "battle UI faded out"; return list; }
+            why = Hidden(ui);
+            if (why != null) return list;
             var progress = bm.BattleProgress?.TryCast<BattleProgressATB>();
             var gauges = progress?.gaugeStatusDictionary;
             var enemies = bm.GetEnemyUnits();
@@ -85,17 +109,22 @@ namespace BattleOptions
                 var body = entity?.CharacterSR?.MeshRenderer;
                 if (body == null || !body.enabled || !body.gameObject.activeInHierarchy) continue;
                 float amount;
+                int hp;
                 if (KnockedOut(enemy, p.CurrentHP, conditions))
                 {
-                    // the gauge as it was when the blow landed, until the death animation starts
-                    if (Dying(id, entity) || !lastAmount.TryGetValue(id, out amount)) continue;
+                    // the gauge and HP as they were when the blow landed, until the death animation starts
+                    if (Dying(id, entity) || !lastHp.TryGetValue(id, out hp)) continue;
+                    if (!lastAmount.TryGetValue(id, out amount)) amount = -1f;
                 }
                 else
                 {
                     down.Remove(id);   // alive (again: revived)
-                    if (!gauges.ContainsKey(enemy)) continue;
-                    amount = lastAmount[id] = Mathf.Clamp01(gauges[enemy] / max);
+                    hp = lastHp[id] = p.CurrentHP;
+                    if (gauges.ContainsKey(enemy)) amount = lastAmount[id] = Mathf.Clamp01(gauges[enemy] / max);
+                    else amount = -1f;
                 }
+                int maxHp = 0;
+                try { maxHp = p.ConfirmedMaxHp(); } catch (Exception) { }
                 var cam = CameraFor(body.gameObject.layer);
                 if (cam == null) continue;
                 var b = body.bounds;
@@ -107,7 +136,7 @@ namespace BattleOptions
                 float w = Mathf.Clamp(Mathf.Abs(right.x - left.x) * k * 0.6f, 44f * s, 110f * s);
                 float h = Mathf.Max(4f, 7f * s);
                 float y = Screen.height - left.y * k + 3f * s;
-                list.Add((id, new Rect(cx - w / 2f, y, w, h), amount));
+                list.Add((id, new Rect(cx - w / 2f, y, w, h), amount, hp, maxHp));
             }
             if (list.Count == 0) why = "no enemy shown";
             return list;
@@ -159,6 +188,7 @@ namespace BattleOptions
         // action ended (a death the game shows another way), it goes then.
         static readonly HashSet<int> down = new HashSet<int>();
         static readonly Dictionary<int, float> lastAmount = new Dictionary<int, float>();
+        static readonly Dictionary<int, int> lastHp = new Dictionary<int, int>();
         static float lastAction = -100f;
 
         static bool Dying(int id, BattleSpriteEntity entity)
@@ -245,7 +275,7 @@ namespace BattleOptions
             if (bm == null || !bm.IsBattle()) return "no battle";
             var listed = new HashSet<int>();
             var layout = Layout(out var why);
-            foreach (var (id, _, _) in layout) listed.Add(id);
+            foreach (var l in layout) listed.Add(l.Id);
             var conditions = bm.BattleConditionController;
             var parts = new List<string>();
             foreach (var e in bm.GetEnemyUnits())
@@ -260,7 +290,7 @@ namespace BattleOptions
                 parts.Add($"enemy {e.UniqueId} hp {p?.CurrentHP} ko {ko} gone {Gone(e, conditions)} anim {anim} " +
                           $"down {down.Contains(e.UniqueId)} gauge {listed.Contains(e.UniqueId)}");
             }
-            parts.Add($"acting {Time.unscaledTime - lastAction < 0.1f} shown {Shown}" + (why != null ? $" ({why})" : "") +
+            parts.Add($"acting {Time.unscaledTime - lastAction < 0.1f} shown {Shown} hp shown {HpShown}" + (why != null ? $" ({why})" : "") +
                       $" root {(root != null ? $"{root.activeSelf} [{rootRect.GetSiblingIndex()}]" : "none")} in {Where}");
             return string.Join(" | ", parts);
         }
@@ -295,12 +325,15 @@ namespace BattleOptions
         sealed class Gauge
         {
             internal GameObject Go;
-            internal RectTransform Rect, Edge, Fill;
+            internal RectTransform Rect, Edge, Back, Fill, Label;
             internal UiImage FillImage;
+            internal UiText LabelText;
+            internal string LabelValue;
         }
 
         static GameObject root;            // full size, just before the menus; holds the gauges
         static RectTransform rootRect;
+        internal static RectTransform Root => root != null && root.activeSelf ? rootRect : null;   // shown, for EnemyInfo
         static readonly List<Gauge> pool = new List<Gauge>();
 
         static void Hide()
@@ -308,17 +341,18 @@ namespace BattleOptions
             if (root != null && root.activeSelf) root.SetActive(false);   // Unity's null: gone with the battle UI
         }
 
-        static void Place(List<(int Id, Rect Rect, float Amount)> list)
+        // The root's gauges and HP numbers for this frame's list (the root is shown).
+        static void Place(List<(int Id, Rect Rect, float Amount, int Hp, int MaxHp)> list)
         {
             var ui = BattleUIManager.Instance;
-            if (list.Count == 0 || ui == null || !Ready(ui)) { Hide(); return; }
-            var canvas = ui.canvas != null ? ui.canvas.rootCanvas : null;
+            var canvas = ui != null && ui.canvas != null ? ui.canvas.rootCanvas : null;
             var cam = canvas == null || canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;
-            if (!root.activeSelf) root.SetActive(true);
             TakeArt();
             float s = Screen.height / 720f;
+            bool atb = Settings.EnemyAtb.Value, hpOn = Settings.EnemyHp.Value;
+            float labelH = LineHeight(0.03f);
             int used = 0;
-            foreach (var (_, r, amount) in list)
+            foreach (var (_, r, amount, hp, maxHp) in list)
             {
                 // the screen rect (top-left origin) in the root's own space (y up)
                 if (!Local(new Vector2(r.xMin, Screen.height - r.yMin), cam, out var topLeft) ||
@@ -332,14 +366,41 @@ namespace BattleOptions
                 g.Rect.sizeDelta = new Vector2(w, h);
                 g.Edge.offsetMin = new Vector2(-o, -o);
                 g.Edge.offsetMax = new Vector2(o, o);
-                g.Fill.anchorMax = new Vector2(amount, 1f);
-                if (g.FillImage.enabled != amount > 0f) g.FillImage.enabled = amount > 0f;
+                bool gauge = atb && amount >= 0f;
+                SetActive(g.Edge, gauge);
+                SetActive(g.Back, gauge);
+                SetActive(g.Fill, gauge);
+                if (gauge)
+                {
+                    g.Fill.anchorMax = new Vector2(amount, 1f);
+                    if (g.FillImage.enabled != amount > 0f) g.FillImage.enabled = amount > 0f;
+                    Shown++;
+                }
+                SetActive(g.Label, hpOn);
+                if (hpOn)
+                {
+                    // just above the gauge, or where the gauge would be
+                    g.Label.anchoredPosition = new Vector2(0f, gauge ? o + labelH * 0.05f : -h);
+                    g.Label.sizeDelta = new Vector2(Mathf.Max(w * 2f, labelH * 8f), labelH);
+                    int size = Mathf.Max(8, Mathf.RoundToInt(labelH * 0.9f));
+                    if (g.LabelText.fontSize != size) g.LabelText.fontSize = size;
+                    var text = maxHp > 0 ? $"{hp}/{maxHp}" : hp.ToString();
+                    if (g.LabelValue != text) g.LabelText.text = g.LabelValue = text;
+                    HpShown++;
+                }
                 if (!g.Go.activeSelf) g.Go.SetActive(true);
             }
             for (int i = used; i < pool.Count; i++)
                 if (pool[i].Go.activeSelf) pool[i].Go.SetActive(false);
-            Shown = used;
         }
+
+        static void SetActive(Component c, bool on)
+        {
+            if (c != null && c.gameObject.activeSelf != on) c.gameObject.SetActive(on);
+        }
+
+        // A line of text's height in the root's units, as a share of the screen's height.
+        internal static float LineHeight(float share) => rootRect != null ? Mathf.Max(8f, rootRect.rect.height * share) : 20f;
 
         static bool Local(Vector2 screen, Camera cam, out Vector2 local) =>
             RectTransformUtility.ScreenPointToLocalPointInRectangle(rootRect, screen, cam, out local);
@@ -408,15 +469,66 @@ namespace BattleOptions
             rt.pivot = new Vector2(0f, 1f);                          // placed by its top left
             var g = new Gauge { Go = go, Rect = rt };
             g.Edge = Part(rt, "Edge", Edge, out _);
-            Part(rt, "Back", Back, out _);
+            g.Back = Part(rt, "Back", Back, out _);
             g.Fill = Part(rt, "Fill", Fill, out g.FillImage);
             g.Fill.anchorMax = new Vector2(0f, 1f);
             Paint(g.FillImage);
+            g.Label = NewText(rt, "HP", TextAnchor.LowerCenter, out g.LabelText);
+            g.Label.anchorMin = g.Label.anchorMax = new Vector2(0.5f, 1f);   // above the gauge's top middle
+            g.Label.pivot = new Vector2(0.5f, 0f);
             pool.Add(g);
             return g;
         }
 
-        static RectTransform Part(RectTransform parent, string name, Color color, out UiImage image)
+        // ---- text, in the battle menus' own font ----
+
+        static Font font;
+        static bool fontSought;
+
+        static Font FindFont(BattleUIManager ui)
+        {
+            if (font != null) return font;
+            try
+            {
+                foreach (var parent in new[] { ui.keyMenuParent, ui.gameObject })
+                {
+                    if (parent == null) continue;
+                    foreach (var t in parent.GetComponentsInChildren<UiText>(true))
+                        if (t != null && t.font != null) { font = t.font; break; }
+                    if (font != null) break;
+                }
+                if (font == null) font = Font.CreateDynamicFontFromOSFont("Arial", 32);
+            }
+            catch (Exception e) { Hooks.WarnOnce("enemy info font", e); }
+            if (!fontSought) Kit.Info($"[enemy info] font: {(font != null ? font.name : "none")}");
+            fontSought = true;
+            return font;
+        }
+
+        // White text with a dark outline, the game's look for numbers over the battlefield.
+        internal static RectTransform NewText(RectTransform parent, string name, TextAnchor align, out UiText text)
+        {
+            var go = new GameObject(name);
+            go.layer = parent.gameObject.layer;
+            var rt = go.AddComponent<RectTransform>();
+            rt.SetParent(parent, false);
+            text = go.AddComponent<UiText>();
+            var ui = BattleUIManager.Instance;
+            if (ui != null) text.font = FindFont(ui);
+            text.alignment = align;
+            text.horizontalOverflow = HorizontalWrapMode.Overflow;
+            text.verticalOverflow = VerticalWrapMode.Overflow;
+            text.supportRichText = true;
+            text.raycastTarget = false;
+            text.color = Color.white;
+            var outline = go.AddComponent<UnityEngine.UI.Outline>();
+            outline.effectColor = new Color(0f, 0f, 0f, 0.85f);
+            float d = Mathf.Max(1f, Screen.height / 720f);
+            outline.effectDistance = new Vector2(d, -d);
+            return rt;
+        }
+
+        internal static RectTransform Part(RectTransform parent, string name, Color color, out UiImage image)
         {
             var go = new GameObject(name);
             go.layer = parent.gameObject.layer;

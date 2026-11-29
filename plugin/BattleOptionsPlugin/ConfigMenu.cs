@@ -20,13 +20,15 @@ namespace BattleOptions
     //  * Battle Mode (type 1): the game's choices Wait (0) and Active (1) are Config.BattleModeIndex and
     //    SystemConfig.ATBBattleType (Wait 0, Active 1). Pause is a third choice (2): the game keeps Wait
     //    (index 0, Wait) and Settings.Pause says the rest.
-    //  * Cast Bars, Enemy ATB: two rows of our own after the battle rows, copies of an On/Off row
+    //  * Cast Bars, Enemy ATB, Enemy HP, Enemy Weaknesses, Enemy Steal/Drop: rows of our own after the
+    //    battle rows (Cast Bars not in FF V, Enemy Weaknesses FF VI only), copies of an On/Off row
     //    (Memory cursor position or Continued auto mode) with types of our own; for a type it doesn't
     //    know, every one of the game's switches does nothing (decompiled), so the hooks below do it all.
     class ConfigMenu : Feature
     {
         internal const int BattleMode = 1, BattleMessage = 3;
         internal const int CastBarsType = 7101, EnemyAtbType = 7102;   // ours: not one of the game's
+        internal const int EnemyHpType = 7103, EnemyElementsType = 7104, EnemyItemsType = 7105;
         internal const int Wait = 0, Active = 1, Pause = 2;            // Battle Mode's choices
         internal static int RowsAdded, MenusSeen;
         static bool BnwNatb => AppDomain.CurrentDomain.GetData("pr.bnw.natb") is bool on && on;
@@ -51,7 +53,24 @@ namespace BattleOptions
             catch (Exception) { return 0; }
         }
 
-        static bool Ours(int type) => type == CastBarsType || type == EnemyAtbType;
+        // Our On/Off rows, in menu order: type, setting, name, help, offered in this game
+        static (int Type, Func<BepInEx.Configuration.ConfigEntry<bool>> Entry, string Name, string Help, Func<bool> Offered)[] OurRows = new (int, Func<BepInEx.Configuration.ConfigEntry<bool>>, string, string, Func<bool>)[]
+        {
+            (CastBarsType, () => Settings.CastBars, Words.CastBarsName, Words.CastBarsHelp, () => CastBars.Offered),
+            (EnemyAtbType, () => Settings.EnemyAtb, Words.EnemyAtbName, Words.EnemyAtbHelp, () => true),
+            (EnemyHpType, () => Settings.EnemyHp, Words.EnemyHpName, Words.EnemyHpHelp, () => true),
+            (EnemyElementsType, () => Settings.EnemyElements, Words.EnemyElementsName, Words.EnemyElementsHelp, () => EnemyInfo.ElementsOffered),
+            (EnemyItemsType, () => Settings.EnemyItems, Words.EnemyItemsName, Words.EnemyItemsHelp, () => true),
+        };
+
+        static bool Ours(int type) => type >= CastBarsType && type <= EnemyItemsType;
+
+        static int OurRow(int type)
+        {
+            var rows = OurRows;
+            for (int i = 0; i < rows.Length; i++) if (rows[i].Type == type) return i;
+            return -1;
+        }
 
         // --- the rows -----------------------------------------------------------------------------
 
@@ -86,8 +105,8 @@ namespace BattleOptions
             var parent = anchor.transform.parent;
             int sibling = anchor.transform.GetSiblingIndex(), at = anchorAt;
             var rows = new List<(int, string)>();
-            if (CastBars.Offered) rows.Add((CastBarsType, "CastBars"));
-            rows.Add((EnemyAtbType, "EnemyAtb"));
+            foreach (var r in OurRows)
+                if (r.Offered()) rows.Add((r.Type, r.Entry().Definition.Key));
             foreach (var (type, key) in rows)
             {
                 var go = UnityEngine.Object.Instantiate(source.gameObject, parent);
@@ -107,7 +126,8 @@ namespace BattleOptions
                 RowsAdded++;
             }
             var src = TypeOf(source);
-            Hooks.NoteOnce("config-rows", () => $"[config] {(CastBars.Offered ? "Cast Bars and " : "")}Enemy ATB rows added after row {anchorAt} (a copy of a type {src} row) under '{parent?.name}'");
+            var names = string.Join(", ", rows.ConvertAll(r => r.Item2));
+            Hooks.NoteOnce("config-rows", () => $"[config] rows {names} added after row {anchorAt} (a copy of a type {src} row) under '{parent?.name}'");
         }
 
         // a row of ours: its name, and the game's left/right choice look
@@ -118,7 +138,7 @@ namespace BattleOptions
                 int t = TypeOf(__0);
                 if (!Ours(t)) return;
                 __instance.SetCommandNameList(__0);          // the game's (which clears it), then Names_Postfix
-                __0.SetNameText(t == CastBarsType ? Words.CastBarsName : Words.EnemyAtbName);
+                __0.SetNameText(OurRows[OurRow(t)].Name);
                 __0.SetEnableArrowSelectType(true);
             }
             catch (Exception e) { Hooks.WarnOnce("config.usetype", e); }
@@ -131,8 +151,7 @@ namespace BattleOptions
             {
                 int t = TypeOf(__0);
                 if (t == BattleMode) ModeChoices(__instance, __0);
-                else if (t == CastBarsType) OnOff(__0, Settings.CastBars.Value);
-                else if (t == EnemyAtbType) OnOff(__0, Settings.EnemyAtb.Value);
+                else if (Ours(t)) OnOff(__0, OurRows[OurRow(t)].Entry().Value);
             }
             catch (Exception e) { Hooks.WarnOnce("config.names", e); }
         }
@@ -187,8 +206,7 @@ namespace BattleOptions
                     if (pause || BnwNatb) KeepWait();
                     Settings.Set(Settings.Pause, pause);
                 }
-                else if (t == CastBarsType) Settings.Set(Settings.CastBars, __0.targetIndex == 1);
-                else if (t == EnemyAtbType) Settings.Set(Settings.EnemyAtb, __0.targetIndex == 1);
+                else if (Ours(t)) Settings.Set(OurRows[OurRow(t)].Entry(), __0.targetIndex == 1);
             }
             catch (Exception e) { Hooks.WarnOnce("config.arrow", e); }
         }
@@ -223,8 +241,7 @@ namespace BattleOptions
             try
             {
                 int t = (int)__0;
-                if (t == CastBarsType) __result = Words.CastBarsHelp;
-                else if (t == EnemyAtbType) __result = Words.EnemyAtbHelp;
+                if (Ours(t)) __result = OurRows[OurRow(t)].Help;
                 else if (t == BattleMode && ModeRow(__instance)?.targetIndex == PauseChoice) __result = PauseText;
             }
             catch (Exception e) { Hooks.WarnOnce("config.describe", e); }

@@ -12,7 +12,7 @@ namespace BattleOptions
     static class Settings
     {
         internal static ConfigFile File;
-        internal static ConfigEntry<bool> Pause, CastBars, EnemyAtb;
+        internal static ConfigEntry<bool> Pause, CastBars, EnemyAtb, EnemyHp, EnemyElements, EnemyItems;
 
         internal static void Bind(ConfigFile cfg)
         {
@@ -24,6 +24,12 @@ namespace BattleOptions
                 "A character's ATB gauge drains through the wait between a chosen command and its action. Config menu: Cast Bars.");
             EnemyAtb = cfg.Bind("Settings", "EnemyAtb", true,
                 "Each enemy's ATB gauge is shown under it. Config menu: Enemy ATB.");
+            EnemyHp = cfg.Bind("Settings", "EnemyHp", false,
+                "Each enemy's HP is shown under it, above its ATB gauge. Config menu: Enemy HP.");
+            EnemyElements = cfg.Bind("Settings", "EnemyWeaknesses", false,
+                "While the cursor is on an enemy: its elemental weaknesses, resistances, absorptions and immunities, and the statuses it is immune to. Config menu: Enemy Weaknesses.");
+            EnemyItems = cfg.Bind("Settings", "EnemyStealDrop", false,
+                "While the cursor is on an enemy: what can be stolen from it and what it drops. Config menu: Enemy Steal/Drop.");
         }
 
         internal static void Set(ConfigEntry<bool> entry, bool value)
@@ -45,6 +51,12 @@ namespace BattleOptions
         internal const string PauseHelp = "Time stops while you choose a command and while actions play out: ATB gauges, cast times and status effects all wait.";
         internal const string CastBarsHelp = "Show the wait between a chosen command and its action on the character's ATB gauge.";
         internal const string EnemyAtbHelp = "Show each enemy's ATB gauge under it.";
+        internal const string EnemyHpName = "Enemy HP";
+        internal const string EnemyElementsName = "Enemy Weaknesses";
+        internal const string EnemyItemsName = "Enemy Steal/Drop";
+        internal const string EnemyHpHelp = "Show each enemy's HP under it, above its ATB gauge.";
+        internal const string EnemyElementsHelp = "When you target an enemy, show its elemental weaknesses, resistances and immunities, and the statuses it is immune to.";
+        internal const string EnemyItemsHelp = "When you target an enemy, show what you can steal from it and what it drops.";
 
         internal static string On => Msg("MENU_CONFIG_ITEMS_DETAIL_OPTION_1", "On");
         internal static string Off => Msg("MENU_CONFIG_ITEMS_DETAIL_OPTION_2", "Off");

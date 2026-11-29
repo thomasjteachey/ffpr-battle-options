@@ -27,8 +27,39 @@ namespace PrKit.Ff6
         public static string LastTurn = "", LastCounter = "", LastFinal = "";
 
         // PR "received command" (the AI's ForAiType) -> SNES battle command (ai_compile SNES_CMD_TO_PR)
-        static readonly Dictionary<int, int> PrCmdToSnes = new Dictionary<int, int>
-            { { 4, 0x00 }, { 2, 0x02 }, { 607, 0x05 }, { 608, 0x06 }, { 601, 0x07 }, { 611, 0x09 }, { 602, 0x0A }, { 504, 0x0C }, { 9, 0x19 } };
+        // what hit a monster, as the SNES command its counter script tests (FC 01): the PR command of the act
+        // that hit it (command.csv), else its ability's type (ability.csv type_id). Not the controller's
+        // GetRecevieForAiTypeId: that's chanting.csv's coarse for_ai_type_id (1 physical, 2 magic, 3, 4 other),
+        // which read every Steal, Mug, Blitz... as Fight and Fight as nothing (QA 2026-11-28: BNW's Merchant
+        // never saw Locke's Steal, so no disguise)
+        static readonly Dictionary<int, int> PrCommandToSnes = new Dictionary<int, int>
+        {
+            { 1, 0x00 }, { 3, 0x01 }, { 7, 0x02 }, { 8, 0x03 }, { 9, 0x04 }, { 10, 0x05 }, { 11, 0x06 }, { 12, 0x07 },
+            { 13, 0x08 }, { 14, 0x09 }, { 15, 0x0A }, { 16, 0x0B }, { 17, 0x0C }, { 18, 0x0D }, { 19, 0x0E }, { 20, 0x0F },
+            { 23, 0x10 }, { 24, 0x11 }, { 25, 0x12 }, { 22, 0x13 }, { 5, 0x14 }, { 2, 0x15 }, { 30, 0x16 }, { 31, 0x17 },
+            { 21, 0x18 }, { 27, 0x1A }, { 28, 0x1B }, { 29, 0x1C }, { 26, 0x1D },
+        };
+        static readonly Dictionary<int, int> PrAbilityTypeToSnes = new Dictionary<int, int>
+        {
+            { 4, 0x00 }, { 1, 0x02 }, { 2, 0x02 }, { 605, 0x03 }, { 606, 0x04 }, { 607, 0x05 }, { 608, 0x06 }, { 601, 0x07 },
+            { 609, 0x08 }, { 623, 0x09 }, { 602, 0x0A }, { 610, 0x0B }, { 504, 0x0C }, { 611, 0x0D }, { 612, 0x0E },
+            { 613, 0x0F }, { 615, 0x11 }, { 616, 0x12 }, { 7, 0x14 }, { 5, 0x15 }, { 15, 0x16 }, { 614, 0x18 }, { 9, 0x19 },
+            { 617, 0x1A }, { 618, 0x1B }, { 619, 0x1C },
+        };
+        const int SummonType = 9;   // an esper's ability (the PR summons through Magic): SNES Summon 19
+
+        internal static int SnesCommandOf(int prCommand, int abilityType)
+        {
+            if (PrCommandToSnes.TryGetValue(prCommand, out int cmd))
+                return cmd == 0x02 && abilityType == SummonType ? 0x19 : cmd;
+            return PrAbilityTypeToSnes.TryGetValue(abilityType, out cmd) ? cmd : 0xFF;
+        }
+
+        static int AbilityType(int ability)
+        {
+            if (ability <= 0) return -1;
+            try { return PrKit.Master.Get<Last.Data.Master.Ability>(ability)?.TypeId ?? -1; } catch { return -1; }
+        }
         // PR attribute -> SNES element bit (ai_compile ELEM_ATTR: bit i = attribute ElemAttr[i])
         static readonly int[] ElemAttr = { 1, 2, 3, 6, 8, 7, 4, 5 };
 
@@ -50,6 +81,7 @@ namespace PrKit.Ff6
             if (sync != null) h.Patch(sync, prefix: new HarmonyMethod(typeof(SnesAiHost), nameof(SyncAI_Prefix)));
             var cad = AccessTools.Method(typeof(ActSelectEnemy), "CreateActData") ?? throw new MissingMethodException("ActSelectEnemy.CreateActData");
             h.Patch(cad, prefix: new HarmonyMethod(typeof(SnesAiHost), nameof(CreateActData_Prefix)) { priority = Priority.First });
+            PatchTargets(h);   // a planned act keeps its script's targets (SnesAiTargets.cs)
             var vm = AccessTools.Method(t, "ViewMes");
             if (vm != null) h.Patch(vm,
                 prefix: new HarmonyMethod(typeof(SnesAiHost), nameof(ViewMes_Prefix)),
@@ -197,6 +229,7 @@ namespace PrKit.Ff6
                 if (me == null || !planned.TryGetValue(me.Pointer, out var queue) || queue.Count == 0) return;
                 if (queue.Peek().ability != __0) return;
                 __1 = queue.Dequeue().targets;
+                plannedTargets = __1;   // SnesAiTargets.cs: the act keeps these
             }
             catch (Exception e) { Hooks.WarnOnce("enemy-ai-targets", e); }
         }
@@ -309,7 +342,7 @@ namespace PrKit.Ff6
             // once a battle event the PR's battle script plays (a mode it reads) starts its scene, the turn's later
             // attacks aren't queued: the scene takes the fight from there (BNW's Vargas: F7 07 then Gale Cut in one
             // turn; the PR's Mash-joins scene already blows the party away, and the queued Gale Cut hung the battle)
-            bool prScene = false;
+            bool prScene = false, formationDeath = false;
             foreach (var a in acts)
             {
                 if (prScene &&(a.Op == SnesAiOp.Attack || a.Op == SnesAiOp.Item || a.Op == SnesAiOp.Throw || a.Op == SnesAiOp.Command))
@@ -344,8 +377,14 @@ namespace PrKit.Ff6
                         ApplyMisc(f, slot, a, units[4 + slot], entries, units);
                         break;
                     case SnesAiOp.BattleEvent:
-                        BattleEvent(snesId, a.B1, units[4 + slot]);
+                        BattleEvent(f, snesId, a.B1, units[4 + slot], units);
                         if (D != null && D.EventModes.TryGetValue(snesId, out var evModes) && evModes.ContainsKey(a.B1)) prScene = true;
+                        // an event with only talk the PR has no scene for: its lines, as the monster's battle lines
+                        else if (D != null && D.EventLines.TryGetValue(snesId, out var evLines) && evLines.TryGetValue(a.B1, out var talk))
+                        {
+                            lines.AddRange(talk);
+                            if (Verbose) Log($": monster {snesId}: battle event {a.B1:x2} -> {talk.Length} line(s) ({string.Join(", ", talk)})");
+                        }
                         break;
                     case SnesAiOp.Message:
                         lines.AddRange(LineKeys(a.B1));
@@ -353,10 +392,25 @@ namespace PrKit.Ff6
                     case SnesAiOp.EntryExit:
                         entries.Add(a);
                         break;
+                    case SnesAiOp.ChangeBattle when D != null && D.FormationDeaths.Contains(snesId):
+                        // F2: a formation change the fight's PR battle routine stages after this monster's death
+                        // (BNW's Intangir rising as Intangir Z: party 453's sc_b_2000, KingBehemahInBattle, brings
+                        // in its second unit). The monster dies the game's way, and the death's own hides are left
+                        // to that routine
+                        formationDeath = true;
+                        var dying = units[4 + slot]?.TryCast<BattleEnemyData>();
+                        if (dying != null) f.PendingKill.Add(dying.UniqueId);
+                        if (Verbose) Log($": monster {snesId}: formation change {a.B2 | (a.B3 & 1) << 8:x3} -> it dies the game's way (the PR's routine stages the next one)");
+                        break;
                     default:
                         if (Seen.Add($"{a.Op}:{snesId}")) Log($": monster {snesId}: {a} not done yet");
                         break;
                 }
+            }
+            if (formationDeath)
+            {
+                int hides = entries.RemoveAll(x => x.B2 != 0 && x.B2 != 2);
+                if (Verbose && hides > 0) Log($": monster {snesId}: {hides} hide/kill entries left to the PR's routine (formation change)");
             }
             // a hybrid fight: a battle event the PR's battle script plays (the mode it reads was just set)
             // takes the scene from there, entries and the battle's end included; a monster whose fight the
@@ -506,6 +560,7 @@ namespace PrKit.Ff6
         // monsters' MP before it (MP damage: BNW's FC 05 xx 02)
         static IntPtr actUser;
         static bool actCounter;
+        static int actCommand, actAbility;   // the act's PR command and first ability (what hit: SnesCommandOf)
         static int actsNoted;
         static readonly Dictionary<int, int> mpBefore = new Dictionary<int, int>();
 
@@ -517,6 +572,9 @@ namespace PrKit.Ff6
             {
                 actUser = battleActData.AttackUnitData?.Pointer ?? IntPtr.Zero;
                 actCounter = battleActData.isCounter;
+                actCommand = battleActData.Command?.Id ?? 0;
+                var list = battleActData.abilityList;
+                actAbility = list != null && list.Count > 0 && list[0] != null ? list[0].Id : 0;
                 // test runs: the first monster acts as the game makes them (a shim's marker here = its row wasn't answered)
                 var by = battleActData.AttackUnitData?.TryCast<BattleEnemyData>();
                 if (Verbose && by != null && actsNoted < 40)
@@ -576,8 +634,12 @@ namespace PrKit.Ff6
             f.Retal[slot] = who;
             f.PrevAttacker[slot] = who;
             f.RetalCmdUnit[slot] = who;
-            f.RetalCmd[slot] = PrCmdToSnes.TryGetValue(c.GetRecevieForAiTypeId(), out int cmd) ? cmd : 0xFF;
-            f.RetalAtk[slot] = SnesAttackOf(c.GetRecevieAbilityId());
+            int received = c.GetRecevieAbilityId();
+            // the act that just hit, when it's the attacker's (it carries its command); else the received ability's type
+            bool thisAct = attacker != null && attacker.Pointer == actUser;
+            f.RetalCmd[slot] = thisAct ? SnesCommandOf(actCommand, AbilityType(actAbility > 0 ? actAbility : received))
+                                       : SnesCommandOf(0, AbilityType(received));
+            f.RetalAtk[slot] = SnesAttackOf(received);
             f.RetalItm[slot] = 0xFF;
             int elem = 0;
             var attrs = c.GetReceiveAttributeIds();
@@ -624,6 +686,14 @@ namespace PrKit.Ff6
                           (f.RetalFlags[slot] != 0 ? $", flags {f.RetalFlags[slot]:x2}" : "") + (atZero ? ", at 0 HP" : "") + $"): {string.Join("; ", acts)} => {Show(q)}";
             if (Verbose) Log(" counter: " + LastCounter);
             if (atZero && q.Count > 0 && q[0].ability == EraseAll) { EraseThroughDeath(f, me); return false; }
+            // a counter with only a battle line (BNW's Soul Train hit by Suplex: "ACHIEVEMENT UNLOCKED / SUPLEXED A
+            // TRAIN", F3 0E): the line rides on the PR's idle act, as an idle turn's does (it was dropped). Not in a
+            // fight whose PR battle routine plays scenes (an event mode, its own end or entrances, a 0-HP wait: Ultros
+            // at the Lete River, Vargas, Chadarnook): its routine holds the message window there
+            var dd = D;
+            bool prRoutine = dd == null || dd.EventModes.ContainsKey(snesId) || dd.PrEnds.Contains(snesId) ||
+                             dd.PrEntrances.Contains(snesId) || dd.ZeroWait.Contains(snesId);
+            if (q.Count == 0 && lines.Count > 0 && !atZero && !prRoutine) q.Add((Nothing, null));
             if (q.Count == 0) return false;
             var first = new List<(int, Il2CppReferenceArray<BattleUnitData>)> { q[0] };
             Rewrite(bc, MarkCounter, first, lines, false);

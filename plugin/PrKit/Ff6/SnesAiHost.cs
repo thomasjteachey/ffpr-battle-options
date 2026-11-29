@@ -496,15 +496,27 @@ namespace PrKit.Ff6
         }
 
         // a SNES battle event (F7) the mod answers with the PR monster mode its battle script reads
-        // (GetEnemyMode: EnemyCharacterParameter.CurrentMode, what the PR AI's ModeSet writes)
-        static void BattleEvent(int snesId, int ev, BattleUnitData me)
+        // (GetEnemyMode: EnemyCharacterParameter.CurrentMode, what the PR AI's ModeSet writes). GetEnemyMode
+        // reads the monster in one formation cell (its operand); a mod's fight with copies of the monster that
+        // move among slots (BNW's Ultros in the Esper Cave, 4 slots) may have another copy there, so every
+        // copy of it in the fight takes the mode
+        static void BattleEvent(Fight f, int snesId, int ev, BattleUnitData me, BattleUnitData[] units)
         {
             var d = D;
             if (d != null && d.EventModes.TryGetValue(snesId, out var modes) && modes.TryGetValue(ev, out int mode))
             {
                 var ep = me?.BattleUnitDataInfo?.Parameter?.TryCast<Last.Data.EnemyCharacterParameter>();
                 if (ep != null) ep.CurrentMode = mode;
-                if (Verbose) Log($": monster {snesId}: battle event {ev:x2} -> its PR mode {mode}{(ep == null ? " (no enemy parameter!)" : "")}");
+                int copies = 0;
+                for (int u = 4; u < units.Length; u++)
+                {
+                    var x = units[u]?.TryCast<BattleEnemyData>();
+                    if (x == null || x.Pointer == me?.Pointer || !f.SnesId.TryGetValue(x.UniqueId, out int sid) || sid != snesId) continue;
+                    var xp = x.BattleUnitDataInfo?.Parameter?.TryCast<Last.Data.EnemyCharacterParameter>();
+                    if (xp != null) { xp.CurrentMode = mode; copies++; }
+                }
+                if (Verbose) Log($": monster {snesId}: battle event {ev:x2} -> its PR mode {mode}{(ep == null ? " (no enemy parameter!)" : "")}" +
+                                 (copies > 0 ? $" (and {copies} copies of it)" : ""));
                 return;
             }
             if (Seen.Add($"event {snesId} {ev}")) Log($": monster {snesId}: battle event {ev:x2} left to the PR's battle script");

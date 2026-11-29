@@ -26,7 +26,8 @@ namespace PrKit
     // Built in (any PR):
     //   ping | help | state | press <key> [hold frames] | wait <frames> | skipmsg on|off | newgame
     //   | slots | load [slot] | warp <map> [point] | script <name> | speed [x] | battle <party> | encount <party>
-    //   | log | shot <file.png> [width [height]] | shotinfo | title | idle <minutes> | fast on|off | quit
+    //   | log | shot <file.png> [width [height]] | shotinfo | title | idle <minutes> | fast on|off
+    //   | turbo [on [k] | k | off] (the frame clock: a headless run's frame skip) | clock | quit
     // A test run's game also skips the opening logos (SkipLogosInTestRun: batch mode only, never a player's game).
     // Clients: any number at once (each its own thread; their commands run one at a time on the main
     // thread, in arrival order), and a new one any time after another left: the test runner keeps one game
@@ -226,6 +227,7 @@ namespace PrKit
         {
             if (!Active) return;
             IdleCheck();
+            MeasureClock();
             int f = Time.frameCount;
             if (pending != null)
             {
@@ -399,6 +401,11 @@ namespace PrKit
                     Time.timeScale = x;
                 return $"time scale {Time.timeScale}";
             }, "speed [x]: the game's time scale (Unity's Time.timeScale, 1 = normal; a long scene or the opening goes faster)");
+            Add("turbo", Turbo, "turbo [on [k] | k | off]: the frame clock (a headless run's frame skip): every frame advances exactly k/60 s " +
+                "of game time (Unity's Time.captureDeltaTime; k 1-10, default 1; with speed x, x*k/60 of scaled time) and the " +
+                "frame cap is off, so the game runs as fast as the CPU allows. No argument: on or off, and the measured clock. " +
+                "Never for timing checks");
+            Add("clock", _ => ClockText(), "clock: frames a second and game seconds per real second, measured over the last 2 s");
             AddTick("battle", BattleTick, "battle <party>: a real battle with any monster party, as EncountBoss; answers once the " +
                 "battle's own script (sc_b_...) runs, or an error if none does (the game would call that battle won at once)");
             Add("encount", Encount, "encount <party>: a random-encounter style battle");
@@ -785,6 +792,95 @@ namespace PrKit
         // the logos' own call after ours (a second title request) is dropped; ours (step 1) goes through
         public static bool SplashFinished_Prefix() => splashStep != 2;
 
+        // --- turbo: the frame clock (the headless form of frame skip) ------------------------------------
+        // The user, 2026-11-21: "can we frame-skip too". A headless run draws nothing, so there's no drawing to skip;
+        // what holds it back is the clock: the game advances by real time. Time.captureDeltaTime makes every frame
+        // advance exactly k/60 s of game time (Time.time and Time.unscaledTime alike; only realtimeSinceStartup,
+        // which the harness's own timeouts use, stays real), and with no frame cap the game runs as many frames as the
+        // CPU allows. k 1 is the plain frame clock (a scene running 150 frames a second plays 2.5x; the same frames in
+        // the same order, so a run is also more repeatable); k > 1 makes each frame stand for k (a real frame skip:
+        // a step k times as long). Below 60 frames a second, k 1 runs the game slower than real time: "clock" tells.
+        // Never for timing checks (WC's atb/turn_cycle/status_timers, BNW's formula probe, real-time comparisons).
+        static int turboK;   // 0: off
+        static readonly HashSet<string> uncapOwners = new HashSet<string>();
+        static int[] capSaved;   // targetFrameRate, vSyncCount before the first owner
+
+        // the frame cap off while any owner ("fast", "turbo") wants it so; back as it was when the last one lets go
+        static void Uncap(string owner, bool on)
+        {
+            if (on)
+            {
+                if (uncapOwners.Count == 0) capSaved = new[] { Application.targetFrameRate, QualitySettings.vSyncCount };
+                uncapOwners.Add(owner);
+                Application.targetFrameRate = -1;
+                QualitySettings.vSyncCount = 0;
+            }
+            else if (uncapOwners.Remove(owner) && uncapOwners.Count == 0 && capSaved != null)
+            {
+                Application.targetFrameRate = capSaved[0];
+                QualitySettings.vSyncCount = capSaved[1];
+                capSaved = null;
+            }
+        }
+
+        static string Turbo(string[] a)
+        {
+            if (a.Length == 0) return (turboK > 0 ? $"turbo on (k {turboK}: {turboK}/60 s a frame)" : "turbo off") + "; " + ClockText();
+            string w = a[0].ToLowerInvariant();
+            if (w == "off" || w == "0")
+            {
+                if (turboK == 0) return "turbo off already";
+                Time.captureDeltaTime = 0f;
+                turboK = 0;
+                Uncap("turbo", false);
+                ResetClock();
+                return "turbo off: the game's clock is real time again";
+            }
+            string ks = w == "on" ? (a.Length > 1 ? a[1] : "1") : w;
+            if (!int.TryParse(ks, out int k) || k < 1 || k > 10) return "error: turbo [on [k] | k | off], k 1-10";
+            turboK = k;
+            Time.captureDeltaTime = k / 60f;
+            Uncap("turbo", true);
+            ResetClock();
+            return $"turbo on: {k}/60 s of game time a frame, no frame cap (time scale {Time.timeScale:0.##}; clock: measured from now)";
+        }
+
+        // the clock over the last 2 s of real time: frames, game time (unscaled and scaled) per real second
+        static float clockAt = -1f, clockUnscaled, clockScaled;
+        static int clockFrame;
+        static string clockText = "not measured yet (2 s)";
+
+        static void ResetClock()
+        {
+            clockAt = -1f;
+            clockText = "not measured yet (2 s)";
+        }
+
+        static void MeasureClock()
+        {
+            float now = Time.realtimeSinceStartup;
+            if (clockAt < 0f)
+            {
+                clockAt = now;
+                clockUnscaled = Time.unscaledTime;
+                clockScaled = Time.time;
+                clockFrame = Time.frameCount;
+                return;
+            }
+            float dt = now - clockAt;
+            if (dt < 2f) return;
+            clockText = $"{(Time.frameCount - clockFrame) / dt:0} frames/s, game time {(Time.unscaledTime - clockUnscaled) / dt:0.00}x " +
+                        $"(scaled {(Time.time - clockScaled) / dt:0.00}x) over {dt:0.0} s";
+            clockAt = now;
+            clockUnscaled = Time.unscaledTime;
+            clockScaled = Time.time;
+            clockFrame = Time.frameCount;
+        }
+
+        static string ClockText() =>
+            $"clock: {clockText}; turbo {(turboK > 0 ? turboK.ToString() : "off")}, time scale {Time.timeScale:0.##}, " +
+            $"frame cap {Application.targetFrameRate}, vSync {QualitySettings.vSyncCount}";
+
         // --- fast on|off: a test run's quick game ---------------------------------------------------------
         // Active battle mode (Wait stops time in open menus), the battle speed whose factor is largest
         // (BattleUtility.GetBattleSpeedByConfigValue), the battle-message speed whose time is shortest
@@ -805,8 +901,7 @@ namespace PrKit
                     cfg.BattleSpeed = fastSaved[1];
                     cfg.BattleMessageSpeed = fastSaved[2];
                 }
-                Application.targetFrameRate = fastSaved[3];
-                QualitySettings.vSyncCount = fastSaved[4];
+                Uncap("fast", false);   // (the cap comes back once turbo is off too)
                 fastSaved = null;
                 return "fast off: battle mode, battle speed, battle messages and frame rate as before";
             }
@@ -845,8 +940,7 @@ namespace PrKit
                 notes.Add($"battle messages {fastSaved[2]} -> {cfg.BattleMessageSpeed} (times {(times.Count > 0 ? string.Join(" ", times) : "not loaded yet")})");
             }
             catch (Exception e) { notes.Add($"battle messages: {e.GetType().Name}"); }
-            Application.targetFrameRate = -1;
-            QualitySettings.vSyncCount = 0;
+            Uncap("fast", true);
             notes.Add($"frame rate cap {fastSaved[3]} -> none, vSync {fastSaved[4]} -> 0");
             return "fast on: Active battles; " + string.Join("; ", notes);
         }
@@ -1124,7 +1218,7 @@ namespace PrKit
             if (Scene() == "field") { var fs = FieldState(); if (fs != null) sb.Append($"; field state {fs}"); }
             foreach (var part in StateParts)
             {
-                try { sb.Append("; ").Append(part()); }
+                try { var s = part(); if (!string.IsNullOrEmpty(s)) sb.Append("; ").Append(s); }   // null: nothing to say now
                 catch (Exception e) { sb.Append($"; ? ({e.GetType().Name})"); }
             }
             return sb.ToString();

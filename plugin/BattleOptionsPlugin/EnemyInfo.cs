@@ -1,0 +1,300 @@
+using System;
+using System.Collections.Generic;
+using System.Text;
+using System.Text.RegularExpressions;
+using HarmonyLib;
+using Last.Battle;
+using Last.Data.Master;
+using Last.UI;
+using PrKit;
+using UnityEngine;
+using Selector = Last.UI.KeyInput.BattleTargetSelectController;
+using UiImage = UnityEngine.UI.Image;
+using UiText = UnityEngine.UI.Text;
+
+namespace BattleOptions
+{
+    // Enemy Weaknesses and Enemy Steal/Drop: while the target cursor is on one enemy, a panel at the
+    // battle screen's top right lists
+    //  * its elements by how it takes them (weak, resists = half, absorbs, immune) and the statuses
+    //    it can't get (Enemy Weaknesses, FF VI only: the element names are FF VI's),
+    //  * what it can still be stolen and what it drops (Enemy Steal/Drop).
+    // All of it is read live from the game, so a mod's own data and rules count: elements and status
+    // immunities from the enemy's own parameter (ConfirmedResistanceAttributeList / ...CondtionList,
+    // the lists the damage code reads, with what Brave New World's and Beyond Chaos's hooks make of
+    // them, and changes in battle such as Tools' "now weak against fire"), steals and drops from its
+    // monster row (each mod's own table, a randomizer seed's too).
+    //
+    // The target: BattleTargetSelectController runs one state update a frame while the player picks
+    // a target (EnemysUpdate for one enemy; the side attack forms too). A postfix notes the frame and
+    // the controller; GetEnemyTarget() is the enemy under the cursor. Nothing is shown for a cursor on
+    // all enemies or on the party.
+    //
+    // Steals (FF VI, decompiled BattleFunction52FF6): slot 1 is the common item (7 in 8), slot 2 the
+    // rare (1 in 8; Worlds Collide's flags change the odds, not the slots). A successful steal is
+    // counted in BattleStealItemPlug.stealedTargetsDic under monster id * 100 + the enemy's unique id,
+    // and then it has nothing left. Drops: slot 1 the common item, the others rarer (drop_rate 0:
+    // none). Drawn before the battle menus (EnemyAtb's root), so every menu window draws over it.
+    class EnemyInfo : Feature
+    {
+        internal static bool ElementsOffered => Game.Current == PrGame.FF6;
+        internal static bool Wanted => (ElementsOffered && Settings.EnemyElements.Value) || Settings.EnemyItems.Value;
+
+        internal static int Hooked;              // target hooks in place (test)
+        internal static string Shown = "";       // the panel's text, if shown (test)
+
+        static int targetFrame = -10;
+        static Selector selector;
+
+        public override void Apply(Harmony h)
+        {
+            var t = typeof(Selector);
+            foreach (var name in new[] { "EnemysUpdate", "SideAttackEnemysUpdate", "EnemySideAttackEnemysUpdate" })
+                if (Patching.Patch(h, Patching.Find(t, name, 0), typeof(EnemyInfo), postfix: nameof(Targeting_Postfix))) Hooked++;
+            Kit.Info($"[enemy info] {Hooked} of 3 target hooks");
+        }
+
+        public static void Targeting_Postfix(Selector __instance)
+        {
+            selector = __instance;
+            targetFrame = Time.frameCount;
+        }
+
+        // The enemy under the target cursor now, or null.
+        internal static BattleEnemyData Targeted()
+        {
+            if (selector == null || Time.frameCount - targetFrame > 2) return null;
+            try
+            {
+                var list = selector.GetEnemyTarget();
+                return list != null && list.Count == 1 ? list[0] : null;
+            }
+            catch (Exception e)
+            {
+                Hooks.WarnOnce("enemy info target", e);
+                return null;
+            }
+        }
+
+        static int shownFor = -1;
+        static float shownAt;
+
+        public override void Update()
+        {
+            var rootRect = EnemyAtb.Root;
+            var enemy = Wanted && rootRect != null ? Targeted() : null;
+            if (enemy == null) { HidePanel(); return; }
+            try
+            {
+                if (!Ready(rootRect)) { HidePanel(); return; }
+                // the text again on a new target, else four times a second (HP, a steal, Tools)
+                if (enemy.UniqueId != shownFor || Time.unscaledTime - shownAt > 0.25f || !panel.activeSelf)
+                {
+                    shownFor = enemy.UniqueId;
+                    shownAt = Time.unscaledTime;
+                    Fill(string.Join("\n", Lines(enemy, true)), rootRect);
+                }
+                if (!panel.activeSelf) panel.SetActive(true);
+            }
+            catch (Exception e)
+            {
+                Hooks.WarnOnce("enemy info panel", e);
+                HidePanel();
+            }
+        }
+
+        // ---- what's shown ----
+
+        // FF VI's elements by id (from the monster table: Bomb absorbs 1 and is weak to 5 and 2,
+        // Anguiform absorbs 5 and is weak to 3, the undead absorb 6 and are weak to 7 and 1, Storm
+        // Dragon absorbs 8, Earth Dragon is weak to 5 and 8), named by the bestiary's texts.
+        static readonly Dictionary<int, (string Key, string Name)> Elements = new Dictionary<int, (string, string)>
+        {
+            [1] = ("MSG_SYSTEM_380", "Fire"), [2] = ("MSG_SYSTEM_379", "Ice"), [3] = ("MSG_SYSTEM_378", "Lightning"),
+            [4] = ("MSG_SYSTEM_374", "Earth"), [5] = ("MSG_SYSTEM_373", "Water"), [6] = ("MSG_SYSTEM_377", "Poison"),
+            [7] = ("MSG_SYSTEM_375", "Holy"), [8] = ("MSG_SYSTEM_376", "Wind"),
+        };
+
+        const string Label = "<color=#f2d26b>{0}</color>  {1}";
+
+        internal static List<string> Lines(BattleEnemyData enemy, bool rich)
+        {
+            var lines = new List<string>();
+            string Line(string label, string value) => rich ? string.Format(Label, label, value) : $"{label}: {value}";
+            var monster = Monster(enemy);
+            var name = monster != null ? Plain(GameText.Get(monster.MesIdName)) : "";
+            if (name.Length > 0) lines.Add(rich ? $"<b>{name}</b>" : name);
+            if (ElementsOffered && Settings.EnemyElements.Value)
+            {
+                var p = enemy.BattleUnitDataInfo?.Parameter;
+                var weak = new List<string>(); var half = new List<string>(); var absorb = new List<string>(); var immune = new List<string>();
+                var map = p?.ConfirmedResistanceAttributeList();
+                if (map != null)
+                    foreach (var kv in map)
+                    {
+                        // ResistanceAttributeType: 1 weak, 2 half, 3 immune, 4 absorb (401/402: as 1/2)
+                        var list = kv.Value switch { 1 => weak, 401 => weak, 2 => half, 402 => half, 3 => immune, 4 => absorb, _ => null };
+                        var n = ElementName(kv.Key);
+                        if (list != null && !list.Contains(n)) list.Add(n);
+                    }
+                if (weak.Count + half.Count + absorb.Count + immune.Count == 0) lines.Add(Line("Weak", "none"));
+                if (weak.Count > 0) lines.Add(Line("Weak", string.Join(", ", weak)));
+                if (half.Count > 0) lines.Add(Line("Resists", string.Join(", ", half)));
+                if (absorb.Count > 0) lines.Add(Line("Absorbs", string.Join(", ", absorb)));
+                if (immune.Count > 0) lines.Add(Line("Immune", string.Join(", ", immune)));
+                var statuses = Statuses(p);
+                lines.Add(Line("Status immune", statuses.Count > 0 ? string.Join(", ", statuses) : "none"));
+            }
+            if (Settings.EnemyItems.Value && monster != null)
+            {
+                var steals = Items(new[] { monster.StealContentId1, monster.StealContentId2, monster.StealContentId3, monster.StealContentId4 });
+                lines.Add(Line("Steal", steals.Count == 0 ? "nothing" : Stolen(enemy, monster) ? "nothing left (stolen)" : string.Join(", ", steals)));
+                var drops = monster.DropRate <= 0 ? new List<string>() : Items(new[] {
+                    monster.DropContentId1, monster.DropContentId2, monster.DropContentId3, monster.DropContentId4,
+                    monster.DropContentId5, monster.DropContentId6, monster.DropContentId7, monster.DropContentId8 });
+                lines.Add(Line("Drops", drops.Count == 0 ? "nothing" : string.Join(", ", drops)));
+            }
+            return lines;
+        }
+
+        static Monster Monster(BattleEnemyData enemy)
+        {
+            try { return enemy.MonsterMaster ?? enemy.GetMonster(); }
+            catch (Exception) { return null; }
+        }
+
+        static string ElementName(int id) =>
+            Elements.TryGetValue(id, out var e) ? (Plain(GameText.Get(e.Key)) is var t && t.Length > 0 ? t : e.Name) : $"element {id}";
+
+        // The statuses the enemy can't get, by the game's own names (KO as "Death"), once each.
+        static List<string> Statuses(Last.Data.CharacterParameterBase p)
+        {
+            var names = new List<string>();
+            var map = p?.ConfirmedResistanceCondtionList();
+            if (map == null) return names;
+            foreach (var kv in map)
+            {
+                if (kv.Value != 1) continue;
+                string n;
+                if (kv.Key == 5) n = "Death";
+                else if (kv.Key == 13 && Game.Current == PrGame.FF6) n = Plain(GameText.Get("MSG_SYSTEM_110"));   // Imp: its row has no name
+                else
+                {
+                    var cond = Master.Get<Condition>(kv.Key);
+                    var key = cond?.MesIdName;
+                    n = key != null && key != "None" ? Plain(GameText.Get(key)) : "";
+                }
+                if (n.Length > 0 && !names.Contains(n)) names.Add(n);
+            }
+            return names;
+        }
+
+        // Content ids to names, in slot order, once each; slots after the first marked rare.
+        static List<string> Items(int[] slots)
+        {
+            var names = new List<string>();
+            var seen = new HashSet<int>();
+            for (int i = 0; i < slots.Length; i++)
+            {
+                int c = slots[i];
+                if (c <= 0 || !seen.Add(c)) continue;
+                var content = Master.Get<Content>(c);
+                var n = content != null ? Plain(GameText.Get(content.MesIdName)) : "";
+                if (n.Length == 0) n = $"item {c}";
+                names.Add(i > 0 ? $"{n} (rare)" : n);
+            }
+            return names;
+        }
+
+        static bool Stolen(BattleEnemyData enemy, Monster monster)
+        {
+            try
+            {
+                var dic = BattlePlugManager.Instance()?.BattleStealItemPlug?.stealedTargetsDic;
+                int key = monster.Id * 100 + enemy.UniqueId;
+                return dic != null && dic.ContainsKey(key) && dic[key] >= 1;
+            }
+            catch (Exception e)
+            {
+                Hooks.WarnOnce("enemy info stolen", e);
+                return false;
+            }
+        }
+
+        static readonly Regex Tags = new Regex("<[^>]*>");
+        static string Plain(string s) => string.IsNullOrEmpty(s) ? "" : Tags.Replace(s, "").Trim();
+
+        // ---- the panel ----
+
+        static GameObject panel;
+        static RectTransform panelRect, textRect;
+        static UiText text;
+
+        static void HidePanel()
+        {
+            Shown = "";
+            shownFor = -1;
+            if (panel != null && panel.activeSelf) panel.SetActive(false);
+        }
+
+        static bool Ready(RectTransform root)
+        {
+            if (panel != null && panelRect.parent != null && panelRect.parent.Pointer == root.Pointer) return true;
+            if (panel != null) UnityEngine.Object.Destroy(panel);
+            panel = new GameObject("BattleOptions Enemy Info");
+            panel.layer = root.gameObject.layer;
+            panelRect = panel.AddComponent<RectTransform>();
+            panelRect.SetParent(root, false);
+            panelRect.anchorMin = panelRect.anchorMax = new Vector2(1f, 1f);   // the top right
+            panelRect.pivot = new Vector2(1f, 1f);
+            EnemyAtb.Part(panelRect, "Edge", new Color(0.86f, 0.89f, 0.97f, 0.85f), out _);
+            var back = EnemyAtb.Part(panelRect, "Back", new Color(0.02f, 0.03f, 0.12f, 0.82f), out _);
+            back.offsetMin = new Vector2(2f, 2f);
+            back.offsetMax = new Vector2(-2f, -2f);
+            textRect = EnemyAtb.NewText(panelRect, "Text", TextAnchor.UpperLeft, out text);
+            textRect.anchorMin = Vector2.zero;
+            textRect.anchorMax = Vector2.one;
+            text.horizontalOverflow = HorizontalWrapMode.Wrap;
+            text.lineSpacing = 1.05f;
+            panel.SetActive(false);
+            return true;
+        }
+
+        static void Fill(string value, RectTransform root)
+        {
+            float line = EnemyAtb.LineHeight(0.03f);
+            float pad = line * 0.5f, margin = line * 0.6f;
+            float width = Mathf.Max(line * 12f, root.rect.width * 0.32f);
+            int size = Mathf.Max(8, Mathf.RoundToInt(line * 0.85f));
+            if (text.fontSize != size) text.fontSize = size;
+            textRect.offsetMin = new Vector2(pad, pad);
+            textRect.offsetMax = new Vector2(-pad, -pad);
+            if (text.text != value) text.text = value;
+            panelRect.sizeDelta = new Vector2(width, 10f);
+            int count = value.Split('\n').Length;
+            float height = Mathf.Max(count * line * 1.1f, text.preferredHeight) + pad * 2f;
+            panelRect.sizeDelta = new Vector2(width, height);
+            panelRect.anchoredPosition = new Vector2(-margin, -margin);
+            Shown = Tags.Replace(value, "").Replace("\n", " | ");
+        }
+
+        // test: bo info
+        internal static string Describe()
+        {
+            var enemy = Targeted();
+            var parts = new List<string>
+            {
+                $"hooks {Hooked} wanted {Wanted} target frame {Time.frameCount - targetFrame} ago, target {(enemy != null ? enemy.UniqueId.ToString() : "none")}",
+                $"panel {(panel != null && panel.activeSelf ? $"shown {panelRect.rect.width:0}x{panelRect.rect.height:0}: {Shown}" : "hidden")}",
+            };
+            var bm = BattlePlugManager.Instance();
+            if (bm != null && bm.IsBattle())
+                foreach (var e in bm.GetEnemyUnits())
+                {
+                    var en = e?.TryCast<BattleEnemyData>();
+                    if (en != null) parts.Add($"enemy {en.UniqueId}: {string.Join("; ", Lines(en, false))}");
+                }
+            return string.Join(" | ", parts);
+        }
+    }
+}

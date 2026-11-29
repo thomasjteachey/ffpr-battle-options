@@ -25,6 +25,7 @@ namespace BattleOptions
             {
                 if (args.Length >= 1 && args[0] == "menu") return ConfigMenu.Describe();
                 if (args.Length >= 1 && args[0] == "enemies") return EnemyAtb.Describe();
+                if (args.Length >= 1 && args[0] == "info") return EnemyInfo.Describe();
                 if (args.Length >= 1 && args[0] == "auto")
                 {
                     // Wait freezes a headless battle (command menus open with nobody to answer)
@@ -56,7 +57,7 @@ namespace BattleOptions
                 {
                     var rects = EnemyAtb.Layout(out var why);
                     var parts = new List<string>();
-                    foreach (var (id, r, amount) in rects) parts.Add($"enemy {id} at {r.x:0},{r.y:0} {r.width:0}x{r.height:0} {amount:P0}");
+                    foreach (var (id, r, amount, hp, maxHp) in rects) parts.Add($"enemy {id} at {r.x:0},{r.y:0} {r.width:0}x{r.height:0} {amount:P0} hp {hp}/{maxHp}");
                     return $"screen {UnityEngine.Screen.width}x{UnityEngine.Screen.height}: " + (parts.Count > 0 ? string.Join("; ", parts) : why);
                 }
                 if (args.Length >= 3 && args[0] == "set")
@@ -65,7 +66,10 @@ namespace BattleOptions
                     if (args[1] == "pause") { if (on) ConfigMenu.KeepWait(); Settings.Set(Settings.Pause, on); }
                     else if (args[1] == "cast") Settings.Set(Settings.CastBars, on);
                     else if (args[1] == "enemy") Settings.Set(Settings.EnemyAtb, on);
-                    else return "set what? pause, cast or enemy";
+                    else if (args[1] == "hp") Settings.Set(Settings.EnemyHp, on);
+                    else if (args[1] == "weak") Settings.Set(Settings.EnemyElements, on);
+                    else if (args[1] == "items") Settings.Set(Settings.EnemyItems, on);
+                    else return "set what? pause, cast, enemy, hp, weak or items";
                 }
                 return State();
             }
@@ -85,6 +89,7 @@ namespace BattleOptions
                 $"casts held {PauseAtb.ChantsHeld} status held {PauseAtb.ConditionsHeld}",
                 $"cast drawn {CastBars.Drawn} full {CastBars.FullValue} gauge art {(CastBars.GaugeImage?.sprite != null ? CastBars.GaugeImage.sprite.name : "none")}",
                 $"enemy gauges shown {EnemyAtb.Shown} fill {EnemyAtb.Art} in {EnemyAtb.Where}",
+                $"enemy hp {Settings.EnemyHp.Value} (shown {EnemyAtb.HpShown}) weak {Settings.EnemyElements.Value} items {Settings.EnemyItems.Value} panel '{EnemyInfo.Shown}'",
             };
             var bm = BattlePlugManager.Instance();
             var progress = bm?.BattleProgress?.TryCast<BattleProgressATB>();
