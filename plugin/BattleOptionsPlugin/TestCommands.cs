@@ -35,6 +35,7 @@ namespace BattleOptions
                 if (args.Length >= 2 && args[0] == "walkfix") { SmoothWalk.On = args[1] == "on"; return $"smooth walking {(SmoothWalk.On ? "on" : "off")}"; }
                 if (args.Length >= 1 && args[0] == "menu") return ConfigMenu.Describe();
                 if (args.Length >= 1 && args[0] == "enemies") return EnemyAtb.Describe();
+                if (args.Length >= 1 && args[0] == "bodies") return EnemyAtb.DescribeBodies();
                 if (args.Length >= 1 && args[0] == "info") return EnemyInfo.Describe();
                 if (args.Length >= 1 && args[0] == "elements") return EnemyInfo.DescribeNames();
                 if (args.Length >= 1 && args[0] == "addstatus") return EnemyInfo.AddStatus(args.Length > 1 && int.TryParse(args[1], out var sid) ? sid : 0);
@@ -159,6 +160,7 @@ namespace BattleOptions
                 $"pause {Settings.Pause.Value} cast {Settings.CastBars.Value} enemy {Settings.EnemyAtb.Value}",
                 $"atb type {sys?.ATBBattleType} mode index {cfg?.BattleModeIndex}",
                 $"waiting {PauseAtb.Waiting()} turn up {PauseAtb.TurnUp()} held {PauseAtb.Hold()} acting {PauseAtb.Acting} " +
+                $"ready {PauseAtb.Ready} (held {PauseAtb.ReadyHeld}) status anim {PauseAtb.StatusAnimating} (held {PauseAtb.StagingHeld}) " +
                 $"actions held {PauseAtb.ActionsHeld} frozen {PauseAtb.Frozen} " +
                 $"casts held {PauseAtb.ChantsHeld} status held {PauseAtb.ConditionsHeld}",
                 $"cast drawn {CastBars.Drawn} full {CastBars.FullValue} gauge art {(CastBars.GaugeImage?.sprite != null ? CastBars.GaugeImage.sprite.name : "none")}",

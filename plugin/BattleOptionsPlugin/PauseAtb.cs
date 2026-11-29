@@ -15,7 +15,8 @@ namespace BattleOptions
     // something"):
     //  * while a character's turn is up: the game's queue of characters waiting for a command
     //    (BattleProgressATB.battleATBOrderUiStack: added when a gauge fills, PrePlayerOrder; left when
-    //    a command is chosen, Remove; units that can't act dropped each frame) isn't empty;
+    //    a command is chosen, Remove; units that can't act dropped each frame) isn't empty, or a
+    //    character is ready for a command and not queued yet (ReadyBeforeMenu, since 0.3.6);
     //  * while an action plays out, preparing to finishing (BattleActExection.GetStatingAct(): its
     //    state machine isn't in None). The engine's shared ATB update (BattleProgressATB.Update, the
     //    one FF6 overrides) stops for exactly this; tools/decomp/natb, tools/decomp/pause_anim.
@@ -26,9 +27,9 @@ namespace BattleOptions
     // Brave New World's formula), no chosen action's wait counts down (UpdateChantTime, the Cast
     // Bars' clock, skipped) and no status timer runs (Conditions_Prefix). An action that lasts over
     // 20 s stops holding time (a state the game never left would otherwise stop the battle).
-    // The engine's other check, !BattleUtility.IsStagingEnd() (a status effect's own animation still
-    // playing), isn't used: FF6 never relied on it, so one that never ends could stop a battle. Its
-    // time outside actions is logged per battle ([pause] status animations), to decide later.
+    //  * while a status effect's own animation plays outside an action (the engine's other check,
+    //    !BattleUtility.IsStagingEnd(), which its shared update stops for before the status timers;
+    //    FF6's override drops it): held since 0.3.6, with the same 20 s safety (Staging).
     class PauseAtb : Feature
     {
         internal static int Frozen;      // enemy gauge updates held (test)
@@ -125,8 +126,77 @@ namespace BattleOptions
             var sys = SystemConfig.Instance();
             if (sys == null || sys.ATBBattleType != ATBBattleType.Wait) return false;
             up = Waiting() > 0;
-            held = up || Animating();
+            if (!up) up = ReadyBeforeMenu();
+            else ReadyEnded(Time.unscaledTime);
+            held = Animating() || up;   // Animating first: it times every action, held or not
             return held;
+        }
+
+        // A character whose turn is ready (the game's own test: gauge full, able to act, nothing being cast:
+        // BattleProgressATB.IsActSelectCheck) and who isn't in the queue of turns up yet, with no act queued
+        // (BattleActExection.IsStackAct): the frames between a gauge filling and the game putting that
+        // character's command menu up (the user, 2026-11-29: "when i get my turn on PAUSE mode, it seems to
+        // sometimes keep ticking the other bars"; 0.1.3-0.3.5 held only once the character was in the queue).
+        // Held no longer than 20 s in a row; the first few such waits are logged with their length.
+        internal static bool Ready;       // this frame (test)
+        internal static int ReadyHeld;    // such waits held (test)
+        static bool readyOff, readyGaveUp;
+        static float readySince = -1f;
+        static int readyLogged;
+
+        static bool ReadyBeforeMenu()
+        {
+            float now = Time.unscaledTime;
+            Ready = false;
+            if (!readyOff)
+            {
+                try { Ready = AnyReady(); }
+                catch (Exception e)
+                {
+                    readyOff = true;   // a member this game's build lacks: the queue alone, as before
+                    Hooks.WarnOnce("pause.ready", e);
+                }
+            }
+            if (!Ready) { ReadyEnded(now); return false; }
+            if (readySince < 0f) readySince = now;
+            if (!readyGaveUp && now - readySince > 20f)
+            {
+                readyGaveUp = true;
+                Hooks.NoteOnce("pause-ready-gave-up", () => "[pause] a ready turn waited over 20 s for its menu: time runs on until it comes");
+            }
+            return !readyGaveUp;
+        }
+
+        static void ReadyEnded(float now)
+        {
+            if (readySince >= 0f)
+            {
+                ReadyHeld++;
+                if (readyLogged < 5 && now - readySince > 0.05f)
+                {
+                    readyLogged++;
+                    Kit.Info($"[pause] a turn was ready {now - readySince:0.00} s before its menu came up (time held)");
+                }
+            }
+            readySince = -1f;
+            readyGaveUp = false;
+        }
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        static bool AnyReady()
+        {
+            var bm = BattlePlugManager.Instance();
+            var atb = bm?.BattleProgress?.TryCast<BattleProgressATB>();
+            var players = bm?.GetPlayerUnits();
+            if (atb == null || players == null) return false;
+            var ex = bm.BattleActExection;
+            foreach (var p in players)
+            {
+                if (p == null || !atb.IsActSelectCheck(p)) continue;
+                if (ex != null && ex.IsStackAct(p)) continue;   // its command is chosen, waiting to play
+                return true;
+            }
+            return false;
         }
 
         // a character's turn is up (test, and the menu's help)
@@ -155,10 +225,9 @@ namespace BattleOptions
                 }
                 animatingSince = -1f;
                 gaveUp = false;
-                WatchStaging(now);
-                return false;
+                return Staging(now);
             }
-            stagingSince = -1f;
+            StagingEnded(now);
             if (animatingSince < 0f) animatingSince = now;
             if (!gaveUp && now - animatingSince > 20f)
             {
@@ -168,23 +237,39 @@ namespace BattleOptions
             return !gaveUp;
         }
 
-        // A status effect's animation outside any action (the engine's !IsStagingEnd): not held, only
-        // timed, the first few logged.
-        static void WatchStaging(float now)
+        // A status effect's animation outside any action (the engine's !IsStagingEnd: Poison, Sap and
+        // Regen ticks, seen 0.5-2.5 s on the Deck, 2026-11-29): held since 0.3.6 (the user: "all bars
+        // should pause whenever an animation is occuring"), no longer than 20 s in a row; the first few logged.
+        internal static bool StatusAnimating;   // this frame (test)
+        internal static int StagingHeld;        // such animations held (test)
+        static bool stagingGaveUp;
+
+        static bool Staging(float now)
         {
-            if (stagingLogged >= 5) return;
-            bool staging = !BattleUtility.IsStagingEnd();
-            if (staging)
+            StatusAnimating = !BattleUtility.IsStagingEnd();
+            if (!StatusAnimating) { StagingEnded(now); return false; }
+            if (stagingSince < 0f) stagingSince = now;
+            if (!stagingGaveUp && now - stagingSince > 20f)
             {
-                if (stagingSince < 0f) stagingSince = now;
-                return;
+                stagingGaveUp = true;
+                Hooks.NoteOnce("pause-staging-gave-up", () => "[pause] a status animation held time over 20 s: time runs on until it ends");
             }
-            if (stagingSince >= 0f && now - stagingSince > 0.05f)
+            return !stagingGaveUp;
+        }
+
+        static void StagingEnded(float now)
+        {
+            if (stagingSince >= 0f)
             {
-                stagingLogged++;
-                Kit.Info($"[pause] a status animation outside an action: {now - stagingSince:0.00} s (time not held)");
+                StagingHeld++;
+                if (stagingLogged < 5 && now - stagingSince > 0.05f)
+                {
+                    stagingLogged++;
+                    Kit.Info($"[pause] time held {now - stagingSince:0.00} s for a status animation");
+                }
             }
             stagingSince = -1f;
+            stagingGaveUp = false;
         }
 
         // characters waiting for a command

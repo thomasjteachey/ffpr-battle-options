@@ -108,7 +108,7 @@ namespace BattleOptions
                 int id = enemy.UniqueId;
                 var entity = events.GetEnemyEntity(id);
                 var body = entity?.CharacterSR?.MeshRenderer;
-                if (body == null || !body.enabled || !body.gameObject.activeInHierarchy) continue;
+                if (body == null || !body.enabled || !body.gameObject.activeInHierarchy || Invisible(body)) continue;
                 float amount;
                 int hp;
                 if (KnockedOut(enemy, p.CurrentHP, conditions))
@@ -143,6 +143,68 @@ namespace BattleOptions
             if (list.Count == 0) why = "no enemy shown";
             return list;
         }
+
+        // Each enemy's sprite as Unity draws it: renderer, material, shader properties, transform
+        // (test: bo bodies; finding how a formation's hidden monsters are hidden)
+        internal static string DescribeBodies()
+        {
+            var bm = BattlePlugManager.Instance();
+            if (bm == null || !bm.IsBattle()) return "no battle";
+            var parts = new List<string>();
+            foreach (var e in bm.GetEnemyUnits())
+            {
+                if (e == null) continue;
+                var entity = bm.EventCommand?.GetEnemyEntity(e.UniqueId);
+                var sr = entity?.CharacterSR;
+                var body = sr?.MeshRenderer;
+                if (body == null) { parts.Add($"enemy {e.UniqueId} no body"); continue; }
+                var s = new System.Text.StringBuilder();
+                s.Append($"enemy {e.UniqueId} go {entity.gameObject.activeInHierarchy} renderer {body.enabled} visible {body.isVisible} " +
+                         $"forceOff {body.forceRenderingOff} layer {body.gameObject.layer} order {body.sortingOrder} " +
+                         $"pos {body.transform.position} scale {body.transform.lossyScale} bounds {body.bounds.size} " +
+                         $"sprite {(sr.Sprite != null ? sr.Sprite.name : "null")} mesh {body.GetComponent<MeshFilter>()?.sharedMesh?.vertexCount}");
+                try { s.Append($" fade {entity.fadeAlpha} {entity.currentFadeStatus}"); } catch (Exception x) { s.Append($" fade {x.GetType().Name}"); }
+                var m = body.sharedMaterial;
+                if (m == null) s.Append(" material null");
+                else
+                {
+                    s.Append($" material '{m.name}' shader '{m.shader?.name}' queue {m.renderQueue} keywords [{string.Join(",", m.shaderKeywords)}]");
+                    var sh = m.shader;
+                    int n = sh != null ? sh.GetPropertyCount() : 0;
+                    for (int i = 0; i < n; i++)
+                    {
+                        string pn = sh.GetPropertyName(i);
+                        var t = sh.GetPropertyType(i);
+                        if (t == UnityEngine.Rendering.ShaderPropertyType.Color) s.Append($" {pn}={m.GetColor(pn)}");
+                        else if (t == UnityEngine.Rendering.ShaderPropertyType.Float || t == UnityEngine.Rendering.ShaderPropertyType.Range) s.Append($" {pn}={m.GetFloat(pn)}");
+                    }
+                }
+                parts.Add(s.ToString());
+            }
+            return string.Join(" | ", parts);
+        }
+
+        // A sprite the battle hid with BattleSpriteEntity.Hide: its renderer stays enabled, the
+        // material's _TintColorWeight goes to 1 and _TintColor's alpha to 0 (decompiled
+        // tools/decomp/enemy_hidden). Formations keep hidden monsters that way: the Opera House's
+        // Ultros is four copies (monster party 475), one shown at a time (the user, 2026-11-29: "ultros
+        // has 4 hp bars?"). sharedMaterial: the game's own renderer.material instance once it has
+        // tinted the sprite, so no copy is made here. Mid-fade sprites (alpha above 0) keep theirs.
+        static bool Invisible(MeshRenderer body)
+        {
+            try
+            {
+                var m = body.sharedMaterial;
+                return m != null && m.HasProperty(TintWeight) && m.HasProperty(Tint) &&
+                       m.GetFloat(TintWeight) > 0.5f && m.GetColor(Tint).a <= 0.01f;
+            }
+            catch (Exception e)
+            {
+                Hooks.WarnOnce("enemy gauge hidden check", e);
+                return false;
+            }
+        }
+        const string Tint = "_TintColor", TintWeight = "_TintColorWeight";
 
         // Out of the fight though still listed: fled or removed (BattleUtility.IsEscape, IsRemove), or
         // taken out of the battle (withdrawal: one status, SortId 628). The user, 2026-11-18: bars
@@ -335,7 +397,9 @@ namespace BattleOptions
                 try { anim = entity?.GetAnimator()?.GetState().ToString() ?? "none"; }
                 catch (Exception ex) { anim = ex.GetType().Name; }
                 bool ko = p != null && KnockedOut(e, p.CurrentHP, conditions);
-                parts.Add($"enemy {e.UniqueId} hp {p?.CurrentHP} ko {ko} gone {Gone(e, conditions)} anim {anim} " +
+                var body = entity?.CharacterSR?.MeshRenderer;
+                parts.Add($"enemy {e.UniqueId} hp {p?.CurrentHP} ko {ko} gone {Gone(e, conditions)} " +
+                          $"hidden {(body == null ? "no body" : Invisible(body).ToString())} anim {anim} " +
                           $"down {down.Contains(e.UniqueId)} gauge {listed.Contains(e.UniqueId)}");
             }
             parts.Add($"acting {Time.unscaledTime - lastAction < 0.1f} shown {Shown} hp shown {HpShown}" + (why != null ? $" ({why})" : "") +
