@@ -12,6 +12,7 @@ Battle settings in the game's own **Config** menu, for FINAL FANTASY IV, V and V
 | **Enemy Status** | Off / On | While the target cursor is on an enemy, a panel at the top right shows the status effects on it now (Poison, Slow, Protect...), updated as they change. |
 | **Enemy Weaknesses** | Off / On | In the same panel: the elements it is weak to, resists, absorbs and is immune to, and the statuses that can't affect it, read live from the game (a mod's own data, and changes in battle such as Tools' "now weak against fire"). |
 | **Enemy Steal/Drop** | Off / On | In the same panel: what the enemy can be stolen (the rare steal marked) and what it drops, from the active mod's own tables; after a successful steal, nothing left. |
+| **Free EL Respec** | Off / On | Brave New World only (the row shows only with it installed): on the esper screen's EL row ("Unspent EL"), press Shortcut (Q on a keyboard; the button that opens the magicite list) twice to refund every EL that character has spent, for free, and spend them again. EP, EL and banked SP stay; current HP/MP drop to the new maximums if needed. |
 
 **Smooth walking** (a fix, always on, no Config row): the Pixel Remasters move the party a little more
 than a pixel a frame, so every few frames a step jumps two pixels and walking stutters. With the mod every
@@ -20,7 +21,7 @@ the unmodded PR), dashing 2, ships and the chocobo evenly too; the time left at 
 into the next; on 60/120 Hz screens the game waits for the refresh (still 60 fps). Scripted moves keep
 their timing.
 
-The Enemy HP, Status, Weaknesses and Steal/Drop settings start Off. The Cast Bars, Enemy ATB and enemy rows
+The Enemy HP, Status, Weaknesses, Steal/Drop and Free EL Respec settings start Off. The Cast Bars, Enemy ATB and enemy rows
 sit under the battle settings (after Battle Messages). The choices
 are kept in `BepInEx/config/prmod.battleoptions.cfg`; under Pause the game's own config keeps Wait,
 so removing the mod leaves the game on Wait.

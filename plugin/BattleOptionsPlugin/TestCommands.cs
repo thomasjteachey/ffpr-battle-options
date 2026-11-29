@@ -24,7 +24,7 @@ namespace BattleOptions
     static class TestCommands
     {
         internal static void Register() =>
-            Harness.Register("bo", Run, "bo [set <pause|cast|enemy|hp|status|weak|items> <on|off> | walk [frames] | walkfix <on|off> | menu | open | cfg | layout | enemies | info | elements | addstatus [id] | auto | where | battle <party> | find <name>]: Battle Options' state");
+            Harness.Register("bo", Run, "bo [set <pause|cast|enemy|hp|status|weak|items|respec> <on|off> | walk [frames] | walkfix <on|off> | menu | open | cfg | layout | enemies | info | elements | addstatus [id] | auto | where | battle <party> | find <name>]: Battle Options' state");
 
         static string Run(string[] args)
         {
@@ -96,7 +96,8 @@ namespace BattleOptions
                     else if (args[1] == "weak") Settings.Set(Settings.EnemyElements, on);
                     else if (args[1] == "items") Settings.Set(Settings.EnemyItems, on);
                     else if (args[1] == "status") Settings.Set(Settings.EnemyStatus, on);
-                    else return "set what? pause, cast, enemy, hp, status, weak or items";
+                    else if (args[1] == "respec") Settings.Set(Settings.FreeRespec, on);
+                    else return "set what? pause, cast, enemy, hp, status, weak, items or respec";
                 }
                 return State();
             }

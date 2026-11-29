@@ -29,10 +29,13 @@ namespace BattleOptions
         internal const int BattleMode = 1, BattleMessage = 3;
         internal const int CastBarsType = 7101, EnemyAtbType = 7102;   // ours: not one of the game's
         internal const int EnemyHpType = 7103, EnemyElementsType = 7104, EnemyItemsType = 7105, EnemyStatusType = 7106;
+        internal const int FreeRespecType = 7107;   // Brave New World's ELs only
         internal const int Wait = 0, Active = 1, Pause = 2;            // Battle Mode's choices
         internal static int RowsAdded, MenusSeen;
         static bool BnwNatb => AppDomain.CurrentDomain.GetData("pr.bnw.natb") is bool on && on;
         static int PauseChoice => BnwNatb ? Active : Pause;
+        // Brave New World with its Esper Levels on (BnwPlugin/EsperMenu.cs sets it at load)
+        static bool BnwEspers => AppDomain.CurrentDomain.GetData("pr.bnw.espers") is bool on && on;
 
         public override void Apply(Harmony h)
         {
@@ -62,9 +65,10 @@ namespace BattleOptions
             (EnemyStatusType, () => Settings.EnemyStatus, Words.EnemyStatusName, Words.EnemyStatusHelp, () => true),
             (EnemyElementsType, () => Settings.EnemyElements, Words.EnemyElementsName, Words.EnemyElementsHelp, () => EnemyInfo.ElementsOffered),
             (EnemyItemsType, () => Settings.EnemyItems, Words.EnemyItemsName, Words.EnemyItemsHelp, () => true),
+            (FreeRespecType, () => Settings.FreeRespec, Words.FreeRespecName, Words.FreeRespecHelp, () => BnwEspers),
         };
 
-        static bool Ours(int type) => type >= CastBarsType && type <= EnemyStatusType;
+        static bool Ours(int type) => type >= CastBarsType && type <= FreeRespecType;
 
         static int OurRow(int type)
         {

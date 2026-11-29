@@ -12,7 +12,7 @@ namespace BattleOptions
     static class Settings
     {
         internal static ConfigFile File;
-        internal static ConfigEntry<bool> Pause, CastBars, EnemyAtb, EnemyHp, EnemyStatus, EnemyElements, EnemyItems;
+        internal static ConfigEntry<bool> Pause, CastBars, EnemyAtb, EnemyHp, EnemyStatus, EnemyElements, EnemyItems, FreeRespec;
 
         internal static void Bind(ConfigFile cfg)
         {
@@ -32,7 +32,15 @@ namespace BattleOptions
                 "While the cursor is on an enemy: its elemental weaknesses, resistances, absorptions and immunities, and the statuses it is immune to. Config menu: Enemy Weaknesses.");
             EnemyItems = cfg.Bind("Settings", "EnemyStealDrop", false,
                 "While the cursor is on an enemy: what can be stolen from it and what it drops. Config menu: Enemy Steal/Drop.");
+            FreeRespec = cfg.Bind("Settings", "FreeElRespec", false,
+                "Brave New World only: on the esper screen's EL row, Shortcut (Q) twice refunds every EL that character has spent, for free, to spend again. " +
+                "Config menu: Free EL Respec (shown only with Brave New World).");
+            PublishFreeRespec();
+            FreeRespec.SettingChanged += (_, __) => PublishFreeRespec();
         }
+
+        // Brave New World reads it from the AppDomain (the two mods share no code): BnwPlugin/EsperMenu.cs
+        static void PublishFreeRespec() => AppDomain.CurrentDomain.SetData("pr.battleoptions.freerespec", FreeRespec.Value);
 
         internal static void Set(ConfigEntry<bool> entry, bool value)
         {
@@ -61,6 +69,8 @@ namespace BattleOptions
         internal const string EnemyStatusHelp = "When you target an enemy, show the status effects on it now.";
         internal const string EnemyElementsHelp = "When you target an enemy, show its elemental weaknesses, resistances and immunities, and the statuses it is immune to.";
         internal const string EnemyItemsHelp = "When you target an enemy, show what you can steal from it and what it drops.";
+        internal const string FreeRespecName = "Free EL Respec";
+        internal const string FreeRespecHelp = "On an esper's EL row, press Shortcut twice to refund every EL that character has spent, for free, and spend them again.";
 
         internal static string On => Msg("MENU_CONFIG_ITEMS_DETAIL_OPTION_1", "On");
         internal static string Off => Msg("MENU_CONFIG_ITEMS_DETAIL_OPTION_2", "Off");
