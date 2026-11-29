@@ -14,6 +14,11 @@ on:
         required: false
         default: false
         type: boolean
+      only:
+        description: Only this game's page (VI, IV or V); empty for all three
+        required: false
+        default: ''
+        type: string
 
 permissions:
   contents: read
@@ -39,6 +44,7 @@ jobs:
 
     steps:
       - name: Resolve release version
+        if: ${{ !inputs.only || inputs.only == matrix.game }}
         id: version
         shell: bash
         env:
@@ -55,6 +61,7 @@ jobs:
           echo "zip=${{ matrix.zip }}-$version.zip" >> "$GITHUB_OUTPUT"
 
       - name: Download the tested release zip
+        if: ${{ !inputs.only || inputs.only == matrix.game }}
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -65,7 +72,8 @@ jobs:
           gh release download "v$VERSION" --repo "$GITHUB_REPOSITORY" --pattern "$ZIP" --dir release
           test -f "release/$ZIP"
 
-      - name: Check the zip (the plugin and its README only)
+      - name: Check the zip (the plugin, its README and FF VI's SNES art)
+        if: ${{ !inputs.only || inputs.only == matrix.game }}
         shell: python
         env:
           ZIP: ${{ steps.version.outputs.zip }}
@@ -83,13 +91,17 @@ jobs:
               path = pathlib.PurePosixPath(name)
               if path.is_absolute() or ".." in path.parts:
                   raise SystemExit(f"Unsafe archive path: {name}")
-              if path.suffix.lower() not in (".dll", ".txt"):
-                  raise SystemExit(f"Not the plugin or its README: {name}")
+              art = name.startswith("BepInEx/BattleOptions/snes_art/") and len(path.parts) == 4
+              if art and "${{ matrix.game }}" != "VI":
+                  raise SystemExit(f"SNES art outside the FF VI zip: {name}")
+              if path.suffix.lower() not in (".dll", ".txt") and not (art and path.suffix.lower() in (".png", ".json", ".bin")):
+                  raise SystemExit(f"Not the plugin, its README or SNES art: {name}")
           if "BepInEx/plugins/BattleOptions/BattleOptions.PR.dll" not in names:
               raise SystemExit("The zip has no Battle Options plugin")
           print(f"{len(names)} files ok")
 
       - name: Read the release notes for the Nexus changelog
+        if: ${{ !inputs.only || inputs.only == matrix.game }}
         id: notes
         shell: bash
         env:
@@ -107,6 +119,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       - name: Find the Nexus file to update
+        if: ${{ !inputs.only || inputs.only == matrix.game }}
         id: nexus_file
         shell: bash
         env:
@@ -123,7 +136,7 @@ jobs:
           echo "mod_uid=$mod_uid" >> "$GITHUB_OUTPUT"
 
       - name: Post the changelog only
-        if: inputs.changelog_only == true
+        if: ${{ inputs.changelog_only == true && (!inputs.only || inputs.only == matrix.game) }}
         shell: bash
         env:
           NEXUSMODS_API_KEY: ${{ secrets.NEXUSMODS_API_KEY }}
@@ -138,7 +151,7 @@ jobs:
               --data @- "https://api.nexusmods.com/v3/mods/$MOD_UID/changelogs"
 
       - name: Upload Battle Options to Nexus Mods
-        if: inputs.changelog_only != true
+        if: ${{ inputs.changelog_only != true && (!inputs.only || inputs.only == matrix.game) }}
         uses: Nexus-Mods/upload-action@98532f7670c27cbecc78fae03fa3e278147827e2 # v1.0.0-beta.11
         with:
           api_key: ${{ secrets.NEXUSMODS_API_KEY }}
