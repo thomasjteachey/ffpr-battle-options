@@ -372,6 +372,7 @@ namespace PrKit
             Add("ping", _ => "pong", "ping: pong");
             Add("help", _ => "press <key> [hold] | wait <frames> | " + string.Join(" | ", commands.Values.Select(c => c.Help)), "help: this list");
             Add("state", _ => State(), "state: scene, map, battle, script");
+            Add("fieldmaps", _ => FieldMaps.Report(), "fieldmaps: the kit's cached field lookup against FindObjectOfType<FieldMap>, and each one's time");
             Add("skipmsg", a =>
             {
                 SkipMessages = a.Length > 0 && a[0].Equals("on", StringComparison.OrdinalIgnoreCase);

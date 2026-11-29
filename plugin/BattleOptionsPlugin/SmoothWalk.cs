@@ -42,6 +42,7 @@ namespace BattleOptions
         static Vector3 seenStart, seenDest;
         static float pending = -1f;      // time past the last finished tile, for the next step
         static int pendingFrame;
+        const float Phase = 0.1f;        // the step timer's fraction of a frame (frames)
         internal static int Steps, Shaped, Carried, Idle, UpdateCalls;   // counts (test)
         internal static string LastShape = "";
 
@@ -54,6 +55,139 @@ namespace BattleOptions
             var update = AccessTools.DeclaredMethod(typeof(FieldPlayer), "UpdateEntity");
             bool b = update != null && Hooks.Patch(h, update, typeof(SmoothWalk), nameof(Update_Prefix));
             Kit.Info($"[walk] smooth walking: FieldPlayer.UpdateEntity {(b ? "hooked" : "NOT hooked")}");
+            try { diag = System.IO.File.Exists(System.IO.Path.Combine(Game.BepInExDir, "battleoptions_walklog")); }
+            catch (Exception) { }
+            if (diag) Kit.Info("[walkdiag] on (BepInEx/battleoptions_walklog): odd walking frames are logged");
+            if (diag) TraceOrder(h);
+        }
+
+        // diagnostics: the order of the input controller (MoveTo), the player's update and the camera within a
+        // frame, around each new step. Seen on the Deck 2026-11-29: pad (MoveTo) -> key -> upd -> cam, so a new
+        // step starts in the frame it is asked for.
+        static readonly List<string> ev = new List<string>();
+        static int evFrame, traceDumps;
+        static Vector3 evDest;
+        static FieldPlayer evPlayer;
+
+        static void Ev(string what)
+        {
+            int f = Time.frameCount;
+            if (f != evFrame)
+            {
+                // keep the last three frames
+                ev.Add($"-- f{f}");
+                while (ev.Count > 60) ev.RemoveAt(0);
+                evFrame = f;
+            }
+            var p = evPlayer;
+            if (p == null) { ev.Add(what); return; }
+            var d = p.destPos;
+            bool newStep = d != evDest && p.moveTime > 0f;
+            evDest = d;
+            var lp = p.transform.localPosition;
+            ev.Add($"{what} pos {lp.x:0.##},{lp.y:0.##} timer {p.moveTimer:0.####}/{p.moveTime:0.####}{(newStep ? " NEW STEP" : "")}");
+            if (newStep && traceDumps < 12)
+            {
+                traceDumps++;
+                // the events of this frame and the two before
+                int from = ev.Count - 1, seen = 0;
+                for (; from > 0; from--) if (ev[from].StartsWith("-- f") && ++seen == 3) break;
+                Kit.Info("[walkorder] " + string.Join(" | ", ev.GetRange(from, ev.Count - from)));
+            }
+        }
+
+        static void TraceOrder(Harmony h)
+        {
+            var asm = typeof(FieldPlayer).Assembly;
+            foreach (var (type, name, tag) in new[] { ("CameraFollowing", "UpdateController", "cam"),
+                         ("Last.Map.FieldPlayerKeyController", "OnTouchPadCallback", "pad"), ("Last.Map.FieldPlayerKeyController", "OnKey", "key"),
+                         ("Last.Map.FieldPlayerKeyController", "OnKeyDown", "keydown"),
+                         ("Last.Entity.Field.FieldPlayer", "UpdateEntity", "upd") })
+            {
+                try
+                {
+                    var t = asm.GetType(type);
+                    var m = t != null ? AccessTools.DeclaredMethod(t, name) : null;
+                    if (m == null) { Kit.Info($"[walkorder] no {type}.{name}"); continue; }
+                    h.Patch(m, prefix: new HarmonyMethod(typeof(SmoothWalk), "O_" + tag) { priority = Priority.First },
+                            postfix: new HarmonyMethod(typeof(SmoothWalk), "O_" + tag + "_end") { priority = Priority.Last });
+                    Kit.Info($"[walkorder] tracing {type}.{name}");
+                }
+                catch (Exception e) { Kit.Info($"[walkorder] {type}.{name}: {e.Message}"); }
+            }
+        }
+
+        static void O(string s) { try { Ev(s); } catch (Exception) { } }
+        static void O_cam() => O("cam");
+        static void O_cam_end() => O("cam end");
+        static void O_pad() => O("pad");
+        static void O_pad_end() => O("pad end");
+        static void O_key() => O("key");
+        static void O_key_end() => O("key end");
+        static void O_keydown() => O("keydown");
+        static void O_keydown_end() => O("keydown end");
+        static void O_upd(FieldPlayer __instance) { evPlayer = __instance; O("upd"); }
+        static void O_upd_end() => O("upd end");
+
+        // --- diagnostics in real play (2026-11-29, the user on the Deck: "a visible hitch every so often"):
+        // only while BepInEx/battleoptions_walklog exists. Each walking frame whose move differs from the
+        // frame before is logged with the frame times and the camera's move; a summary every 5 s.
+        static bool diag;
+        static int dF = -10, dLines;
+        static Vector3 dPos, dCam;
+        static float dDt, dNextSum;
+        static int dPrevPx = -1, dGc0, dGc2;
+        static readonly SortedDictionary<string, int> dHist = new SortedDictionary<string, int>();
+        static readonly SortedDictionary<string, int> dCamHist = new SortedDictionary<string, int>();
+        static float dMaxDt;
+        static int dFrames;
+
+        static void Diag(FieldPlayer p)
+        {
+            int f = Time.frameCount;
+            var pos = p.transform.localPosition;
+            var cm = Camera.main;
+            var cam = cm != null ? cm.transform.position : Vector3.zero;
+            float dt = Time.unscaledDeltaTime;
+            if (f == dF + 1 && p.moveTime > 0f)
+            {
+                var d = pos - dPos; var dc = cam - dCam;
+                float px = Math.Max(Math.Abs(d.x), Math.Abs(d.y));
+                float cpx = Math.Max(Math.Abs(dc.x), Math.Abs(dc.y));
+                int ipx = (int)Math.Round(px * 100);
+                string k = px.ToString("0.##"), kc = cpx.ToString("0.###");
+                dHist[k] = dHist.TryGetValue(k, out var n) ? n + 1 : 1;
+                dCamHist[kc] = dCamHist.TryGetValue(kc, out var m) ? m + 1 : 1;
+                dFrames++;
+                dMaxDt = Math.Max(dMaxDt, dDt);
+                if (dPrevPx >= 0 && ipx != dPrevPx && dLines < 400)
+                {
+                    dLines++;
+                    string gc = "";
+                    try
+                    {
+                        int g0 = GC.CollectionCount(0), g2 = GC.CollectionCount(2);
+                        gc = $" gc .net {g0 - dGc0}/{g2 - dGc2}";
+                        dGc0 = g0; dGc2 = g2;
+                    }
+                    catch (Exception) { }
+                    Kit.Info($"[walkdiag] f{f} moved {k} px (was {dPrevPx / 100f:0.##}), cam {kc}, frame {dDt * 1000:0.0} ms (this {dt * 1000:0.0}), " +
+                             $"timer {p.moveTimer:0.####}/{p.moveTime:0.####} state {(int)p.moveState} fix {(On ? "on" : "off")} vsync {QualitySettings.vSyncCount}{gc}");
+                }
+                dPrevPx = ipx;
+            }
+            else dPrevPx = -1;
+            if (Time.unscaledTime >= dNextSum && dFrames > 0)
+            {
+                dNextSum = Time.unscaledTime + 5f;
+                var sb = new StringBuilder($"[walkdiag] last 5 s: {dFrames} walking frames, longest {dMaxDt * 1000:0.0} ms; player px a frame ");
+                foreach (var kv in dHist) sb.Append($"{kv.Key}: {kv.Value}  ");
+                sb.Append("| camera ");
+                foreach (var kv in dCamHist) sb.Append($"{kv.Key}: {kv.Value}  ");
+                Kit.Info(sb.ToString());
+                dHist.Clear(); dCamHist.Clear(); dFrames = 0; dMaxDt = 0f;
+            }
+            dF = f; dPos = pos; dCam = cam; dDt = dt;
         }
 
         // the game's frame rate: the refresh rate under vsync, else its cap (60)
@@ -95,10 +229,14 @@ namespace BattleOptions
             mine = p.Pointer;
             // the time past the last tile (when this step follows it within two frames); else a
             // tenth of a frame, so half-pixel positions never land on the rounding's tie
-            float start = 0.1f / fps;
+            // The timer's fraction of a frame stays at a tenth: with half a frame or more the rounding puts the
+            // player on the tile's last pixel a frame early, so the step's last frame stands still and the next
+            // step's first moves 2 px (the Deck, 2026-11-29: a phase of .53 after a stall's short frames)
+            float start = Phase / fps;
             if (pending >= 0f && Time.frameCount - pendingFrame <= 2)
             {
-                start = Math.Min(pending, shaped * 0.5f);
+                float whole = (float)Math.Floor(pending * fps + 1e-3f);
+                start = Math.Min((whole + Phase) / fps, shaped * 0.5f);
                 Carried++;
             }
             pending = -1f;
@@ -113,12 +251,17 @@ namespace BattleOptions
             {
                 UpdateCalls++;
                 if (logLeft > 0) Sample(__instance);   // before this frame's move: the last frame's
+                if (diag) Diag(__instance);
                 if (!On) return;
                 float dt = Time.deltaTime;
                 if (dt <= 0f) return;
                 float fps = FrameRate();
-                int n = (int)Math.Round(dt * fps);
-                if (n < 1) return;   // slowed time (a timescale under one half): the game's own count
+                // whole frames: a stall's long frame counts 3 (45 ms), and every frame at least 1. The short
+                // frames after a stall (7 and 13 ms on the Deck, 2026-11-29) were queued under vsync and are each
+                // shown for a whole refresh: counted 0 they stood still (3, 0, 1 px). Until 0.3.3 such a frame
+                // added the game's raw time, which moved the timer's fraction of a frame (see Begin).
+                if (Time.timeScale < 0.75f) return;   // slowed time: the game's own count
+                int n = Math.Max(1, (int)Math.Round(dt * fps));
                 float quantum = n / fps;
                 float t = __instance.moveTime;
                 if (t > 0f)
@@ -178,13 +321,17 @@ namespace BattleOptions
 
         // --- test: the player's position each frame ("bo walk <frames>", then "bo walk") ----------
 
-        struct Frame { public int F, N; public float Dt, X, Y, Timer, Time, CamX, CamY; }
+        struct Frame { public int F, N; public float Dt, X, Y, Timer, Time, CamX, CamY; public Vector3[] Cams; }
         static readonly List<Frame> log = new List<Frame>();
         static int logLeft;
+        // every enabled camera, by name (the field draws through several: main, tile map, render texture);
+        // the background scrolls with them, not with the player's sprite
+        static readonly List<string> camNames = new List<string>();
 
         internal static string StartLog(int frames)
         {
             log.Clear();
+            camNames.Clear();
             logLeft = Math.Max(1, frames);
             Steps = Shaped = Carried = Idle = UpdateCalls = 0;
             return $"recording {logLeft} frames (fix {(On ? "on" : "off")})";
@@ -196,7 +343,57 @@ namespace BattleOptions
             var pos = p.transform.localPosition;
             var cam = Camera.main;
             var c = cam != null ? cam.transform.position : Vector3.zero;
-            log.Add(new Frame { F = Time.frameCount, N = (int)Math.Round(Time.deltaTime * FrameRate()), Dt = Time.deltaTime, X = pos.x, Y = pos.y, Timer = p.moveTimer, Time = p.moveTime, CamX = c.x, CamY = c.y });
+            var cams = new Vector3[8];
+            try
+            {
+                if (camNames.Count == 0)
+                    foreach (var k in Camera.allCameras)
+                        if (k != null && camNames.Count < cams.Length) camNames.Add(k.name);
+                foreach (var k in Camera.allCameras)
+                {
+                    if (k == null) continue;
+                    int i = camNames.IndexOf(k.name);
+                    if (i >= 0) cams[i] = k.transform.position;
+                }
+            }
+            catch (Exception) { }
+            log.Add(new Frame { F = Time.frameCount, N = (int)Math.Round(Time.deltaTime * FrameRate()), Dt = Time.deltaTime, X = pos.x, Y = pos.y, Timer = p.moveTimer, Time = p.moveTime, CamX = c.x, CamY = c.y, Cams = cams });
+        }
+
+        // each camera's move a frame on calm frames (px: frames), and its first moves
+        static void DescribeCams(StringBuilder sb)
+        {
+            for (int ci = 0; ci < camNames.Count; ci++)
+            {
+                var h = new SortedDictionary<string, int>();
+                var seq = new StringBuilder();
+                for (int i = 2; i + 1 < log.Count; i++)
+                {
+                    bool calm = log[i - 2].N == 1 && log[i - 1].N == 1 && log[i].N == 1 && log[i + 1].N == 1;
+                    var d = log[i].Cams[ci] - log[i - 1].Cams[ci];
+                    float st = Math.Max(Math.Abs(d.x), Math.Max(Math.Abs(d.y), Math.Abs(d.z)));
+                    string k = st.ToString("0.###");
+                    if (calm) h[k] = h.TryGetValue(k, out var n) ? n + 1 : 1;
+                    if (seq.Length < 300) seq.Append(k).Append(' ');
+                }
+                var last = log.Count > 0 ? log[log.Count - 1].Cams[ci] : Vector3.zero;
+                string how = "";
+                try
+                {
+                    foreach (var k in Camera.allCameras)
+                    {
+                        if (k == null || k.name != camNames[ci]) continue;
+                        var rt = k.targetTexture;
+                        how = $" (ortho {k.orthographic} size {k.orthographicSize:0.###}, {k.pixelWidth}x{k.pixelHeight} px, " +
+                              $"target {(rt != null ? $"{rt.width}x{rt.height} filter {rt.filterMode}" : "screen")}, depth {k.depth:0.#})";
+                        break;
+                    }
+                }
+                catch (Exception) { }
+                sb.Append($"cam '{camNames[ci]}'{how} at {last.x:0.###},{last.y:0.###},{last.z:0.###}: calm moves ");
+                foreach (var kv in h) sb.Append($"{kv.Key}: {kv.Value}  ");
+                sb.Append($"| {seq}\n");
+            }
         }
 
         internal static string Describe()
@@ -244,6 +441,7 @@ namespace BattleOptions
             float dtMin = float.MaxValue, dtMax = 0f;
             foreach (var f in log) { dtMin = Math.Min(dtMin, f.Dt); dtMax = Math.Max(dtMax, f.Dt); }
             if (log.Count > 0) sb.Append($"deltaTime {dtMin * 1000:0.00}-{dtMax * 1000:0.00} ms; first {log[0].X:0.##},{log[0].Y:0.##} last {log[log.Count - 1].X:0.##},{log[log.Count - 1].Y:0.##}\n");
+            DescribeCams(sb);
             for (int i = 0; i < Math.Min(log.Count, 24); i++)
             {
                 var f = log[i];

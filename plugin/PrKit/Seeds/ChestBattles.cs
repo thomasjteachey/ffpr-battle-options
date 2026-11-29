@@ -70,7 +70,7 @@ namespace PrKit.Seeds
             {
                 var b = global::Last.Battle.BattlePlugManager.Instance();
                 bool busy = Integrator.Instance?.IsMainCoreAlive() ?? false;
-                if ((b != null && b.IsBattle()) || busy || UnityEngine.Object.FindObjectOfType<global::FieldMap>() == null || t - queuedAt < 1.5f)
+                if ((b != null && b.IsBattle()) || busy || global::PrKit.FieldMaps.Current == null || t - queuedAt < 1.5f)
                     return;
                 int party = queued;
                 queued = 0;
