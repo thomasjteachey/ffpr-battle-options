@@ -29,8 +29,9 @@ namespace BattleOptions
         static Dictionary<int, int[]> table;
         static bool ready;
         internal static bool ShowPr;               // harness: the PR's tiles back for a before/after (bo snesmap pr|snes)
-        // OFF for players until the tiles phase's gates pass (0.4.1/0.4.2 ship it off); tests: bo snesmap enable
-        internal static bool Enabled;
+        // on for players since 0.4.5 (the user: "Map tiles, battle backgrounds, add these to the snes graphics"); only draws while the SNES Graphics row is on
+        // tests: bo snesmap enable|disable
+        internal static bool Enabled = true;
 
         // placed state
         static FieldMap field;
@@ -94,8 +95,7 @@ namespace BattleOptions
         }
 
         // every frame while the SNES layer is on
-        // a test machine's switch: BepInEx/BattleOptions/snes_tiles_on.txt turns map tiles and battle backgrounds on there
-        // while they're off for players (the Deck, 2026-11-29: the user's "deploy to deck please")
+        // BepInEx/BattleOptions/snes_tiles_on.txt: the Deck's old test switch from when these were off for players (harmless now)
         static bool markerChecked;
 
         internal static void Update()

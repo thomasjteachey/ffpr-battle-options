@@ -17,7 +17,7 @@ namespace BattleOptions
     static class SnesBattleBg
     {
         internal static string Last = "none";
-        internal static bool Enabled;   // OFF for players until seen in a battle (0.4.2 ships it off); tests: bo snesbg enable
+        internal static bool Enabled = true;   // on for players since 0.4.5 (with the SNES Graphics row); tests: bo snesbg enable|disable
         static readonly Dictionary<string, Sprite> made = new Dictionary<string, Sprite>(StringComparer.Ordinal);
 
         internal static void Patch(Harmony h)
