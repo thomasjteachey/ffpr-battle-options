@@ -80,6 +80,9 @@ namespace PrKit.Ff6
             Ints(sai, "battle", d.Battle);
             Ints(sai, "special", d.Special);
             d.Attacks = sai.GetProperty("attacks").EnumerateArray().Select(x => x.GetInt32()).ToArray();
+            int[] attackTargets = null;   // each attack's targeting byte (SnesAiRules.AttackTargets)
+            if (sai.TryGetProperty("attack_targets", out var at) && at.ValueKind == JsonValueKind.Array)
+                attackTargets = at.EnumerateArray().Select(x => x.GetInt32()).ToArray();
             if (sai.TryGetProperty("items", out var its)) d.Items = its.EnumerateArray().Select(x => x.GetInt32()).ToArray();
             Ints(sai, "weak", d.Weak);
             Ints(sai, "formations", d.Formations);
@@ -104,6 +107,7 @@ namespace PrKit.Ff6
                 var t = ct.EnumerateArray().Select(x => x.GetInt32()).ToArray();
                 if (t.Length % 2 == 0 && t.Length > 0) d.Rules = d.Rules.WithCommandTable(t.Take(t.Length / 2).ToArray(), t.Skip(t.Length / 2).ToArray());
             }
+            if (attackTargets != null) d.Rules = d.Rules.WithAttackTargets(attackTargets);
             if (sai.TryGetProperty("event_modes", out var em) && em.ValueKind == JsonValueKind.Object)
                 foreach (var p in em.EnumerateObject())
                 {

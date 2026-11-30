@@ -832,6 +832,10 @@ namespace PrKit.Ff6
                 if (f.Dying.Contains(uid) || !f.Monsters.ContainsKey(uid)) return true;
                 if (!f.SnesId.TryGetValue(uid, out int id) || !d.BossDeath.Contains(id) || !d.Plugin.Contains(id)) return true;
                 p.CurrentHP = 1;
+                // hidden by its own script (F5 hide at 0 HP: Number 128's arms): out of the fight until its script
+                // restores it, so no hold and no time limit (the PR's dying state took the hidden arm to 0 HP again,
+                // and the one-minute limit killed it before its timer brought it back; batch bnw-number128)
+                if (f.Slot.TryGetValue(uid, out int hs) && f.HiddenByScript.Contains(hs)) return false;
                 if (!f.AtZero.ContainsKey(uid))
                 {
                     f.AtZero[uid] = f.Clock;

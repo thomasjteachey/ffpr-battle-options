@@ -29,9 +29,9 @@ namespace BattleOptions
         static Dictionary<int, int[]> table;
         static bool ready;
         internal static bool ShowPr;               // harness: the PR's tiles back for a before/after (bo snesmap pr|snes)
-        // on for players since 0.4.5 (the user: "Map tiles, battle backgrounds, add these to the snes graphics"); only draws while the SNES Graphics row is on
-        // tests: bo snesmap enable|disable
-        internal static bool Enabled = true;
+        // off for players again since 0.4.6 (the user, after a Deck screenshot full of holes and wrong tiles: "undo the map tiles on the battle options snes graphics");
+        // 0.4.5 had them on. Tests: bo snesmap enable|disable
+        internal static bool Enabled = false;
 
         // placed state
         static FieldMap field;
@@ -95,7 +95,7 @@ namespace BattleOptions
         }
 
         // every frame while the SNES layer is on
-        // BepInEx/BattleOptions/snes_tiles_on.txt: the Deck's old test switch from when these were off for players (harmless now)
+        // BepInEx/BattleOptions/snes_tiles_on.txt: a test switch that turns the map tiles on (no player has it)
         static bool markerChecked;
 
         internal static void Update()
@@ -103,7 +103,7 @@ namespace BattleOptions
             if (!markerChecked)
             {
                 markerChecked = true;
-                try { if (File.Exists(Path.Combine(SnesArt.Dir, "snes_tiles_on.txt"))) { Enabled = SnesBattleBg.Enabled = true; Kit.Info("[snes maps] snes_tiles_on.txt: map tiles and battle backgrounds on"); } }
+                try { if (File.Exists(Path.Combine(SnesArt.Dir, "snes_tiles_on.txt"))) { Enabled = true; Kit.Info("[snes maps] snes_tiles_on.txt: map tiles on"); } }
                 catch (Exception) { }
             }
             if (!Enabled) return;

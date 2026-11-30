@@ -71,6 +71,11 @@ namespace PrKit.Ff6
             public int[] CellSlots;   // the data's SNES slot of each party cell (null: by cell order)
             public int[][] Members;   // the data's member of each SNES slot: {SNES id, cell, shown at start, listed} (null: unknown)
             public readonly HashSet<int> Hidden = new HashSet<int>();   // SNES slots hidden (F5 hide/kill, or hidden from the start)
+            // slots a script hid (F5 modes 3/4): they keep taking turns out of sight, as the SNES's hidden monsters
+            // do (SnesAiHostEntries.HiddenTurns); Dormant: dead in the PR, restored-and-hidden for the script (F5
+            // restore then hide on a dead one: vanilla Number 128's arms), brought in when their script shows them
+            public readonly HashSet<int> HiddenByScript = new HashSet<int>(), Dormant = new HashSet<int>();
+            public readonly double[] HiddenTurnAt = new double[6];
             public bool HoldEnd;   // F5 mode 4: the battle can't end until a monster is shown
             public double HoldUntil;   // a hold's safety limit (Clock): nothing keeps a battle open for good
             // a death's entries/exits, applied once the dying monster has left the field (the PR is still
@@ -289,6 +294,7 @@ namespace PrKit.Ff6
             StartShows(Current);
             RunDeferred(Current);
             PumpCreations(Current);
+            HiddenTurns(Current);
             ZeroHpChecks(Current);
         }
 
@@ -300,8 +306,8 @@ namespace PrKit.Ff6
             f.BattleTime += battleDt;
             f.Clock += dt;
             var u = Units();
-            for (int s = 0; s < 6; s++)
-                if (u[4 + s] != null && !IsDead(u[4 + s]) && !f.Hidden.Contains(s)) f.MonsterTime[s] += battleDt;
+            for (int s = 0; s < 6; s++)   // a member its script hid keeps its timer (vanilla Number 128's arms: FC 0B)
+                if (f.HiddenByScript.Contains(s) || u[4 + s] != null && !IsDead(u[4 + s]) && !f.Hidden.Contains(s)) f.MonsterTime[s] += battleDt;
         }
 
         // the scripts' battle timer this fight (seconds of battle time; -1: no fight on the host), for tests

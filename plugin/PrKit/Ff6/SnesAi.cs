@@ -65,7 +65,19 @@ namespace PrKit.Ff6
             AttackCmd = new[] { 0x19, 0x02, 0x07, 0x0A, 0x0C, 0x09, 0x1B, 0x1D, 0x0C, 0x00, 0x02 },
         };
 
+        // the mod's SNES targeting byte for each attack (spell data byte 0, from its own ROM: the porter's
+        // attack_targets; -1 unknown): where an attack its script gives no target goes (SnesAi.DefaultTargets).
+        // null: the PR picks, as before the porter exported them
+        public int[] AttackTargets;
+
         public static SnesAiRules ByName(string name) => name == "bnw" ? Bnw : Vanilla;
+
+        public SnesAiRules WithAttackTargets(int[] targets)
+        {
+            var r = (SnesAiRules)MemberwiseClone();
+            r.AttackTargets = targets;
+            return r;
+        }
 
         public SnesAiRules WithCommandTable(int[] first, int[] cmd)
         {
@@ -383,7 +395,32 @@ namespace PrKit.Ff6
 
         static void Queue(Run r, int attack, bool confused)
         {
-            r.Out.Add(new SnesAiAction { Op = SnesAiOp.Attack, Attack = attack, Command = CommandFor(attack, r.M.Rules), Targets = confused ? 0 : r.Fc });
+            int targets = confused ? 0 : r.Fc != 0 ? r.Fc : DefaultTargets(r.B, r.Self, attack, r.M.Rules);
+            r.Out.Add(new SnesAiAction { Op = SnesAiOp.Attack, Attack = attack, Command = CommandFor(attack, r.M.Rules), Targets = targets });
+        }
+
+        // An attack the script gave no target ($FC empty): the SNES aims it by the attack's targeting byte, seen
+        // from the caster's side, so "enemy by default" ($40) is the party for a monster and anything else its own
+        // side; $08 (all of one side) takes everyone there who can be targeted, otherwise one of them at random;
+        // $00 is the caster itself. Whole field ($04), random ($80), Battle/Special (EE/EF) and a mod without the
+        // porter's table stay 0: the PR's own pick. The PR's pick is its ability range from its own side, which
+        // sent BNW's Number 128's HasteX ($2A) to a party member (the user's Deck, 2026-11-29).
+        public static int DefaultTargets(ISnesAiBattle b, int self, int attack, SnesAiRules rules)
+        {
+            var table = rules?.AttackTargets;
+            if (table == null || attack < 0 || attack >= table.Length || attack >= 0xEE) return 0;
+            int t = table[attack];
+            if (t < 0 || (t & 0x84) != 0) return 0;
+            if (t == 0) return MaskOf(self);
+            int z = 0;
+            for (int s = 0; s < 4; s++) if (b.CharActor(s) >= 0) z |= MaskOf(s);
+            for (int s = 0; s < 6; s++) if (b.MonsterPresent(s)) z |= MaskOf(4 + s);
+            z &= b.TargetableMask();
+            bool monster = self >= 4;
+            int own = monster ? z & 0xFF00 : z & 0xFF, other = monster ? z & 0xFF : z & 0xFF00;
+            int side = (t & 0x40) != 0 ? other : own;
+            if (side == 0) return 0;
+            return (t & 0x08) != 0 ? side : RandBit(b, side);
         }
 
         // IF_TARGET_VALID: sets the target to `code`'s (except self: no forced target); the unit tested

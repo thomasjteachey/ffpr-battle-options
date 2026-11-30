@@ -117,10 +117,11 @@ namespace PrKit.Ff6
         {
             var p = u?.BattleUnitDataInfo?.Parameter;
             if (p == null) return;
-            // a BNW boss's next life: the PR may have marked it knocked out at 0 HP meanwhile
-            if (f.AtZero.Remove(u.UniqueId))
-                foreach (int c in new[] { 5, 11 })
-                    if (HasCondition(u, c)) BattlePlugManager.Instance()?.EventCommand?.RecoveryConditionEnemy(u.UniqueId, c);
+            // a BNW boss's next life, or a held one its script hid and now restores: the PR may have marked it
+            // knocked out at 0 HP meanwhile
+            f.AtZero.Remove(u.UniqueId);
+            foreach (int c in new[] { 5, 11 })
+                if (HasCondition(u, c)) BattlePlugManager.Instance()?.EventCommand?.RecoveryConditionEnemy(u.UniqueId, c);
             p.CurrentHP = p.ConfirmedMaxHp();
         }
 
@@ -138,8 +139,9 @@ namespace PrKit.Ff6
             var bm = BattlePlugManager.Instance();
             var ec = bm?.EventCommand;
             if (ec == null) return;
-            foreach (var a in entries)
+            for (int i = 0; i < entries.Count; i++)
             {
+                var a = entries[i];
                 int mode = a.B2, mask = a.B3 & 0x3F;
                 var did = new List<string>();
                 for (int s = 0; s < 6; s++)
@@ -149,6 +151,8 @@ namespace PrKit.Ff6
                     bool alive = unit != null && !IsDead(f, unit);
                     if (mode == 0 || mode == 2)
                     {
+                        f.HiddenByScript.Remove(s);
+                        bool dormant = f.Dormant.Remove(s);
                         if (alive && !f.Hidden.Contains(s))
                         {
                             if (mode == 0) Refill(f, unit);
@@ -162,16 +166,32 @@ namespace PrKit.Ff6
                             f.Hidden.Remove(s);
                             did.Add($"{s}:back");
                         }
+                        else if (!dormant && HiddenLater(entries, i, s))
+                        {
+                            // restored and hidden at once (vanilla Number 128's arms: their death's F5 00 then F5 03):
+                            // alive and out of sight for the script, nothing brought in until its script shows it
+                            f.Hidden.Add(s);
+                            f.Dormant.Add(s);
+                            f.HiddenByScript.Add(s);
+                            f.HiddenTurnAt[s] = f.Clock + HiddenTurnSeconds;
+                            did.Add($"{s}:dormant");
+                        }
                         else did.Add(Bring(f, ec, bm, s, unit));
                         if (f.HoldEnd && f.Creating.Count == 0) { bm.BattleEndJugment?.SetEnabled(true); f.HoldEnd = false; }
                     }
                     else
                     {
+                        if (mode != 3 && mode != 4) { f.HiddenByScript.Remove(s); f.Dormant.Remove(s); }
                         if (!alive || f.Hidden.Contains(s)) continue;
                         ec.AddConditionEnemy(unit.UniqueId, GoneCondition);
                         SetVisible(unit.UniqueId, false);
                         f.Hidden.Add(s);
                         f.AtZero.Remove(unit.UniqueId);
+                        if (mode == 3 || mode == 4)
+                        {
+                            f.HiddenByScript.Add(s);
+                            f.HiddenTurnAt[s] = f.Clock + HiddenTurnSeconds;
+                        }
                         did.Add($"{s}:gone");
                         if (mode == 4) Hold(f, bm, 30);
                     }
@@ -179,6 +199,56 @@ namespace PrKit.Ff6
                 Entries++;
                 LastEntry = $"monster {snesId} slot {self}: {a} -> {string.Join(" ", did)}";
                 if (Verbose) Log(" entry/exit: " + LastEntry);
+            }
+        }
+
+        // a later entry of the same list hides slot s (F5 mode 3/4)
+        static bool HiddenLater(List<SnesAiAction> entries, int i, int s)
+        {
+            for (int j = i + 1; j < entries.Count; j++)
+                if ((entries[j].B2 == 3 || entries[j].B2 == 4) && ((entries[j].B3 & 0x3F) >> s & 1) != 0) return true;
+            return false;
+        }
+
+        // A member its script hid (F5 hide) keeps running its script out of sight, as the SNES's hidden monsters do:
+        // their timers and AI go on, and what they pick can't act. Number 128's arms (vanilla's and BNW's) bring
+        // themselves back that way ("if I'm gone and the timer has passed: restore me"); the host gave hidden members
+        // no turns, so a hidden arm never came back (BNW, the user's Deck, 2026-11-29). Its attacks are dropped; its
+        // variables, timers, entries and misc effects apply. A turn every HiddenTurnSeconds of the host's clock.
+        internal const double HiddenTurnSeconds = 2.5;
+        public static int HiddenTurnsRun;   // self-tests and the log
+
+        static void HiddenTurns(Fight f)
+        {
+            if (f.HiddenByScript.Count == 0) return;
+            BattleUnitData[] units = null;
+            foreach (int s in new List<int>(f.HiddenByScript))
+            {
+                if (f.Clock < f.HiddenTurnAt[s]) continue;
+                f.HiddenTurnAt[s] = f.Clock + HiddenTurnSeconds;
+                var unit = UnitAt(f, s);
+                bool dormant = f.Dormant.Contains(s);
+                int uid = unit?.UniqueId ?? -1;
+                if (uid < 0 && dormant)   // the PR may drop a dead one from its list: its script by its slot
+                    foreach (var kv in f.Slot) if (kv.Value == s) { uid = kv.Key; break; }
+                if (uid < 0 || !f.Hidden.Contains(s) || (!dormant && IsDead(f, unit)) || !f.Monsters.TryGetValue(uid, out var m))
+                {
+                    f.HiddenByScript.Remove(s);
+                    f.Dormant.Remove(s);
+                    continue;
+                }
+                int snesId = f.SnesId.TryGetValue(uid, out int sid) ? sid : -1;
+                try
+                {
+                    units ??= Units();
+                    var acts = SnesAi.RunMain(m, 4 + s, new View(f, units));
+                    var entries = new List<SnesAiAction>();
+                    Plan(f, m, snesId, s, acts, units, new List<string>(), entries);   // its attacks go nowhere
+                    if (!EraseAllIn(entries)) ApplyEntries(f, s, snesId, entries);
+                    HiddenTurnsRun++;
+                    if (Verbose) Log($" hidden turn: monster {snesId} slot {s}{(dormant ? " (dormant)" : "")}: {string.Join("; ", acts)}");
+                }
+                catch (Exception e) { Hooks.WarnOnce("enemy-ai-hidden-turn", e); }
             }
         }
 
