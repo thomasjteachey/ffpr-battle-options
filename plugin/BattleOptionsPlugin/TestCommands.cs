@@ -243,6 +243,7 @@ namespace BattleOptions
                     else if (args[1] == "snesparty") Settings.Set(Settings.SnesParty, on);
                     else if (args[1] == "snesenemies") Settings.Set(Settings.SnesEnemies, on);
                     else if (args[1] == "snestiles") Settings.Set(Settings.SnesTiles, on);
+                    else if (args[1] == "externalsnes") Settings.Set(Settings.ExternalSnesPacks, on);
                     else if (args[1] == "snesui") Settings.Set(Settings.InterfaceStyle, on ? InterfaceThemes.LegacyId : InterfaceThemes.DefaultId);
                     else if (args[1] == "snesbackgrounds")
                     {
