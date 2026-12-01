@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text.RegularExpressions;
 using BepInEx;
+using HarmonyLib;
 using PrKit;
 using UnityEngine;
 using UnityEngine.UI;
@@ -26,12 +27,49 @@ namespace BattleOptions
         static Il2CppSystem.Collections.Generic.List<Text> labels;
         static Canvas.WillRenderCanvases beforeRender;
         static GameObject screen;
+        static Transform screenRoot;
         static MenuFont current;
         static Font face;
         static AssetBundle bundle;
+        static bool writingFont;
+        static bool inNativeHook;
+        static int hookCorrections;
+        static bool fontHook, textHook, enableHook;
 
         readonly record struct TextFit(bool Enabled, int Min, int Max);
         readonly record struct LabelStyle(Font Font, TextFit OriginalFit, TextFit AppliedFit);
+
+        internal static void Install(Harmony harmony)
+        {
+            fontHook = Hooks.Patch(harmony, AccessTools.PropertySetter(typeof(Text), nameof(Text.font)), typeof(RetroMenuFonts),
+                postfix: nameof(FontChanged));
+            textHook = Hooks.Patch(harmony, AccessTools.PropertySetter(typeof(Text), nameof(Text.text)), typeof(RetroMenuFonts),
+                postfix: nameof(LabelChanged));
+            enableHook = Hooks.Patch(harmony, AccessTools.Method(typeof(Text), "OnEnable"), typeof(RetroMenuFonts),
+                postfix: nameof(LabelChanged));
+            Kit.Info($"[menu font] native hooks: font {fontHook}, text {textHook}, enable {enableHook}");
+        }
+
+        static void FontChanged(Text __instance)
+        {
+            if (!writingFont) LabelChanged(__instance);
+        }
+
+        static void LabelChanged(Text __instance)
+        {
+            if (face == null || screenRoot == null || __instance == null) return;
+            try
+            {
+                // A select animation or an enabled prefab can restyle a label after the canvas pass.
+                if (__instance.transform.IsChildOf(screenRoot))
+                {
+                    inNativeHook = true;
+                    try { Apply(__instance); }
+                    finally { inNativeHook = false; }
+                }
+            }
+            catch (Exception e) { Hooks.WarnOnce("menu font assignment", e); }
+        }
 
         internal static void Select(GameObject root, MenuFont mode)
         {
@@ -42,6 +80,7 @@ namespace BattleOptions
                 if (item.Key != null) Restore(item.Key, item.Value);
             originals.Clear();
             screen = root;
+            screenRoot = root?.transform;
             current = mode;
             face = root == null ? null : Load(mode);
 
@@ -105,7 +144,8 @@ namespace BattleOptions
                 appliedFit = new TextFit(true, Mathf.Max(1, size / 2), size);
             }
             originals[text] = new LabelStyle(font, originalFit, appliedFit);
-            text.font = face;
+            SetFont(text, face);
+            if (inNativeHook) hookCorrections++;
             if (fit != appliedFit) SetFit(text, appliedFit);
         }
 
@@ -120,9 +160,16 @@ namespace BattleOptions
 
         static void Restore(Text text, LabelStyle original)
         {
-            if (text.font == face) text.font = original.Font;
+            if (text.font == face) SetFont(text, original.Font);
             if (original.OriginalFit != original.AppliedFit && FitOf(text) == original.AppliedFit)
                 SetFit(text, original.OriginalFit);
+        }
+
+        static void SetFont(Text text, Font font)
+        {
+            writingFont = true;
+            try { text.font = font; }
+            finally { writingFont = false; }
         }
 
         internal static Font NativeFont(Text source)
@@ -190,6 +237,7 @@ namespace BattleOptions
             }
         }
 
-        internal static string Status() => $"font {current}; face '{face?.name ?? "current"}'; {originals.Count} labels";
+        internal static string Status() => $"font {current}; face '{face?.name ?? "current"}'; {originals.Count} labels; " +
+            $"font hooks {fontHook}/{textHook}/{enableHook}; immediate corrections {hookCorrections}";
     }
 }

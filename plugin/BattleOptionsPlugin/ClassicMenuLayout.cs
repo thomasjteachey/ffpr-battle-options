@@ -28,6 +28,7 @@ namespace BattleOptions
         static KeyInfo battleInfo;
         static CanvasGroup enemyContent;
         static float enemyAlpha;
+        static CommandRail commandRail;
 
         static RectTransform Rect(Transform node) => node == null ? null : node.TryCast<RectTransform>();
         static RectTransform Find(Transform node, string path) => node == null ? null : Rect(node.Find(path));
@@ -72,6 +73,7 @@ namespace BattleOptions
                 if (TryCamp(submenus.transform, "config(Clone)", "Config", theme.Field, Config, theme.Field.WideConfig)) return;
                 if (theme.Field.Roster && TryCamp(submenus.transform, "status_info(Clone)", "SNES Roster", theme.Field, Roster))
                 {
+                    commandRail?.Refresh();
 #if FF6_BUILD
                     ClassicRosterRows.Refresh();
 #endif
@@ -272,7 +274,7 @@ namespace BattleOptions
 
             float railWidth = rail + extraRail;
             HideFrame(railPanel.Find("window"));
-            AddCommandRail(railPanel, commands, theme.Rail, railWidth, railHeight, extraRail, gap);
+            commandRail = new CommandRail(railPanel, camp.commandMenuController, theme.Rail, railWidth, railHeight, extraRail, gap);
 
             var summary = Find(play, "player_info(Clone)/PlayInfo");
             if (summary == null) return;
@@ -308,67 +310,202 @@ namespace BattleOptions
                 if (image.sprite?.name == "UI_Common_WhiteLine01") HideImage(image);
         }
 
-        static void AddCommandRail(RectTransform panel, RectTransform group, FieldRail rail,
-            float width, float height, float extraWidth, float gap)
+        sealed class CommandRail
         {
-            float x = panel.rect.center.x + extraWidth / 2f;
-            float top = panel.rect.yMax;
-            var contents = Find(group, "comand_menu(Clone)/Contents");
-            if (rail == FieldRail.Jobs && AddJobsRail(panel, x, top, width, height, gap)) return;
+            const float TextInset = 30f, RowInset = 20f;
+            readonly RectTransform panel;
+            readonly CommandMenuController controller;
+            readonly FieldRail style;
+            readonly float x, top, width, height, gap;
+            CommandMenuContentView[] original = Array.Empty<CommandMenuContentView>();
+            CommandMenuContentView[] ordered = Array.Empty<CommandMenuContentView>();
+            CommandRow[] rows = Array.Empty<CommandRow>();
+            RectTransform mainFrame, jobsFrame;
+            int jobs, framedJobs, framedCount;
+            GameObject contentsGroup;
+            LayoutGroup contentsLayout;
+            bool ownsContentsLayout;
 
-            AddFrame(panel, new Vector2(x, top - height / 2f), new Vector2(width, height), "Menu commands");
-            if (contents == null) return;
-            for (int i = 0; i < contents.childCount; i++)
+            internal CommandRail(RectTransform panel, CommandMenuController controller, FieldRail style,
+                float width, float height, float extraWidth, float gap)
             {
-                var row = Rect(contents.GetChild(i));
-                if (row == null || row.name != "comand_menu_content(Clone)") continue;
-                Move(row, new Vector2(0, row.anchoredPosition.y * (height / panel.rect.height - 1f)));
+                this.panel = panel;
+                this.controller = controller;
+                this.style = style;
+                this.width = width;
+                this.height = height;
+                this.gap = gap;
+                x = panel.rect.center.x + extraWidth / 2f;
+                top = panel.rect.yMax;
+            }
+
+            internal void Refresh()
+            {
+                var contents = controller == null ? null : controller.contents;
+                if (!Matches(contents, ordered))
+                {
+                    foreach (var row in rows) row.Restore();
+                    Bind(contents);
+                }
+
+                // Native row transforms may be reset while returning from a submenu. Place the
+                // current rows from the rail bounds so it works before or after a native rebuild.
+                OwnContentsLayout();
+                EnsureFrames();
+                if (rows.Length == 0) return;
+                float intervals = height - 2f * RowInset;
+                if (jobs > 0) intervals -= 2f * RowInset + gap;
+                float step = intervals / rows.Length;
+                for (int i = 0; i < rows.Length; i++)
+                {
+                    float y = top - RowInset - (i + .5f) * step;
+                    if (jobs > 0 && i >= jobs) y -= 2f * RowInset + gap;
+                    rows[i].Place(panel, new Vector2(x - width / 2f + TextInset, y));
+                }
+            }
+
+            void Bind(Il2CppSystem.Collections.Generic.List<CommandMenuContentView> contents)
+            {
+                original = new CommandMenuContentView[contents?.Count ?? 0];
+                for (int i = 0; i < original.Length; i++) original[i] = contents[i];
+                jobs = style == FieldRail.Jobs ? original.Count(IsJobCommand) : 0;
+                if (jobs == original.Length) jobs = 0;
+                ordered = jobs > 0 ? original.Where(IsJobCommand).Concat(original.Where(v => !IsJobCommand(v))).ToArray() : original;
+                if (jobs > 0 && !Matches(contents, ordered)) Reorder(contents, ordered);
+                rows = ordered.Select(view => new CommandRow(view)).ToArray();
+            }
+
+            static bool IsJobCommand(CommandMenuContentView row) => row?.Data?.Id is MenuCommandId.Job or MenuCommandId.Ability;
+
+            static bool Matches(Il2CppSystem.Collections.Generic.List<CommandMenuContentView> current, CommandMenuContentView[] snapshot)
+            {
+                if ((current?.Count ?? 0) != snapshot.Length) return false;
+                for (int i = 0; i < snapshot.Length; i++)
+                    if (current[i] != snapshot[i]) return false;
+                return true;
+            }
+
+            void Reorder(Il2CppSystem.Collections.Generic.List<CommandMenuContentView> contents, CommandMenuContentView[] order)
+            {
+                var selection = order.FirstOrDefault(view => view != null && view.isFocus)?.Data;
+                for (int i = 0; i < order.Length; i++) contents[i] = order[i];
+                if (selection != null) controller.SetFocus(selection.Id);
+            }
+
+            void OwnContentsLayout()
+            {
+                var view = controller == null ? null : controller.commandMenuView;
+                var group = view == null ? null : view.ContentsParent;
+                if (contentsGroup != group)
+                {
+                    RestoreContentsLayout();
+                    contentsGroup = group;
+                    contentsLayout = group == null ? null : group.GetComponent<LayoutGroup>();
+                }
+                if (contentsLayout == null || !contentsLayout.enabled) return;
+                LayoutRebuilder.ForceRebuildLayoutImmediate(Rect(contentsLayout.transform));
+                contentsLayout.enabled = false;
+                ownsContentsLayout = true;
+            }
+
+            void RestoreContentsLayout()
+            {
+                if (ownsContentsLayout && contentsLayout != null)
+                {
+                    contentsLayout.enabled = true;
+                    LayoutRebuilder.MarkLayoutForRebuild(Rect(contentsLayout.transform));
+                }
+                ownsContentsLayout = false;
+            }
+
+            void EnsureFrames()
+            {
+                int splitCount = jobs == 0 ? 0 : rows.Length;
+                if (mainFrame != null && framedJobs == jobs && framedCount == splitCount) return;
+                RemoveFrame(mainFrame);
+                RemoveFrame(jobsFrame);
+                jobsFrame = null;
+                framedJobs = jobs;
+                framedCount = splitCount;
+                float mainTop = top;
+                float mainHeight = height;
+                if (jobs > 0)
+                {
+                    float jobHeight = 2f * RowInset + jobs * (height - 4f * RowInset - gap) / rows.Length;
+                    jobsFrame = AddFrame(panel, new Vector2(x, top - jobHeight / 2f),
+                        new Vector2(width, jobHeight), "Job and ability", restore: false);
+                    mainTop -= jobHeight + gap;
+                    mainHeight -= jobHeight + gap;
+                }
+                mainFrame = AddFrame(panel, new Vector2(x, mainTop - mainHeight / 2f),
+                    new Vector2(width, mainHeight), "Menu commands", restore: false);
+            }
+
+            internal void Restore()
+            {
+                foreach (var row in rows) row.Restore();
+                var contents = controller == null ? null : controller.contents;
+                if (jobs > 0 && Matches(contents, ordered) && !Matches(contents, original)) Reorder(contents, original);
+                RestoreContentsLayout();
+                RemoveFrame(mainFrame);
+                RemoveFrame(jobsFrame);
+            }
+
+            internal string Describe()
+            {
+                bool inside = true, distinct = true;
+                float previous = float.PositiveInfinity;
+                foreach (var row in rows)
+                {
+                    var at = row.LabelPosition(panel);
+                    inside &= at.x > x - width / 2f && at.x < x + width / 2f && at.y < top && at.y > top - height;
+                    distinct &= at.y < previous - .5f;
+                    previous = at.y;
+                }
+                var selected = ordered.FirstOrDefault(view => view != null && view.isFocus)?.Data?.Id;
+                return $"; rail rows {rows.Length}; rail inside {inside}; rail distinct {distinct}; rail focus {selected}; rail last {ordered.LastOrDefault()?.Data?.Id}";
             }
         }
 
-        static bool AddJobsRail(RectTransform panel, float x, float top, float width, float height, float gap)
+        sealed class CommandRow
         {
-            var controller = camp.commandMenuController;
-            var contents = controller?.contents;
-            if (contents == null || contents.Count == 0) return false;
-            var original = new CommandMenuContentView[contents.Count];
-            for (int i = 0; i < original.Length; i++) original[i] = contents[i];
-            var jobs = original.Where(IsJobCommand).ToArray();
-            if (jobs.Length == 0 || jobs.Length == original.Length) return false;
-            var ordered = jobs.Concat(original.Where(view => !IsJobCommand(view))).ToArray();
-            var focused = original.FirstOrDefault(view => view.isFocus);
-            for (int i = 0; i < ordered.Length; i++) contents[i] = ordered[i];
-            if (focused?.Data != null) controller.SetFocus(focused.Data.Id);
-            undo.Add(() =>
-            {
-                if (controller == null || contents.Count != original.Length) return;
-                var selected = ordered.FirstOrDefault(view => view != null && view.isFocus);
-                for (int i = 0; i < original.Length; i++) contents[i] = original[i];
-                if (selected?.Data != null) controller.SetFocus(selected.Data.Id);
-            });
+            readonly RectTransform row, label;
+            Vector2 original, applied;
+            bool placed;
 
-            float available = height - gap;
-            float inset = gap * 2.5f;
-            float rowHeight = (available - 4f * inset) / ordered.Length;
-            float jobHeight = 2f * inset + jobs.Length * rowHeight;
-            AddFrame(panel, new Vector2(x, top - jobHeight / 2f), new Vector2(width, jobHeight), "Job and ability");
-            AddFrame(panel, new Vector2(x, top - jobHeight - gap - (available - jobHeight) / 2f),
-                new Vector2(width, available - jobHeight), "Menu commands");
-            for (int i = 0; i < ordered.Length; i++)
+            internal CommandRow(CommandMenuContentView view)
             {
-                var view = ordered[i];
-                var row = Rect(view.transform);
-                var label = view.NameText?.rectTransform ?? row;
-                float y = top - inset - (i + .5f) * rowHeight;
-                if (i >= jobs.Length) y -= 2f * inset + gap;
-                float currentY = panel.InverseTransformPoint(label.TransformPoint(label.rect.center)).y;
-                var shift = row.parent.InverseTransformVector(panel.TransformVector(new Vector3(0, y - currentY)));
-                Move(row, new Vector2(0, shift.y));
+                if (view == null) return;
+                row = Rect(view.transform);
+                label = view.NameText?.rectTransform ?? row;
             }
-            return true;
-        }
 
-        static bool IsJobCommand(CommandMenuContentView row) => row?.Data?.Id is MenuCommandId.Job or MenuCommandId.Ability;
+            internal Vector2 LabelPosition(RectTransform panel) => label == null ? Vector2.zero : panel.InverseTransformPoint(
+                label.TransformPoint(new Vector2(label.rect.xMin, label.rect.center.y)));
+
+            internal void Place(RectTransform panel, Vector2 position)
+            {
+                if (row == null) return;
+                var current = row.anchoredPosition;
+                if (!placed || !Mathf.Approximately(current.x, applied.x)) original.x = current.x;
+                if (!placed || !Mathf.Approximately(current.y, applied.y)) original.y = current.y;
+                var shift = position - LabelPosition(panel);
+                if (shift.sqrMagnitude < .001f) return;
+                applied = current + (Vector2)row.parent.InverseTransformVector(panel.TransformVector(shift));
+                row.anchoredPosition = applied;
+                placed = true;
+            }
+
+            internal void Restore()
+            {
+                if (!placed || row == null) return;
+                var current = row.anchoredPosition;
+                if (Mathf.Approximately(current.x, applied.x)) current.x = original.x;
+                if (Mathf.Approximately(current.y, applied.y)) current.y = original.y;
+                row.anchoredPosition = current;
+                placed = false;
+            }
+        }
 
         static void CenterSummaryRow(RectTransform summary, string name, float y, float extraRail)
         {
@@ -595,7 +732,7 @@ namespace BattleOptions
             image.enabled = false;
         }
 
-        static RectTransform AddFrame(RectTransform parent, Vector2 center, Vector2 size, string name, bool front = false)
+        static RectTransform AddFrame(RectTransform parent, Vector2 center, Vector2 size, string name, bool front = false, bool restore = true)
         {
             var go = new GameObject("Battle Options · " + name);
             go.layer = parent.gameObject.layer;
@@ -607,12 +744,22 @@ namespace BattleOptions
             rect.anchoredPosition = center;
             rect.sizeDelta = size;
             BattleWindowStyle.DrawFrame(rect);
-            undo.Add(() => { if (go != null) { go.SetActive(false); UnityEngine.Object.Destroy(go); } });
+            if (restore) undo.Add(() => RemoveFrame(rect));
             return rect;
+        }
+
+        static void RemoveFrame(RectTransform frame)
+        {
+            if (frame == null) return;
+            var go = frame.gameObject;
+            go.SetActive(false);
+            UnityEngine.Object.Destroy(go);
         }
 
         static void Restore()
         {
+            commandRail?.Restore();
+            commandRail = null;
 #if FF6_BUILD
             ClassicRosterRows.Restore();
 #endif
@@ -629,7 +776,7 @@ namespace BattleOptions
         internal static void Reset() => Restore();
 
         internal static string Status() => screen != "Classic Split"
-            ? $"layout {screen ?? "default"}"
+            ? $"layout {screen ?? "default"}{commandRail?.Describe()}"
             : $"layout {screen}; battle menu {battleInfo.stateMachine?.Current}; " +
               $"commands in front {CommandsFront}; enemy list {(CoversEnemy ? "covered" : "clear")}; " +
               $"panels aligned {(command != null && enemy != null && Vector3.Distance(command.TransformPoint(command.rect.center), enemy.TransformPoint(enemy.rect.center)) < .05f)}; command placement {placement}";
