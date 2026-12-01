@@ -19,12 +19,9 @@ namespace BattleOptions
         static readonly Dictionary<string, Texture2D> textures = new Dictionary<string, Texture2D>(StringComparer.OrdinalIgnoreCase);
         static SpriteRenderer renderer;
         static Sprite original, replacement;
-        static Texture2D croppedTexture;
-        static int frames, activeMode;
+        static int frames;
         static bool formationHooked, formationReady;
         const float PartySpacing = 0.72f;
-        // The battle viewport is 216 world units high, at one texture pixel per unit.
-        const int CropWidth = 216 * 4 / 3;
 
         // Stored once when the native formation is built. The game's animator and effects
         // then read the same transforms as the camera, gauges and targeting cursors.
@@ -111,7 +108,7 @@ namespace BattleOptions
         internal static void Update(string folder)
         {
             if (Mode == Settings.BackgroundOff) { if (replacement != null) Off(); return; }
-            if (renderer != null && renderer.sprite == replacement && activeMode == Mode) return;
+            if (renderer != null && renderer.sprite == replacement) return;
             if (++frames % 10 != 1) return;
             if (BattlePlugManager.Instance()?.IsBattle() != true)
             {
@@ -130,11 +127,8 @@ namespace BattleOptions
                 var bg = Object.FindObjectOfType<BattleBackgroundController>();
                 var next = bg?.GetSpriteObj()?.GetComponentInChildren<SpriteRenderer>(true);
                 if (next == null) { Off(); return; }
-                if (next == renderer && next.sprite == replacement && activeMode == Mode) return;
-                // A mode change keeps the same formation. Moving every actor out and
-                // back leaves stale enemy/status images in the battle target.
-                if (next == renderer) ClearSprite();
-                else Off();
+                if (next == renderer && next.sprite == replacement) return;
+                Off();
                 var sprite = next.sprite;
                 if (sprite == null || !sprite.name.StartsWith($"BG_FF{(int)Game.Current}_", StringComparison.OrdinalIgnoreCase)) return;
                 var name = sprite.name.ToLowerInvariant();
@@ -151,63 +145,30 @@ namespace BattleOptions
                 }
                 var rect = sprite.rect;
                 if (tex.height != 256) throw new InvalidDataException("bad background frame");
-                bool cropped = Mode == Settings.BackgroundCropped;
-                var picture = cropped && tex.width > CropWidth ? MaskSides(tex) : tex;
-                var made = Sprite.Create(picture, new Rect(0, 0, picture.width, picture.height),
+                var made = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height),
                     new Vector2(0.5f, sprite.pivot.y / rect.height), sprite.pixelsPerUnit, 0, SpriteMeshType.FullRect);
                 made.name = sprite.name;
                 made.hideFlags = HideFlags.HideAndDontSave;
                 renderer = next;
-                activeMode = Mode;
                 original = sprite;
                 replacement = made;
                 next.sprite = made;
                 PlaceFormation();
-                Status = cropped
-                    ? $"{sprite.name}: SNES picture masked to 4:3 ({CropWidth}px); {layout.Count} actors placed at {when}"
-                    : $"{sprite.name}: SNES picture as supplied ({tex.width}x{tex.height}); {layout.Count} actors placed at {when}";
+                Status = $"{sprite.name}: SNES picture as supplied ({tex.width}x{tex.height}); {layout.Count} actors placed at {when}";
                 Kit.Info($"[snes background] {Status}");
             }
             catch (Exception e) { Status = $"error: {e.Message}"; Kit.Warn($"[snes background] {e}"); Off(); }
-        }
-
-        static Texture2D MaskSides(Texture2D source)
-        {
-            int width = source.width;
-            int left = (width - CropWidth) / 2;
-            int right = left + CropWidth;
-            var pixels = source.GetPixels32();
-            var black = new Color32(0, 0, 0, 255);
-            for (int y = 0; y < source.height; y++)
-            {
-                int row = y * width;
-                for (int x = 0; x < left; x++) pixels[row + x] = black;
-                for (int x = right; x < width; x++) pixels[row + x] = black;
-            }
-            croppedTexture = new Texture2D(width, source.height, TextureFormat.RGBA32, false)
-            { name = source.name + " (4:3)", filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.HideAndDontSave };
-            croppedTexture.SetPixels32(pixels);
-            croppedTexture.Apply(false, true);
-            return croppedTexture;
         }
 
         internal static void Off()
         {
             foreach (var (actor, offset) in layout) Translate(actor, -offset);
             layout.Clear();
-            ClearSprite();
-        }
-
-        static void ClearSprite()
-        {
             if (renderer != null && renderer.sprite == replacement) renderer.sprite = original;
             if (replacement != null) ClearBattleTargets();
             if (replacement != null) Object.Destroy(replacement);
-            if (croppedTexture != null) Object.Destroy(croppedTexture);
             renderer = null;
-            activeMode = Settings.BackgroundOff;
             original = replacement = null;
-            croppedTexture = null;
         }
 
         static void ClearBattleTargets()

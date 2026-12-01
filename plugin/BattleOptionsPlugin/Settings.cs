@@ -15,8 +15,9 @@ namespace BattleOptions
         internal static ConfigEntry<bool> Pause, CastBars, EnemyAtb, EnemyHp, EnemyMp, EnemyStatus, EnemyElements, EnemyItems, EnemyGlow, FreeRespec;
         internal static ConfigEntry<bool> SnesArt, SnesParty, SnesEnemies, SnesTiles, LegacySnesBackgrounds;
         internal static ConfigEntry<int> SnesBackgroundMode;
-        internal const int BackgroundOff = 0, BackgroundOn = 1, BackgroundCropped = 2;
-        internal static int BackgroundMode => Math.Clamp(SnesBackgroundMode?.Value ?? BackgroundOff, BackgroundOff, BackgroundCropped);
+        internal const int BackgroundOff = 0, BackgroundOn = 1;
+        // Saved mode 2 (the former Cropped choice) stays enabled after an upgrade.
+        internal static int BackgroundMode => Math.Clamp(SnesBackgroundMode?.Value ?? BackgroundOff, BackgroundOff, BackgroundOn);
 
         internal static void Bind(ConfigFile cfg)
         {
@@ -55,7 +56,7 @@ namespace BattleOptions
                 "Legacy SNES battle background switch. The SNES Battle Backgrounds mode replaces this setting.");
             SnesBackgroundMode = cfg.Bind("Settings", "SnesBattleBackgroundMode",
                 LegacySnesBackgrounds.Value ? BackgroundOn : BackgroundOff,
-                "SNES Battle Backgrounds: 0 Off, 1 On (show the full image), 2 Cropped (4:3 framing).");
+                "SNES Battle Backgrounds: 0 Off, 1 On (show the full image).");
             PublishFreeRespec();
             FreeRespec.SettingChanged += (_, __) => PublishFreeRespec();
         }
@@ -73,7 +74,7 @@ namespace BattleOptions
 
         internal static void Set(ConfigEntry<int> entry, int value)
         {
-            value = Math.Clamp(value, BackgroundOff, BackgroundCropped);
+            value = Math.Clamp(value, BackgroundOff, BackgroundOn);
             if (entry == null || entry.Value == value) return;
             if (TestRun.Running) File.SaveOnConfigSet = false;
             entry.Value = value;
@@ -111,8 +112,7 @@ namespace BattleOptions
         internal const string SnesPartyHelp = "Show original SNES party sprites in battle and on the field, plus portraits where available.";
         internal const string SnesEnemiesHelp = "Show original SNES enemy sprites in battle.";
         internal const string SnesTilesHelp = "Use original SNES tile art on field maps and the overworld.";
-        internal const string SnesBackgroundsHelp = "On draws the full SNES picture as supplied. Cropped masks the sides to 4:3.";
-        internal const string Cropped = "Cropped";
+        internal const string SnesBackgroundsHelp = "Show the full SNES battle background as supplied.";
         internal const string FreeRespecHelp ="On an esper's EL row, press Shortcut twice to refund every EL that character has spent, for free, and spend them again.";
 
         internal static string On => Msg("MENU_CONFIG_ITEMS_DETAIL_OPTION_1", "On");
