@@ -23,21 +23,22 @@ namespace BattleOptions
         static int frames, activeWidth;
         const float PartySpacing = 0.72f;
         static Camera.CameraCallback beforeBattle, afterBattle;
-        static Canvas.WillRenderCanvases beforeCanvas;
         static readonly List<(Transform Transform, Vector3 Position)> shifted = new List<(Transform, Vector3)>();
-        static readonly List<(RectTransform Transform, Vector3 Position)> shiftedCursors = new List<(RectTransform, Vector3)>();
+        static readonly List<(RectTransform Transform, Vector3 Source, Vector3 Displayed, int Frame)> shiftedCursors =
+            new List<(RectTransform, Vector3, Vector3, int)>();
         static int cursorFrame = -1, cursorCount;
         static BattleSpriteEntity[] actors = Array.Empty<BattleSpriteEntity>();
-        static Last.UI.Cursor[] cursors = Array.Empty<Last.UI.Cursor>();
+        static readonly List<Last.UI.Cursor> actorCursors = new List<Last.UI.Cursor>();
         static int actorSearchFrame = -1000, cursorSearchFrame = -1000;
         static int actorSearches, cursorSearches;
+        internal static bool ShiftActors = true, ShiftCursors = true;
 
-        internal static bool Showing => Enabled && renderer != null && renderer.sprite == replacement;
+        internal static bool Showing => Enabled && renderer != null && replacement != null;
 
         // BattleSpriteEntity roots move only while CameraBattle renders. UI layout runs earlier,
         // after those transforms have been restored, so overlays need the same display offset.
         internal static Vector3 DisplayOffset(BattleSpriteEntity entity, Camera camera) =>
-            Showing && entity != null && entity.CharacterSR?.MeshRenderer != null &&
+            ShiftActors && Showing && entity != null && entity.CharacterSR?.MeshRenderer != null &&
             camera != null && camera.name == "CameraBattle"
                 ? new Vector3(entity.transform.position.x * (PartySpacing - 1f), 0f, 0f)
                 : Vector3.zero;
@@ -51,14 +52,12 @@ namespace BattleOptions
             var post = Camera.onPostRender;
             Camera.onPreCull = cull == null ? beforeBattle : cull + beforeBattle;
             Camera.onPostRender = post == null ? afterBattle : post + afterBattle;
-            beforeCanvas = new Action(OnWillRenderCanvases);
-            Canvas.add_willRenderCanvases(beforeCanvas);
         }
 
         static void OnPreCull(Camera camera)
         {
-            if (!Showing || camera == null) return;
-            if (camera.name != "CameraBattle") return;
+            if (!ShiftActors || camera == null || !Showing) return;
+            if (camera != battleCamera && camera.name != "CameraBattle") return;
             battleCamera = camera;
             RestorePositions();
             // Finding all Unity objects on every camera render is costly on the Steam Deck.
@@ -81,58 +80,98 @@ namespace BattleOptions
 
         static void OnPostRender(Camera camera)
         {
-            if (camera != null && camera.name == "CameraBattle") RestorePositions();
-            else if (camera != null) RestoreCursors();
+            if (shifted.Count > 0 && camera != null && camera == battleCamera) RestorePositions();
         }
 
-        static void OnWillRenderCanvases()
+        // Change cursors once before rendering. Moving them during willRenderCanvases can
+        // invalidate the canvas while Unity is rebuilding it, stalling the Deck's main thread.
+        internal static void UpdateCursors()
         {
-            if (!Showing) return;
+            if (!ShiftCursors || !Showing) { RestoreCursors(); return; }
             var ui = BattleUIManager.Instance;
             var camera = ui?.canvas?.rootCanvas?.worldCamera;
-            if (camera == null) return;
-            RestoreCursors();
+            if (camera == null) { RestoreCursors(); return; }
             cursorFrame = Time.frameCount;
             cursorCount = 0;
-            var target = EnemyInfo.Targeted();
-            var targetCursor = EnemyInfo.ActiveSelector?.selectCursor;
-            var targetEntity = target == null ? null : BattlePlugManager.Instance()?.EventCommand?.GetEnemyEntity(target.UniqueId);
-            float targetDx = 0f;
-            if (targetEntity != null && battleCamera != null)
+            if (actorCursors.Count == 0 && Time.frameCount - cursorSearchFrame >= 30)
             {
-                var p = targetEntity.transform.position;
-                float k = battleCamera.targetTexture == null ? 1f : Screen.width / (float)Math.Max(1, battleCamera.pixelWidth);
-                targetDx = (battleCamera.WorldToScreenPoint(p + DisplayOffset(targetEntity, battleCamera)).x -
-                            battleCamera.WorldToScreenPoint(p).x) * k;
-            }
-            if (Time.frameCount - cursorSearchFrame >= 30)
-            {
-                cursors = Object.FindObjectsOfType<Last.UI.Cursor>();
+                foreach (var cursor in Object.FindObjectsOfType<Last.UI.Cursor>())
+                    if (cursor != null && cursor.name.StartsWith("battle_", StringComparison.OrdinalIgnoreCase))
+                        actorCursors.Add(cursor);
                 cursorSearchFrame = Time.frameCount;
                 cursorSearches++;
             }
-            foreach (var cursor in cursors)
+            for (int i = actorCursors.Count - 1; i >= 0; i--)
             {
-                if (cursor == null || !cursor.gameObject.activeInHierarchy) continue;
-                bool actor = cursor.name.StartsWith("battle_", StringComparison.OrdinalIgnoreCase);
-                bool enemyTarget = targetDx != 0f && targetCursor != null && cursor.Pointer == targetCursor.Pointer;
-                if (!actor && !enemyTarget) continue;
-                var rt = cursor.Rect;
-                if (rt == null) continue;
-                var original = rt.position;
-                var screen = camera.WorldToScreenPoint(original);
-                if (screen.z <= 0f) continue;
-                screen.x = actor ? Screen.width * 0.5f + (screen.x - Screen.width * 0.5f) * PartySpacing
-                                 : screen.x + targetDx;
-                shiftedCursors.Add((rt, original));
-                rt.position = camera.ScreenToWorldPoint(screen);
-                cursorCount++;
+                var cursor = actorCursors[i];
+                if (cursor == null) actorCursors.RemoveAt(i);
+                else ShiftCursor(cursor, camera, null);
             }
+
+            var playerSelector = EnemyInfo.ActivePlayerSelector;
+            var events = BattlePlugManager.Instance()?.EventCommand;
+            if (playerSelector != null && events != null)
+            {
+                var targets = playerSelector.GetPlayerTarget();
+                if (targets != null && targets.Count == 1)
+                {
+                    var player = targets[0]?.ownedCharacterData;
+                    if (player != null)
+                        ShiftCursor(playerSelector.selectCursor, camera, events.GetPlayerEntity(player.characterStatusId));
+                }
+            }
+            else if (EnemyInfo.ActiveSelector is var selector && selector != null && events != null)
+            {
+                var enemy = EnemyInfo.Targeted();
+                if (enemy != null)
+                    ShiftCursor(selector.selectCursor, camera, events.GetEnemyEntity(enemy.UniqueId));
+            }
+
+            for (int i = shiftedCursors.Count - 1; i >= 0; i--)
+            {
+                var (rt, source, displayed, frame) = shiftedCursors[i];
+                if (frame == cursorFrame) continue;
+                if (rt != null && rt.position == displayed) rt.position = source;
+                shiftedCursors.RemoveAt(i);
+            }
+        }
+
+        static void ShiftCursor(Last.UI.Cursor cursor, Camera uiCamera, BattleSpriteEntity target)
+        {
+            if (cursor == null || !cursor.gameObject.activeInHierarchy || cursor.Rect == null) return;
+            var rt = cursor.Rect;
+            var current = rt.position;
+            var source = current;
+            int index = shiftedCursors.FindIndex(entry => entry.Transform == rt);
+            if (index >= 0)
+            {
+                var previous = shiftedCursors[index];
+                if (previous.Frame == cursorFrame) return;
+                if (current == previous.Displayed) source = previous.Source;
+            }
+            var screen = uiCamera.WorldToScreenPoint(source);
+            if (screen.z <= 0f) return;
+            if (target != null && battleCamera != null)
+            {
+                var position = target.transform.position;
+                var offset = DisplayOffset(target, battleCamera);
+                float scale = battleCamera.targetTexture == null ? 1f : Screen.width / (float)Math.Max(1, battleCamera.pixelWidth);
+                screen.x += (battleCamera.WorldToScreenPoint(position + offset).x -
+                             battleCamera.WorldToScreenPoint(position).x) * scale;
+            }
+            else screen.x = Screen.width * 0.5f + (screen.x - Screen.width * 0.5f) * PartySpacing;
+            var displayed = uiCamera.ScreenToWorldPoint(screen);
+            if (current != displayed) rt.position = displayed;
+            var shiftedCursor = (rt, source, displayed, cursorFrame);
+            if (index >= 0) shiftedCursors[index] = shiftedCursor;
+            else shiftedCursors.Add(shiftedCursor);
+            cursorCount++;
         }
 
         static void RestoreCursors()
         {
-            foreach (var (rt, p) in shiftedCursors) if (rt != null) rt.position = p;
+            foreach (var (rt, source, displayed, _) in shiftedCursors)
+                if (rt != null && rt.position == displayed) rt.position = source;
             shiftedCursors.Clear();
         }
 
@@ -153,11 +192,11 @@ namespace BattleOptions
         internal static void Update(string folder)
         {
             RestorePositions();
-            RestoreCursors();
-            if (!Enabled) { Off(); return; }
-            HookCamera();
+            if (!Enabled) { if (replacement != null) Off(); return; }
             int visibleWidth = VisibleStageWidth();
-            if (++frames % 10 != 0 && renderer != null && renderer.sprite == replacement && activeWidth == visibleWidth) return;
+            if (renderer != null && renderer.sprite == replacement && activeWidth == visibleWidth) return;
+            if (++frames % 10 != 1) return;
+            if (BattlePlugManager.Instance()?.IsBattle() != true) { if (replacement != null) Off(); return; }
             try
             {
                 var bg = Object.FindObjectOfType<BattleBackgroundController>();
@@ -198,6 +237,7 @@ namespace BattleOptions
                 original = sprite;
                 replacement = made;
                 next.sprite = made;
+                HookCamera();
                 Status = $"{sprite.name}: SNES picture staged in {tex.width}x{tex.height}, visible width {visibleWidth}";
                 Kit.Info($"[snes background] {Status}");
             }
@@ -214,7 +254,7 @@ namespace BattleOptions
             battleCamera = null;
             activeWidth = 0;
             actors = Array.Empty<BattleSpriteEntity>();
-            cursors = Array.Empty<Last.UI.Cursor>();
+            actorCursors.Clear();
             actorSearchFrame = cursorSearchFrame = -1000;
             actorSearches = cursorSearches = 0;
             original = replacement = null;

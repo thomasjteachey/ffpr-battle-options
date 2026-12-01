@@ -47,12 +47,16 @@ namespace BattleOptions
 
         static int targetFrame = -10;
         static Selector selector;
+        static Selector playerSelector;
+        static int playerTargetFrame = -10;
 
         public override void Apply(Harmony h)
         {
             var t = typeof(Selector);
             foreach (var name in new[] { "EnemysUpdate", "SideAttackEnemysUpdate", "EnemySideAttackEnemysUpdate" })
                 if (Patching.Patch(h, Patching.Find(t, name, 0), typeof(EnemyInfo), postfix: nameof(Targeting_Postfix))) Hooked++;
+            foreach (var name in new[] { "PlayerUpdate", "SideAttackPlayerUpdate", "EnemySideAttackPlayerUpdate" })
+                Patching.Patch(h, Patching.Find(t, name, 0), typeof(EnemyInfo), postfix: nameof(PlayerTargeting_Postfix));
             Kit.Info($"[enemy info] {Hooked} of 3 target hooks");
         }
 
@@ -60,6 +64,12 @@ namespace BattleOptions
         {
             selector = __instance;
             targetFrame = Time.frameCount;
+        }
+
+        public static void PlayerTargeting_Postfix(Selector __instance)
+        {
+            playerSelector = __instance;
+            playerTargetFrame = Time.frameCount;
         }
 
         // The enemy under the target cursor now, or null.
@@ -82,6 +92,8 @@ namespace BattleOptions
         static float shownAt;
 
         internal static Selector ActiveSelector => selector != null && Time.frameCount - targetFrame <= 2 ? selector : null;
+        internal static Selector ActivePlayerSelector => playerSelector != null && Time.frameCount - playerTargetFrame <= 2 &&
+            playerTargetFrame >= targetFrame ? playerSelector : null;
 
         internal static string DescribeTargetCursors()
         {
@@ -104,9 +116,9 @@ namespace BattleOptions
             {
                 if (!Ready(rootRect)) { HidePanel(); return; }
                 // the text again on a new target, else four times a second (HP, a steal, Tools)
-                bool fontChanged = MatchBattleFont();
-                if (enemy.UniqueId != shownFor || Time.unscaledTime - shownAt > 0.25f || !panel.activeSelf || fontChanged)
+                if (enemy.UniqueId != shownFor || Time.unscaledTime - shownAt > 0.25f || !panel.activeSelf)
                 {
+                    MatchBattleFont();
                     shownFor = enemy.UniqueId;
                     shownAt = Time.unscaledTime;
                     Fill(string.Join("\n", Lines(enemy, true)), rootRect);
@@ -343,10 +355,10 @@ namespace BattleOptions
 
         // The selected font pack changes the actual battle command labels. Use one of those
         // live labels as the template instead of choosing the first Text in the UI hierarchy.
-        static bool MatchBattleFont()
+        static void MatchBattleFont()
         {
             var parent = BattleUIManager.Instance?.keyMenuParent;
-            if (parent == null || text == null) return false;
+            if (parent == null || text == null) return;
             foreach (var label in parent.GetComponentsInChildren<UiText>(true))
             {
                 if (label == null || !label.gameObject.activeInHierarchy || label.font == null ||
@@ -360,9 +372,8 @@ namespace BattleOptions
                     text.fontStyle = label.fontStyle;
                     text.material = label.material;
                 }
-                return changed;
+                return;
             }
-            return false;
         }
 
         static void HidePanel()

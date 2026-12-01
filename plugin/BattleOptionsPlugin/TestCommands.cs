@@ -55,6 +55,8 @@ namespace BattleOptions
                 }
                 if (args.Length >= 1 && args[0] == "snesbg")
                 {
+                    if (args.Length == 3 && args[1] == "actors") { SnesBattleBg.ShiftActors = args[2] == "on"; return "updated actors"; }
+                    if (args.Length == 3 && args[1] == "cursors") { SnesBattleBg.ShiftCursors = args[2] == "on"; return "updated cursors"; }
                     if (args.Length > 1 && args[1] == "bodies") return SnesBattleBg.DescribeBodies();
                     if (args.Length > 1 && args[1] == "cursors") return SnesBattleBg.DescribeCursors();
                     if (args.Length > 1 && args[1] == "enable") Settings.Set(Settings.SnesBackgrounds, true);
