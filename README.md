@@ -17,7 +17,7 @@ Battle settings in the game's own **Config** menu, for FINAL FANTASY IV, V and V
 | **SNES Party Sprites** | Off / On | Original SNES party battle and field sprites, plus portraits where available. |
 | **SNES Enemy Sprites** | Off / On | Original SNES enemy sprites where available. |
 | **SNES Tiles** | Off / On | Preview of matching FF VI field map tiles. World maps are still in development. |
-| **SNES Battle Backgrounds** | Off / On | Original SNES battle backgrounds on a 4:3 stage, with battle participants brought closer together. Battle UI may extend beyond the stage. Scripted scenes without a faithful static match keep the Pixel Remaster art. |
+| **SNES Battle Backgrounds** | Off / On / Cropped | On fills the battle width at the art's original aspect ratio. Cropped keeps the older narrow stage with side trimming. Battle participants move closer together. Scripted scenes without a faithful static match keep the Pixel Remaster art. |
 
 **Smooth walking** (a fix, always on, no Config row): the Pixel Remasters move the party a little more
 than a pixel a frame, so every few frames a step jumps two pixels and walking stutters. With the mod every

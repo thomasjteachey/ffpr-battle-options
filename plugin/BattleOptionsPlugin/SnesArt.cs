@@ -46,7 +46,7 @@ namespace BattleOptions
             ArtSwap.Install(h);
             if (BackgroundsOffered) SnesBattleBg.Install(h);
             Status = RomPath != null ? $"ROM {Path.GetFileName(RomPath)}" : "bundled art";
-            Kit.Info($"[snes art] {Status}; party {Settings.SnesParty.Value}, enemies {Settings.SnesEnemies.Value}, tiles {Settings.SnesTiles.Value}, backgrounds {Settings.SnesBackgrounds.Value}");
+            Kit.Info($"[snes art] {Status}; party {Settings.SnesParty.Value}, enemies {Settings.SnesEnemies.Value}, tiles {Settings.SnesTiles.Value}, backgrounds {Settings.BackgroundMode}");
         }
 
         public override void Update()
@@ -54,7 +54,8 @@ namespace BattleOptions
             if (!Offered) return;
             bool party = Settings.SnesParty.Value, enemies = Settings.SnesEnemies.Value;
             bool tiles = Game.Is(PrGame.FF6) && Settings.SnesTiles.Value;
-            bool backgrounds = BackgroundsOffered && Settings.SnesBackgrounds.Value;
+            int backgroundMode = BackgroundsOffered ? Settings.BackgroundMode : Settings.BackgroundOff;
+            bool backgrounds = backgroundMode != Settings.BackgroundOff;
             if (party || enemies || tiles || backgrounds)
             {
                 if (building == null) { building = Task.Run(Build); return; }
@@ -63,8 +64,9 @@ namespace BattleOptions
                 if (err != null)
                 {
                     Status = err;
-                    foreach (var setting in new[] { Settings.SnesParty, Settings.SnesEnemies, Settings.SnesTiles, Settings.SnesBackgrounds })
+                    foreach (var setting in new[] { Settings.SnesParty, Settings.SnesEnemies, Settings.SnesTiles })
                         Settings.Set(setting, false);
+                    Settings.Set(Settings.SnesBackgroundMode, Settings.BackgroundOff);
                     building = null;
                     return;
                 }
@@ -84,7 +86,7 @@ namespace BattleOptions
                 SnesMaps.Enabled = tiles;
                 if (tiles) SnesMaps.Update(); else SnesMaps.Off();
             }
-            SnesBattleBg.Enabled = backgrounds;
+            SnesBattleBg.Mode = backgroundMode;
             SnesBattleBg.Update(folder);
             ArtSwap.Tick();   // what's on screen put right for a while after a switch
         }
@@ -180,7 +182,7 @@ namespace BattleOptions
         }
 
         internal static string Describe() =>
-            $"SNES Graphics: party {Settings.SnesParty?.Value}, enemies {Settings.SnesEnemies?.Value}, tiles {Settings.SnesTiles?.Value}, backgrounds {Settings.SnesBackgrounds?.Value}, offered {Offered}, layer {(partyApplied || enemyApplied ? "applied" : "off")}, {Status}; " +
+            $"SNES Graphics: party {Settings.SnesParty?.Value}, enemies {Settings.SnesEnemies?.Value}, tiles {Settings.SnesTiles?.Value}, backgrounds {Settings.BackgroundMode}, offered {Offered}, layer {(partyApplied || enemyApplied ? "applied" : "off")}, {Status}; " +
             $"ArtSwap {ArtSwap.Count} entries, served {ArtSwap.Served} sprites / {ArtSwap.AtlasServed} atlas frames; maps: {SnesMaps.Status}";
     }
 }
