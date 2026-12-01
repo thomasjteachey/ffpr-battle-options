@@ -460,9 +460,9 @@ namespace BattleOptions
             return new Image { W = 256, H = BgLines, Rgba = snes };
         }
 
-        // A centered 288x216 window inside PR's backdrop is 4:3. The native 256px
-        // picture fills its width with one scale factor, while the battle menu covers
-        // the bottom of that window. Keep the rest black rather than stretching art.
+        // Keep the complete native picture in a centered 288px strip. The renderer
+        // selects that strip and scales both axes equally to the battle camera width.
+        // Black margins in this cached image preserve the ROM builder's output format.
         internal static Image StageBackground(Image native)
         {
             const int w = 512, h = 256;
