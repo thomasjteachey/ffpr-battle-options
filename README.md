@@ -17,7 +17,7 @@ Battle settings in the game's own **Config** menu, for FINAL FANTASY IV, V and V
 | **SNES Party Sprites** | Off / On | Original SNES party battle and field sprites, plus portraits where available. |
 | **SNES Enemy Sprites** | Off / On | Original SNES enemy sprites where available. |
 | **SNES Tiles** | Off / On | Preview of matching FF VI field map tiles. World maps are still in development. |
-| **SNES Battle Backgrounds** | Off / On | Original SNES battle backgrounds on a 4:3 stage, with battle participants brought closer together. Battle UI may extend beyond the stage. |
+| **SNES Battle Backgrounds** | Off / On | Original SNES battle backgrounds on a 4:3 stage, with battle participants brought closer together. Battle UI may extend beyond the stage. Scripted scenes without a faithful static match keep the Pixel Remaster art. |
 
 **Smooth walking** (a fix, always on, no Config row): the Pixel Remasters move the party a little more
 than a pixel a frame, so every few frames a step jumps two pixels and walking stutters. With the mod every
@@ -30,6 +30,12 @@ The Enemy HP, MP, Status, Weaknesses, Steal/Drop, SNES options and Free EL Respe
 sit under the battle settings (after Battle Messages). The choices
 are kept in `BepInEx/config/prmod.battleoptions.cfg`; under Pause the game's own config keeps Wait,
 so removing the mod leaves the game on Wait.
+
+Each game's archive includes `BepInEx/BattleOptions/snes_art*/source_map.json`: the PR asset
+and its SNES sprite, portrait, monster, field map or battle background source. Unverified
+matches are left as Pixel Remaster art. FF IV and V do not offer the field tile option;
+FF VI's field tiles remain a preview and world map tiles are still in development.
+The same manifests are in this repository's `visual_sources/` folder.
 
 ## Install
 

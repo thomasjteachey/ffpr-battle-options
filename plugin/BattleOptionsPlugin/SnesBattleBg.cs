@@ -27,6 +27,10 @@ namespace BattleOptions
         static readonly List<(Transform Transform, Vector3 Position)> shifted = new List<(Transform, Vector3)>();
         static readonly List<(RectTransform Transform, Vector3 Position)> shiftedCursors = new List<(RectTransform, Vector3)>();
         static int cursorFrame = -1, cursorCount;
+        static BattleSpriteEntity[] actors = Array.Empty<BattleSpriteEntity>();
+        static Last.UI.Cursor[] cursors = Array.Empty<Last.UI.Cursor>();
+        static int actorSearchFrame = -1000, cursorSearchFrame = -1000;
+        static int actorSearches, cursorSearches;
 
         internal static bool Showing => Enabled && renderer != null && renderer.sprite == replacement;
 
@@ -57,7 +61,15 @@ namespace BattleOptions
             if (camera.name != "CameraBattle") return;
             battleCamera = camera;
             RestorePositions();
-            foreach (var entity in Object.FindObjectsOfType<BattleSpriteEntity>())
+            // Finding all Unity objects on every camera render is costly on the Steam Deck.
+            // Refresh periodically so reinforcements and newly opened cursors still appear.
+            if (Time.frameCount - actorSearchFrame >= 30)
+            {
+                actors = Object.FindObjectsOfType<BattleSpriteEntity>();
+                actorSearchFrame = Time.frameCount;
+                actorSearches++;
+            }
+            foreach (var entity in actors)
             {
                 if (entity == null || entity.CharacterSR?.MeshRenderer == null) continue;
                 var t = entity.transform;
@@ -93,7 +105,13 @@ namespace BattleOptions
                 targetDx = (battleCamera.WorldToScreenPoint(p + DisplayOffset(targetEntity, battleCamera)).x -
                             battleCamera.WorldToScreenPoint(p).x) * k;
             }
-            foreach (var cursor in Object.FindObjectsOfType<Last.UI.Cursor>())
+            if (Time.frameCount - cursorSearchFrame >= 30)
+            {
+                cursors = Object.FindObjectsOfType<Last.UI.Cursor>();
+                cursorSearchFrame = Time.frameCount;
+                cursorSearches++;
+            }
+            foreach (var cursor in cursors)
             {
                 if (cursor == null || !cursor.gameObject.activeInHierarchy) continue;
                 bool actor = cursor.name.StartsWith("battle_", StringComparison.OrdinalIgnoreCase);
@@ -195,11 +213,16 @@ namespace BattleOptions
             renderer = null;
             battleCamera = null;
             activeWidth = 0;
+            actors = Array.Empty<BattleSpriteEntity>();
+            cursors = Array.Empty<Last.UI.Cursor>();
+            actorSearchFrame = cursorSearchFrame = -1000;
+            actorSearches = cursorSearches = 0;
             original = replacement = null;
         }
 
         internal static string Describe() => $"SNES background: enabled {Enabled}, {Status}, 4:3 stage, fighter spacing {PartySpacing:0.00}, " +
-            (Showing ? "shown" : "not shown") + $", battle cursors shifted {cursorCount} at frame {cursorFrame}";
+            (Showing ? "shown" : "not shown") + $", battle cursors shifted {cursorCount} at frame {cursorFrame}, " +
+            $"object searches actors {actorSearches}, cursors {cursorSearches}";
 
         internal static string DescribeBodies()
         {
