@@ -32,7 +32,6 @@ namespace BattleOptions
         internal const int FreeRespecType = 7107;   // Brave New World's ELs only
         internal const int SnesPartyType = 7108, SnesEnemiesType = 7111;
         internal const int SnesTilesType = 7112, SnesBackgroundsType = 7113;
-        internal const int ExternalSnesPacksType = 7116;
         internal const int InterfaceStyleType = 7114, MenuFontType = 7115;
         internal const int EnemyMpType = 7109;
         internal const int EnemyGlowType = 7110;
@@ -78,12 +77,11 @@ namespace BattleOptions
             (SnesEnemiesType, () => Settings.SnesEnemies, Words.SnesEnemiesName, Words.SnesEnemiesHelp, () => SnesArt.Offered),
             (SnesTilesType, () => Settings.SnesTiles, Words.SnesTilesName, Words.SnesTilesHelp, () => SnesArt.TilesOffered),
             (SnesBackgroundsType, () => null, Words.SnesBackgroundsName, Words.SnesBackgroundsHelp, () => SnesArt.BackgroundsOffered),
-            (ExternalSnesPacksType, () => Settings.ExternalSnesPacks, Words.ExternalSnesPacksName, Words.ExternalSnesPacksHelp, () => SnesArt.ExternalOffered),
             (InterfaceStyleType, () => null, Words.InterfaceStyleName, Words.InterfaceStyleHelp, () => true),
             (MenuFontType, () => null, Words.MenuFontName, Words.MenuFontHelp, () => true),
         };
 
-        static bool Ours(int type) => type >= CastBarsType && type <= ExternalSnesPacksType;
+        static bool Ours(int type) => type >= CastBarsType && type <= MenuFontType;
 
         static int OurRow(int type)
         {
