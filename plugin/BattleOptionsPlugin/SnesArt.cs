@@ -13,7 +13,7 @@ namespace BattleOptions
     class SnesArt : Feature
     {
         const string PartyLayer = "battleoptions.snes.party", EnemyLayer = "battleoptions.snes.enemy";
-        const int Format = 7;                  // rebuild ROM caches for Maduin's walking frames
+        const int Format = 8;                  // rebuild ROM caches for the short NPC walking sheets
         internal static bool Offered;          // a matching art pack, or an FF6 ROM: the Config row shows
         internal static bool BackgroundsOffered;
         internal static bool TilesOffered;
