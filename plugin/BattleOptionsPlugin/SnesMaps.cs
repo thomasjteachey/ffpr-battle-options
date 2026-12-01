@@ -21,7 +21,7 @@ namespace BattleOptions
         readonly record struct Redirect(int Cell, int NativeId, int SnesId);
         sealed record WorldTile(MapTileUVData Tile, int NativeId, int SnesId,
             Il2CppReferenceArray<TileMapTileAnimData> NativeFrames, Il2CppReferenceArray<TileMapTileAnimData> SnesFrames);
-        sealed record Atlas(int Width, int Height, Tile[] Tiles, Redirect[] Bottom, Redirect[] Ground);
+        sealed record Atlas(int Width, int Height, Tile[] Tiles, Redirect[] Bottom, Redirect[] Ground, string ExternalPng = null);
         sealed record Binding(Material Material, Texture Source, Texture2D Replacement, Atlas Patch);
 
         static readonly Dictionary<int, MapLayerMesh> layers = new();
@@ -40,6 +40,8 @@ namespace BattleOptions
         static readonly List<WorldTile> worldTiles = new();
         static Task<Dictionary<string, Atlas>> loading;
         static Dictionary<string, Atlas> atlases;
+        static Dictionary<string, Atlas> externalAtlases = new(StringComparer.OrdinalIgnoreCase);
+        static string externalFolder;
         static bool enabled, dirty, showPr;
         static string status = "not loaded";
         static int mapId = -1;
@@ -65,7 +67,7 @@ namespace BattleOptions
             if (__instance != null && layers.Remove(__instance.GetInstanceID())) dirty = true;
         }
 
-        internal static void Update(bool setting, string folder)
+        internal static void Update(bool setting, string folder, string worldFolder = null)
         {
             bool wanted = setting && !showPr;
             if (enabled != wanted)
@@ -75,9 +77,20 @@ namespace BattleOptions
                 if (!enabled) RestoreAll();
             }
             if (!enabled) return;
+            if (externalFolder != worldFolder)
+            {
+                RestoreAll();
+                externalFolder = worldFolder;
+                externalAtlases.Clear();
+                dirty = true;
+            }
             if (atlases == null)
             {
-                if (loading == null) loading = Task.Run(() => ReadPack(Path.Combine(folder, PackName)));
+                if (loading == null) loading = Task.Run(() =>
+                {
+                    var path = Path.Combine(folder, PackName);
+                    return File.Exists(path) ? ReadPack(path) : new Dictionary<string, Atlas>();
+                });
                 if (!loading.IsCompleted) return;
                 atlases = loading.Result;
                 dirty = true;
@@ -117,7 +130,7 @@ namespace BattleOptions
                     {
                         if (AtlasFor(binding.Source) == binding.Patch)
                         {
-                            ApplyCaveTiles(layer, binding.Source);
+                            if (binding.Patch.ExternalPng == null) ApplyCaveTiles(layer, binding.Source);
                             ApplyWorldTiles(layer, binding.Patch);
                             active.Add(materialId);
                             continue;
@@ -133,13 +146,23 @@ namespace BattleOptions
                 if (!replacements.TryGetValue(cacheKey, out var replacement))
                 {
                     var clock = System.Diagnostics.Stopwatch.StartNew();
-                    replacement = MakeTexture(source, patch);
+                    if (patch.ExternalPng != null)
+                    {
+                        replacement = LoadExternalTexture(source, patch);
+                        if (replacement == null)
+                        {
+                            externalAtlases[$"{source.name}#{mapId}"] = null;
+                            dirty = true;
+                            continue;
+                        }
+                    }
+                    else replacement = MakeTexture(source, patch);
                     replacements[cacheKey] = replacement;
                     Kit.Info($"[snes tiles] {source.name}: {patch.Tiles.Length} tiles in {clock.Elapsed.TotalMilliseconds:0.0} ms");
                 }
                 bindings[materialId] = new Binding(material, source, replacement, patch);
                 material.mainTexture = replacement;
-                ApplyCaveTiles(layer, source);
+                if (patch.ExternalPng == null) ApplyCaveTiles(layer, source);
                 ApplyWorldTiles(layer, patch);
                 active.Add(materialId);
             }
@@ -161,10 +184,45 @@ namespace BattleOptions
         {
             if (source == null) return null;
             string name = source.name;
+            if (externalFolder != null)
+            {
+                string key = $"{name}#{mapId}";
+                if (!externalAtlases.TryGetValue(key, out var external))
+                {
+                    var path = Path.Combine(externalFolder, key + ".png");
+                    external = File.Exists(path) ? new Atlas(source.width, source.height, Array.Empty<Tile>(), null, null, path) : null;
+                    externalAtlases.Add(key, external);
+                }
+                if (external != null && source.width == external.Width && source.height == external.Height) return external;
+            }
             if (atlases.TryGetValue($"{name}#{mapId}", out var local) &&
                 source.width == local.Width && source.height == local.Height) return local;
             return atlases.TryGetValue(name, out var shared) &&
                 source.width == shared.Width && source.height == shared.Height ? shared : null;
+        }
+
+        static Texture2D LoadExternalTexture(Texture source, Atlas patch)
+        {
+            var texture = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+            try
+            {
+                if (!ImageConversion.LoadImage(texture, File.ReadAllBytes(patch.ExternalPng), true) ||
+                    texture.width != source.width || texture.height != source.height)
+                    throw new InvalidDataException("does not match the game's atlas dimensions");
+                texture.name = source.name + ".external-snes";
+                texture.filterMode = source.filterMode;
+                texture.wrapModeU = source.wrapModeU;
+                texture.wrapModeV = source.wrapModeV;
+                texture.hideFlags = HideFlags.HideAndDontSave;
+                Kit.Info($"[snes tiles] external atlas {source.name}");
+                return texture;
+            }
+            catch (Exception e)
+            {
+                Object.Destroy(texture);
+                Hooks.WarnOnce("snes tiles " + patch.ExternalPng, e);
+                return null;
+            }
         }
 
         static void ApplyCaveTiles(MapLayerMesh layer, Texture source)
