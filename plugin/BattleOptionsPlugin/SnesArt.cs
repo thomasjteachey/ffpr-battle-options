@@ -19,6 +19,7 @@ namespace BattleOptions
         static bool bundled;                   // snes_art/art.json present at start (the zip's)
         internal static string RomPath, Status = "not started";
         static string folder;
+        internal static string BattleArtFolder => folder;
         static Task<string> building;
         static bool partyApplied, enemyApplied;
 
@@ -43,6 +44,7 @@ namespace BattleOptions
             Offered = true;
             BackgroundsOffered = RomPath != null || Directory.GetFiles(folder, $"g_bg_ff{(int)Game.Current}_*.png").Length > 0;
             ArtSwap.Install(h);
+            if (BackgroundsOffered) SnesBattleBg.Install(h);
             Status = RomPath != null ? $"ROM {Path.GetFileName(RomPath)}" : "bundled art";
             Kit.Info($"[snes art] {Status}; party {Settings.SnesParty.Value}, enemies {Settings.SnesEnemies.Value}, tiles {Settings.SnesTiles.Value}, backgrounds {Settings.SnesBackgrounds.Value}");
         }

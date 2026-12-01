@@ -158,9 +158,8 @@ namespace BattleOptions
                 var cam = CameraFor(body.gameObject.layer);
                 if (cam == null) continue;
                 var b = body.bounds;
-                var offset = SnesBattleBg.DisplayOffset(entity, cam);
-                Vector3 left = cam.WorldToScreenPoint(new Vector3(b.min.x, b.min.y, b.center.z) + offset);
-                Vector3 right = cam.WorldToScreenPoint(new Vector3(b.max.x, b.min.y, b.center.z) + offset);
+                Vector3 left = cam.WorldToScreenPoint(new Vector3(b.min.x, b.min.y, b.center.z));
+                Vector3 right = cam.WorldToScreenPoint(new Vector3(b.max.x, b.min.y, b.center.z));
                 if (left.z < 0f) continue;
                 float k = cam.targetTexture == null ? 1f : Screen.width / (float)Math.Max(1, cam.pixelWidth);
                 float cx = (left.x + right.x) / 2f * k;
