@@ -33,6 +33,8 @@ namespace BattleOptions
         static RectTransform Rect(Transform node) => node == null ? null : node.TryCast<RectTransform>();
         static RectTransform Find(Transform node, string path) => node == null ? null : Rect(node.Find(path));
 
+        internal static void TrackCamp(KeyCamp controller) => camp = controller;
+
         internal static GameObject CampRoot()
         {
             if (camp == null && Time.frameCount >= nextSearch)
@@ -71,7 +73,8 @@ namespace BattleOptions
             {
                 if (TryCamp(submenus.transform, "item_info(Clone)", "Items", theme.Field, Items, theme.Field.WideItems)) return;
                 if (TryCamp(submenus.transform, "config(Clone)", "Config", theme.Field, Config, theme.Field.WideConfig)) return;
-                if (theme.Field.Roster && TryCamp(submenus.transform, "status_info(Clone)", "SNES Roster", theme.Field, Roster))
+                if (theme.Field.Roster && TryCamp(submenus.transform, "status_info(Clone)", "SNES Roster", theme.Field, Roster,
+                    ready: RosterReady))
                 {
                     commandRail?.Refresh();
 #if FF6_BUILD
@@ -215,11 +218,12 @@ namespace BattleOptions
         }
 
         static bool TryCamp(Transform menu, string name, string layout, FieldTheme theme,
-            Action<RectTransform, FieldTheme> apply, bool enabled = true)
+            Action<RectTransform, FieldTheme> apply, bool enabled = true, Func<RectTransform, bool> ready = null)
         {
             var panel = Find(menu, name);
             if (panel == null || !panel.gameObject.activeInHierarchy) return false;
             if (enabled && owner == panel && screen == layout) return true;
+            if (enabled && ready != null && !ready(panel)) return false;
             Restore();
             if (!enabled) return true;
             owner = panel;
@@ -228,7 +232,15 @@ namespace BattleOptions
             return true;
         }
 
-        static float RailWidth() => Find(camp.mainManuView.CommandMenuParent.transform, "comand_menu(Clone)/base")?.rect.width ?? 0f;
+        static float RailWidth() => Find(camp.mainManuView?.CommandMenuParent?.transform, "comand_menu(Clone)/base")?.rect.width ?? 0f;
+
+        static bool RosterReady(RectTransform panel)
+        {
+            // The view may be active before its child windows exist on the first open.
+            // Leave it unbound so the next refresh can try again when both windows have dimensions.
+            var roster = Find(panel, "root/window");
+            return panel.rect.width > 0 && roster != null && roster.rect.height > 0 && RailWidth() > 0;
+        }
 
         static void Roster(RectTransform panel, FieldTheme theme)
         {
