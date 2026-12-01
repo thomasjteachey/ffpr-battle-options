@@ -47,14 +47,14 @@ namespace BattleOptions
             if (Mode != Settings.BackgroundOff) PrepareBackdrop(SnesArt.BattleArtFolder, StageWidth(), "formation setup");
         }
 
-        public static void PlayerCreated(BattleSpriteEntity battleSpriteEntity)
+        public static void PlayerCreated(BattleSpriteEntity __0)
         {
-            if (Showing) PlaceActor(battleSpriteEntity);
+            if (Showing) PlaceActor(__0);
         }
 
-        public static void EnemyCreated(BattleSpriteEntity battleEnemyEntity)
+        public static void EnemyCreated(BattleSpriteEntity __0)
         {
-            if (Showing) PlaceActor(battleEnemyEntity);
+            if (Showing) PlaceActor(__0);
         }
 
         static void PlaceFormation()
