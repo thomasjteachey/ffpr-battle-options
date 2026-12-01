@@ -73,7 +73,7 @@ namespace BattleOptions
             }
             if (party != partyApplied)
             {
-                Kit.Info($"[snes art] party: {ArtSwap.SetLayer(PartyLayer, party ? folder : null, IncludeParty, IncludeFieldAtlas)}");
+                Kit.Info($"[snes art] party: {ArtSwap.SetLayer(PartyLayer, party ? folder : null, IncludeParty, _ => true)}");
                 partyApplied = party;
             }
             if (enemies != enemyApplied)
@@ -93,9 +93,6 @@ namespace BattleOptions
 
         static bool IncludeParty(string address) => address.IndexOf("/Chara/", StringComparison.OrdinalIgnoreCase) >= 0;
         static bool IncludeEnemy(string address) => address.IndexOf("/Battle/Monster/", StringComparison.OrdinalIgnoreCase) >= 0;
-        // Madeline's Esper World atlas leaves the field in ChangeMap after Maduin exits the starting cave.
-        // Let the game use this one atlas; the other SNES party and field sprites remain available.
-        static bool IncludeFieldAtlas(string name) => !name.Equals("MO_FF6_N003_C05", StringComparison.OrdinalIgnoreCase);
 
         // the folder's art, drawn again unless its stamp says it was drawn from this ROM with this map: null or the error
         static string Build()
