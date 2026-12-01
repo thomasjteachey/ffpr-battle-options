@@ -79,6 +79,7 @@ namespace BattleOptions
 #endif
                 if (args.Length >= 1 && args[0] == "menu") return ConfigMenu.Describe();
                 if (args.Length >= 1 && args[0] == "ui") return BattleWindowStyle.Status();
+                if (args.Length >= 1 && args[0] == "campstate") return CampState();
                 if (args.Length >= 1 && args[0] == "snesmap")
                 {
                     if (args.Length > 1 && args[1] == "enable") Settings.Set(Settings.SnesTiles, true);
@@ -275,6 +276,29 @@ namespace BattleOptions
         }
 
         // bo where: the scene, the field, a script running, the menus there
+        static string CampState()
+        {
+            foreach (var menu in UnityEngine.Object.FindObjectsOfType<Last.UI.KeyInput.MainMenuController>())
+            {
+                if (menu == null || !menu.IsOpne) continue;
+                var icons = new List<string>();
+                bool formationShortcut = false;
+                if (menu.KeyHelp != null)
+                    foreach (var icon in menu.KeyHelp.GetComponentsInChildren<Last.UI.KeyInput.KeyIconController>())
+                    {
+                        if (icon.view?.KeyText != null) icons.Add(icon.view.KeyText.text);
+                        if (icon.MessageId == UiMessageConstants.MENU_KEY_HELP_FORMATION) formationShortcut = true;
+                    }
+                var focus = Last.Defaine.MenuCommandId.Non;
+                var commands = menu.commandMenuController?.contents;
+                if (commands != null)
+                    foreach (var command in commands)
+                        if (command?.isFocus == true && command.Data != null) focus = command.Data.Id;
+                return $"camp state {menu.stateMachine?.Current}; focus {focus}; formation shortcut {formationShortcut}; key help {string.Join(", ", icons)}";
+            }
+            return "camp closed";
+        }
+
         static string Where()
         {
             var scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;

@@ -70,7 +70,13 @@ namespace BattleOptions
             {
                 if (TryCamp(submenus.transform, "item_info(Clone)", "Items", theme.Field, Items, theme.Field.WideItems)) return;
                 if (TryCamp(submenus.transform, "config(Clone)", "Config", theme.Field, Config, theme.Field.WideConfig)) return;
-                if (theme.Field.Roster && TryCamp(submenus.transform, "status_info(Clone)", "SNES Roster", theme.Field, Roster)) return;
+                if (theme.Field.Roster && TryCamp(submenus.transform, "status_info(Clone)", "SNES Roster", theme.Field, Roster))
+                {
+#if FF6_BUILD
+                    ClassicRosterRows.Refresh();
+#endif
+                    return;
+                }
             }
             Restore();
         }
@@ -243,16 +249,17 @@ namespace BattleOptions
 
             if (roster == null || railPanel == null) return;
             HideFrame(roster.Find("window"));
-            AddFrame(roster, roster.rect.center - new Vector2((extraRail + gap) / 2f, 0f),
+            var frame = AddFrame(roster, roster.rect.center - new Vector2((extraRail + gap) / 2f, 0f),
                 new Vector2(rosterWidth - gap, roster.rect.height), "Party roster");
-            foreach (var row in roster.GetComponentsInChildren<StatusWindowContentViewBase>(true))
+            var rows = roster.GetComponentsInChildren<StatusWindowContentViewBase>(true);
+#if FF6_BUILD
+            if (PrKit.Game.Current == PrKit.PrGame.FF6) ClassicRosterRows.Bind(frame, rows);
+#endif
+            foreach (var row in rows)
             {
                 var shift = new Vector2(-extraRail - gap, 0);
                 Move(Rect(row.fixedNextText?.transform), shift);
                 Move(Rect(row.nextExpText?.transform), shift);
-#if FF6_BUILD
-                if (PrKit.Game.Current == PrKit.PrGame.FF6) MoveEsper(row, shift);
-#endif
                 var line = Rect(row.lineImage?.transform);
                 if (line != null)
                 {
@@ -362,16 +369,6 @@ namespace BattleOptions
         }
 
         static bool IsJobCommand(CommandMenuContentView row) => row?.Data?.Id is MenuCommandId.Job or MenuCommandId.Ability;
-
-#if FF6_BUILD
-        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-        static void MoveEsper(StatusWindowContentViewBase row, Vector2 shift)
-        {
-            var ff6 = row.TryCast<Serial.FF6.UI.KeyInput.StatusWindowContentView>();
-            Move(Rect(ff6?.magicStoneNameText?.transform), shift);
-            Move(Rect(ff6?.magicStoneMasterImage?.transform), shift);
-        }
-#endif
 
         static void CenterSummaryRow(RectTransform summary, string name, float y, float extraRail)
         {
@@ -488,6 +485,7 @@ namespace BattleOptions
             {
                 case ConfigHeader.Centered:
                     AddTitle(frame, new Vector2(0, frame.rect.yMax - 6), new Vector2(width * .55f, 92), "Configuration", source, Color.white);
+                    AlignConfigUpArrow(panel);
                     break;
                 case ConfigHeader.Corner:
                     AddTitle(frame, new Vector2(frame.rect.xMax - width * .115f, frame.rect.yMax - 6),
@@ -513,6 +511,30 @@ namespace BattleOptions
             }
         }
 
+        static void AlignConfigUpArrow(RectTransform panel)
+        {
+            var configs = panel.GetComponentsInChildren<Last.UI.KeyInput.ConfigActualDetailsControllerBase>(true);
+            var config = configs.Length == 0 ? null : configs[0];
+            var arrow = Rect(config?.UpperArrowAnimator?.transform);
+            var scrollbar = Rect(config?.customScrollView?.ScrollRect?.verticalScrollbar?.transform);
+            var parent = Rect(arrow?.parent);
+            if (parent == null || scrollbar == null || parent.rect.width <= 0) return;
+
+            // The native clip animates anchoredPosition, so shift its horizontal anchor instead.
+            float x = parent.InverseTransformPoint(scrollbar.TransformPoint(scrollbar.rect.center)).x;
+            float anchorX = (x - parent.rect.xMin) / parent.rect.width;
+            var min = arrow.anchorMin;
+            var max = arrow.anchorMax;
+            undo.Add(() =>
+            {
+                if (arrow == null) return;
+                arrow.anchorMin = min;
+                arrow.anchorMax = max;
+            });
+            arrow.anchorMin = new Vector2(anchorX, min.y);
+            arrow.anchorMax = new Vector2(anchorX, max.y);
+        }
+
         static void Title(RectTransform frame, bool right, string value, Text source)
         {
             AddTitle(frame, new Vector2(right ? frame.rect.xMax - 95 : frame.rect.xMin + 95, frame.rect.yMax - 45),
@@ -530,7 +552,7 @@ namespace BattleOptions
             rect.anchorMax = Vector2.one;
             rect.offsetMin = rect.offsetMax = Vector2.zero;
             var text = go.AddComponent<Text>();
-            text.font = source != null ? source.font : Font.GetDefault();
+            text.font = RetroMenuFonts.NativeFont(source);
             text.fontSize = 34;
             text.alignment = TextAnchor.MiddleCenter;
             text.raycastTarget = false;
@@ -589,6 +611,9 @@ namespace BattleOptions
 
         static void Restore()
         {
+#if FF6_BUILD
+            ClassicRosterRows.Restore();
+#endif
             for (int i = undo.Count - 1; i >= 0; i--) undo[i]();
             undo.Clear();
             owner = null;

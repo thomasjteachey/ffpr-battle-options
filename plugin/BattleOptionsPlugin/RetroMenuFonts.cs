@@ -20,71 +20,125 @@ namespace BattleOptions
         };
         static readonly Dictionary<MenuFont, Font> fonts = new Dictionary<MenuFont, Font>();
         static readonly Dictionary<(MenuFont, char), bool> coverage = new Dictionary<(MenuFont, char), bool>();
-        static readonly Dictionary<Text, (Font Font, bool BestFit, int Min, int Max)> originals = new();
+        static readonly Dictionary<Text, LabelStyle> originals = new();
         static readonly List<Text> removed = new List<Text>();
         static readonly Regex tags = new Regex("<[^>]+>");
+        static Il2CppSystem.Collections.Generic.List<Text> labels;
+        static Canvas.WillRenderCanvases beforeRender;
         static GameObject screen;
         static MenuFont current;
         static Font face;
         static AssetBundle bundle;
 
-        internal static void Refresh(GameObject root, MenuFont mode)
-        {
-            if (screen != root || current != mode)
-            {
-                foreach (var item in originals)
-                    if (item.Key != null && item.Key.font == face) Restore(item.Key, item.Value);
-                originals.Clear();
-                screen = root;
-                current = mode;
-                face = mode == MenuFont.Current || root == null ? null : Load(mode);
-            }
-            if (face == null || root == null) return;
+        readonly record struct TextFit(bool Enabled, int Min, int Max);
+        readonly record struct LabelStyle(Font Font, TextFit OriginalFit, TextFit AppliedFit);
 
-            removed.Clear();
+        internal static void Select(GameObject root, MenuFont mode)
+        {
+            if (mode == MenuFont.Current || root == null) root = null;
+            if (current == mode && (root == null ? ReferenceEquals(screen, null) : screen == root)) return;
+
             foreach (var item in originals)
-                if (item.Key == null) removed.Add(item.Key);
-            foreach (var text in removed) originals.Remove(text);
+                if (item.Key != null) Restore(item.Key, item.Value);
+            originals.Clear();
+            screen = root;
+            current = mode;
+            face = root == null ? null : Load(mode);
 
-            foreach (var text in root.GetComponentsInChildren<Text>())
+            if (face != null && beforeRender == null)
             {
-                if (text == null || string.IsNullOrWhiteSpace(text.text)) continue;
-                var oldFont = text.font;
-                if (!CanRender(text.supportRichText ? tags.Replace(text.text, "") : text.text, mode))
-                {
-                    if (originals.Remove(text, out var original) && oldFont == face) Restore(text, original);
-                }
-                else if (oldFont != null && oldFont != face)
-                {
-                    originals[text] = (oldFont, text.resizeTextForBestFit, text.resizeTextMinSize, text.resizeTextMaxSize);
-                    text.font = face;
-                    if (mode >= MenuFont.Ff6Snes && !text.resizeTextForBestFit)
-                    {
-                        // A pixel face can be wider or taller at the same nominal point size.
-                        // Keep one-line stats within the engine's original label rectangles.
-                        text.resizeTextMinSize = Mathf.Max(1, text.fontSize / 2);
-                        text.resizeTextMaxSize = text.fontSize;
-                        text.resizeTextForBestFit = true;
-                    }
-                }
+                // Native menus can create, reuse and restyle labels on any action. Apply the face
+                // after those updates and before Unity rebuilds the canvas for this render.
+                Canvas.WillRenderCanvases callback = (Action)Refresh;
+                Canvas.add_preWillRenderCanvases(callback);
+                beforeRender = callback;
+            }
+            else if (face == null && beforeRender != null)
+            {
+                Canvas.remove_preWillRenderCanvases(beforeRender);
+                beforeRender = null;
             }
         }
 
-        static void Restore(Text text, (Font Font, bool BestFit, int Min, int Max) original)
+        static void Refresh()
         {
-            text.font = original.Font;
-            text.resizeTextForBestFit = original.BestFit;
-            text.resizeTextMinSize = original.Min;
-            text.resizeTextMaxSize = original.Max;
+            if (screen == null || face == null) return;
+            try
+            {
+                removed.Clear();
+                foreach (var item in originals)
+                    if (item.Key == null) removed.Add(item.Key);
+                foreach (var text in removed) originals.Remove(text);
+
+                labels ??= new Il2CppSystem.Collections.Generic.List<Text>();
+                screen.GetComponentsInChildren(false, labels);
+                for (int i = 0, count = labels.Count; i < count; i++)
+                    Apply(labels[i]);
+            }
+            catch (Exception e) { Hooks.WarnOnce("menu font refresh", e); }
+            finally { labels?.Clear(); }
         }
 
-        static bool CanRender(string value, MenuFont mode)
+        static void Apply(Text text)
+        {
+            if (text == null) return;
+            var value = text.text;
+            if (string.IsNullOrWhiteSpace(value)) return;
+            if (value.IndexOf('<') >= 0 && text.supportRichText) value = tags.Replace(value, "");
+            var font = text.font;
+            if (!CanRender(value))
+            {
+                if (originals.Remove(text, out var original)) Restore(text, original);
+                return;
+            }
+            if (font == null || font == face) return;
+
+            var fit = FitOf(text);
+            // A native font write can leave our best-fit settings in place.
+            var originalFit = originals.TryGetValue(text, out var previous) && fit == previous.AppliedFit
+                ? previous.OriginalFit : fit;
+            var appliedFit = originalFit;
+            if (current >= MenuFont.Ff6Snes && !originalFit.Enabled)
+            {
+                // Pixel faces can be wider at the same point size. Keep labels within their rectangles.
+                int size = text.fontSize;
+                appliedFit = new TextFit(true, Mathf.Max(1, size / 2), size);
+            }
+            originals[text] = new LabelStyle(font, originalFit, appliedFit);
+            text.font = face;
+            if (fit != appliedFit) SetFit(text, appliedFit);
+        }
+
+        static TextFit FitOf(Text text) => new TextFit(text.resizeTextForBestFit, text.resizeTextMinSize, text.resizeTextMaxSize);
+
+        static void SetFit(Text text, TextFit fit)
+        {
+            text.resizeTextMinSize = fit.Min;
+            text.resizeTextMaxSize = fit.Max;
+            text.resizeTextForBestFit = fit.Enabled;
+        }
+
+        static void Restore(Text text, LabelStyle original)
+        {
+            if (text.font == face) text.font = original.Font;
+            if (original.OriginalFit != original.AppliedFit && FitOf(text) == original.AppliedFit)
+                SetFit(text, original.OriginalFit);
+        }
+
+        internal static Font NativeFont(Text source)
+        {
+            if (source == null) return Font.GetDefault();
+            var font = source.font;
+            return font == face && originals.TryGetValue(source, out var style) ? style.Font : font;
+        }
+
+        static bool CanRender(string value)
         {
             foreach (char ch in value)
             {
                 if (char.IsWhiteSpace(ch)) continue;
-                if (!coverage.TryGetValue((mode, ch), out bool present))
-                    coverage[(mode, ch)] = present = !char.IsSurrogate(ch) && face.HasCharacter(ch);
+                if (!coverage.TryGetValue((current, ch), out bool present))
+                    coverage[(current, ch)] = present = !char.IsSurrogate(ch) && face.HasCharacter(ch);
                 if (!present) return false;
             }
             return true;
