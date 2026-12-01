@@ -28,7 +28,7 @@ namespace BattleOptions
         static float freezeScale = 1f;
         internal static void Register()
         {
-            if (SnesArt.Offered) ArtHarness.Register("boart", "SNES Graphics'");   // the kit's ArtSwap inspector
+            if (SnesArt.Offered) ArtHarness.Register("boart", GameFeatures.ArtSystem + " Graphics");
             if (Game.Current == PrGame.FF6) Ff6Probes();   // units / unithp / cond / act (battle_options_test --hp --act)
             Harness.Register("bo", Run, "bo [set <pause|cast|enemy|hp|mp|status|glow|weak|items|respec|snes|snesui> <on|off> | set snesbackgrounds <off|on> | snesbg <enable|disable> | snes | snesmap [pr|snes|redo] | walk [frames] | walkfix <on|off> | menu | open | cfg | layout | ui | enemies | info | elements | addstatus [id] | auto | where | battle <party> | find <name>]: Battle Options' state");
         }
@@ -82,19 +82,22 @@ namespace BattleOptions
                 if (args.Length >= 1 && args[0] == "campstate") return CampState();
                 if (args.Length >= 1 && args[0] == "snesmap")
                 {
+                    if (!GameFeatures.HasSnesArt) return $"SNES tiles are unavailable in {Game.Describe()}";
                     if (args.Length > 1 && args[1] == "enable") Settings.Set(Settings.SnesTiles, true);
                     if (args.Length > 1 && args[1] == "disable") Settings.Set(Settings.SnesTiles, false);
                     return SnesMaps.Harness(args);
                 }
                 if (args.Length >= 1 && args[0] == "snesbg")
                 {
+                    if (!GameFeatures.HasSnesArt) return $"SNES backgrounds are unavailable in {Game.Describe()}";
                     if (args.Length > 1 && args[1] == "bodies") return SnesBattleBg.DescribeBodies();
                     if (args.Length > 1 && args[1] == "cursors") return SnesBattleBg.DescribeCursors();
                     if (args.Length > 1 && args[1] == "enable") Settings.Set(Settings.SnesBackgroundMode, Settings.BackgroundOn);
                     if (args.Length > 1 && args[1] == "disable") { Settings.Set(Settings.SnesBackgroundMode, Settings.BackgroundOff); SnesBattleBg.Mode = Settings.BackgroundOff; SnesBattleBg.Off(); }
                     return DescribeBattleBackground() + "; " + SnesBattleBg.Describe();
                 }
-                if (args.Length >= 1 && args[0] == "snes") return args.Length > 1 && args[1] == "bodies" ? SnesArt.DescribeBodies() : args.Length > 1 && args[1] == "screen" ? ArtSwap.DescribeScreen() : SnesArt.Describe();
+                if (args.Length >= 1 && (args[0] == "snes" || args[0] == "nes" || args[0] == "art"))
+                    return args.Length > 1 && args[1] == "bodies" ? SnesArt.DescribeBodies() : args.Length > 1 && args[1] == "screen" ? ArtSwap.DescribeScreen() : SnesArt.Describe();
                 if (args.Length >= 1 && args[0] == "enemies") return EnemyAtb.Describe();
                 if (args.Length >= 1 && args[0] == "bodies") return EnemyAtb.DescribeBodies();
                 if (args.Length >= 1 && args[0] == "info") return EnemyInfo.Describe();
@@ -176,8 +179,9 @@ namespace BattleOptions
                 {
                     var popup = UnityEngine.Object.FindObjectOfType<Last.UI.KeyInput.ChangeNamePopup>();
                     var input = popup?.inputField;
-                    if (input == null || string.IsNullOrWhiteSpace(input.text))
-                        return "error: no name prompt ready";
+                    if (input == null) return "error: no name prompt ready";
+                    if (args.Length > 1) input.text = args[1];
+                    if (string.IsNullOrWhiteSpace(input.text)) return "error: name is blank";
                     var name = input.text;
                     // In batch mode the Unity input field never receives a Submit event.
                     if (popup.OnEndEdit != null) popup.OnEndEdit.Invoke(name);
@@ -229,6 +233,11 @@ namespace BattleOptions
                         return $"menu font set to {font}";
                     }
                     bool on = args[2] == "on";
+                    if (!GameFeatures.HasAtb && args[1] is "pause" or "cast" or "enemy" or "glow")
+                        return $"{args[1]} is unavailable in {Game.Describe()}";
+                    if ((!GameFeatures.HasEsperRespec && args[1] == "respec") ||
+                        (!GameFeatures.HasSnesArt && args[1] is "weak" or "items" or "snestiles" or "externalsnes" or "snesbackgrounds"))
+                        return $"{args[1]} is unavailable in {Game.Describe()}";
                     if (args[1] == "pause") { if (on) ConfigMenu.KeepWait(); Settings.Set(Settings.Pause, on); }
                     else if (args[1] == "cast") Settings.Set(Settings.CastBars, on);
                     else if (args[1] == "enemy") Settings.Set(Settings.EnemyAtb, on);
@@ -239,9 +248,9 @@ namespace BattleOptions
                     else if (args[1] == "status") Settings.Set(Settings.EnemyStatus, on);
                     else if (args[1] == "glow") Settings.Set(Settings.EnemyGlow, on);
                     else if (args[1] == "respec") Settings.Set(Settings.FreeRespec, on);
-                    else if (args[1] == "snes") { Settings.Set(Settings.SnesParty, on); Settings.Set(Settings.SnesEnemies, on); }
-                    else if (args[1] == "snesparty") Settings.Set(Settings.SnesParty, on);
-                    else if (args[1] == "snesenemies") Settings.Set(Settings.SnesEnemies, on);
+                    else if (args[1] is "snes" or "nes") { Settings.Set(Settings.SnesParty, on); Settings.Set(Settings.SnesEnemies, on); }
+                    else if (args[1] is "snesparty" or "nesparty") Settings.Set(Settings.SnesParty, on);
+                    else if (args[1] is "snesenemies" or "nesenemies") Settings.Set(Settings.SnesEnemies, on);
                     else if (args[1] == "snestiles") Settings.Set(Settings.SnesTiles, on);
                     else if (args[1] == "externalsnes") Settings.Set(Settings.ExternalSnesPacks, on);
                     else if (args[1] == "snesui") Settings.Set(Settings.InterfaceStyle, on ? InterfaceThemes.LegacyId : InterfaceThemes.DefaultId);
@@ -349,6 +358,10 @@ namespace BattleOptions
 
         static string State()
         {
+            if (!GameFeatures.HasAtb)
+                return $"{Game.Describe()} | ATB unavailable | enemy hp {Settings.EnemyHp.Value} (shown {EnemyAtb.HpShown}) " +
+                    $"mp {Settings.EnemyMp.Value} (shown {EnemyAtb.MpShown}) status {Settings.EnemyStatus.Value} panel '{EnemyInfo.Shown}' | " +
+                    $"interface {Settings.InterfaceStyle.Value} font {Settings.RetroMenuFont.Value} | {SnesArt.Describe()}";
             var sys = SystemConfig.Instance();
             var cfg = UserDataManager.Instance()?.Config;
             var parts = new List<string>
@@ -362,7 +375,7 @@ namespace BattleOptions
                 $"cast drawn {CastBars.Drawn} full {CastBars.FullValue} gauge art {(CastBars.GaugeImage?.sprite != null ? CastBars.GaugeImage.sprite.name : "none")}",
                 $"enemy gauges shown {EnemyAtb.Shown} fill {EnemyAtb.Art} in {EnemyAtb.Where}",
                 $"enemy hp {Settings.EnemyHp.Value} (shown {EnemyAtb.HpShown}) mp {Settings.EnemyMp.Value} (shown {EnemyAtb.MpShown}) status {Settings.EnemyStatus.Value} weak {Settings.EnemyElements.Value} items {Settings.EnemyItems.Value} panel '{EnemyInfo.Shown}'",
-                $"glow {Settings.EnemyGlow.Value} lit {EnemyGlow.Lit} '{EnemyGlow.Now}'",
+                $"glow {Settings.EnemyGlow?.Value} lit {EnemyGlow.Lit} '{EnemyGlow.Now}'",
             };
             var bm = BattlePlugManager.Instance();
             var progress = bm?.BattleProgress?.TryCast<BattleProgressATB>();

@@ -9,7 +9,7 @@ namespace BattleOptions
 {
     enum MenuFont { Current, Snes, Gba, Ff6Snes, AdvanceEu, Ff4Sfc, Ff5Snes, Ff1Nes, Ff2Nes, Ff3Famicom, DawnOfSouls, AdvanceDs }
 
-    // The three choices, kept in BepInEx/config/prmod.battleoptions.cfg [Settings] and changed in
+    // Settings are kept in BepInEx/config/prmod.battleoptions.cfg [Settings] and changed in
     // the game's Config menu (ConfigMenu.cs). A test run never writes the file.
     static class Settings
     {
@@ -26,52 +26,72 @@ namespace BattleOptions
         internal static void Bind(ConfigFile cfg)
         {
             File = cfg;
-            Pause = cfg.Bind("Settings", "PauseMode", false,
-                "Battle Mode: Pause. As Wait, and every ATB gauge, cast time and status timer (Regen, Poison, Stop...) also stops while a command is being chosen or an action plays out. " +
-                "Chosen in the game's Config menu (Battle Mode: Wait / Active / Pause).");
-            CastBars = cfg.Bind("Settings", "CastBars", true,
-                "A character's ATB gauge drains through the wait between a chosen command and its action. Config menu: Cast Bars.");
-            EnemyAtb = cfg.Bind("Settings", "EnemyAtb", true,
-                "Each enemy's ATB gauge is shown under it. Config menu: Enemy ATB.");
+            if (GameFeatures.HasAtb)
+            {
+                Pause = cfg.Bind("Settings", "PauseMode", false,
+                    "Battle Mode: Pause. As Wait, and every ATB gauge, cast time and status timer (Regen, Poison, Stop...) also stops while a command is being chosen or an action plays out. " +
+                    "Chosen in the game's Config menu (Battle Mode: Wait / Active / Pause).");
+                CastBars = cfg.Bind("Settings", "CastBars", true,
+                    "A character's ATB gauge drains through the wait between a chosen command and its action. Config menu: Cast Bars.");
+                EnemyAtb = cfg.Bind("Settings", "EnemyAtb", true,
+                    "Each enemy's ATB gauge is shown under it. Config menu: Enemy ATB.");
+            }
             EnemyHp = cfg.Bind("Settings", "EnemyHp", false,
-                "Each enemy's HP is shown under it, above its ATB gauge. Config menu: Enemy HP.");
+                "Each enemy's HP is shown under it. Config menu: Enemy HP.");
             EnemyMp = cfg.Bind("Settings", "EnemyMp", false,
-                "Each enemy's MP is shown under it, above its HP (or its ATB gauge). Config menu: Enemy MP.");
+                "Each enemy's MP is shown under it. Config menu: Enemy MP.");
             EnemyStatus = cfg.Bind("Settings", "EnemyStatus", false,
                 "While the cursor is on an enemy: the status effects on it now. Config menu: Enemy Status.");
-            EnemyElements = cfg.Bind("Settings", "EnemyWeaknesses", false,
-                "While the cursor is on an enemy: its elemental weaknesses, resistances, absorptions and immunities, and the statuses it is immune to. Config menu: Enemy Weaknesses.");
-            EnemyItems = cfg.Bind("Settings", "EnemyStealDrop", false,
-                "While the cursor is on an enemy: what can be stolen from it and what it drops. Config menu: Enemy Steal/Drop.");
-            EnemyGlow = cfg.Bind("Settings", "EnemyStatusGlow", true,
-                "An enemy under Stop, Slow or Haste gets a pulsing outline in red, yellow or green (the colours its ATB gauge takes). Config menu: Enemy Status Glow.");
-            FreeRespec = cfg.Bind("Settings", "FreeElRespec", false,
-                "Brave New World only: on the esper screen's EL row, Shortcut (Q) twice refunds every EL that character has spent, for free, to spend again. " +
-                "Config menu: Free EL Respec (shown only with Brave New World).");
-            SnesArt = cfg.Bind("Settings", "SnesGraphics", false,
-                "Legacy SNES Graphics setting. Its saved value initializes the separate party and enemy sprite settings on upgrade.");
-            SnesParty = cfg.Bind("Settings", "SnesPartySprites", SnesArt.Value,
-                "Original SNES party battle sprites, field sprites, and portraits. Config menu: SNES Party Sprites.");
-            SnesEnemies = cfg.Bind("Settings", "SnesEnemySprites", SnesArt.Value,
-                "Original SNES enemy sprites. Config menu: SNES Enemy Sprites.");
-            SnesTiles = cfg.Bind("Settings", "SnesTiles", false,
-                "Original SNES tile art for field maps and overworlds. Config menu: SNES Tiles.");
-            ExternalSnesPacks = cfg.Bind("Settings", "ExternalSnesPacks", true,
-                "Prefer imported graphics. Changes to Magicite sprite packs take effect after restarting the game.");
-            SnesBattleUi = cfg.Bind("Settings", "SnesBattleUi", false,
-                "Legacy SNES Menus setting. It initializes InterfaceStyle on upgrade.");
+            if (EnemyInfo.ElementsOffered)
+                EnemyElements = cfg.Bind("Settings", "EnemyWeaknesses", false,
+                    "While the cursor is on an enemy: its elemental weaknesses, resistances, absorptions and immunities, and the statuses it is immune to. Config menu: Enemy Weaknesses.");
+            if (GameFeatures.HasEnemyItems)
+                EnemyItems = cfg.Bind("Settings", "EnemyStealDrop", false,
+                    "While the cursor is on an enemy: what can be stolen from it and what it drops. Config menu: Enemy Steal/Drop.");
+            if (GameFeatures.HasEnemyGlow)
+                EnemyGlow = cfg.Bind("Settings", "EnemyStatusGlow", true,
+                    "An enemy under Stop, Slow or Haste gets a pulsing outline in red, yellow or green (the colours its ATB gauge takes). Config menu: Enemy Status Glow.");
+            if (GameFeatures.HasEsperRespec)
+            {
+                FreeRespec = cfg.Bind("Settings", "FreeElRespec", false,
+                    "Brave New World only: on the esper screen's EL row, Shortcut (Q) twice refunds every EL that character has spent, for free, to spend again. " +
+                    "Config menu: Free EL Respec (shown only with Brave New World).");
+                PublishFreeRespec();
+                FreeRespec.SettingChanged += (_, __) => PublishFreeRespec();
+            }
+            if (GameFeatures.HasSnesArt)
+            {
+                SnesArt = cfg.Bind("Settings", "SnesGraphics", false,
+                    "Legacy SNES Graphics setting. Its saved value initializes the separate party and enemy sprite settings on upgrade.");
+                ExternalSnesPacks = cfg.Bind("Settings", "ExternalSnesPacks", true,
+                    "Prefer imported graphics. Changes to Magicite sprite packs take effect after restarting the game.");
+                SnesBattleUi = cfg.Bind("Settings", "SnesBattleUi", false,
+                    "Legacy SNES Menus setting. It initializes InterfaceStyle on upgrade.");
+                LegacySnesBackgrounds = cfg.Bind("Settings", "SnesBattleBackgrounds", false,
+                    "Legacy SNES battle background switch. The SNES Battle Backgrounds mode replaces this setting.");
+            }
+            if (GameFeatures.HasSnesArt || GameFeatures.HasNesArt) BindArt(cfg);
             InterfaceStyle = cfg.Bind("Settings", "InterfaceStyle",
-                SnesBattleUi.Value ? InterfaceThemes.LegacyId : InterfaceThemes.DefaultId,
+                SnesBattleUi?.Value == true ? InterfaceThemes.LegacyId : InterfaceThemes.DefaultId,
                 "Menu layout and frame: pr, ff6, ff5, ff4, or an installed interface pack's ID.");
             RetroMenuFont = cfg.Bind("Settings", "MenuFont", MenuFont.Current,
                 "Current uses the installed font pack. Snes and Gba are the original setting names for Jersey 15 and Tiny5.");
-            LegacySnesBackgrounds = cfg.Bind("Settings", "SnesBattleBackgrounds", false,
-                "Legacy SNES battle background switch. The SNES Battle Backgrounds mode replaces this setting.");
-            SnesBackgroundMode = cfg.Bind("Settings", "SnesBattleBackgroundMode",
-                LegacySnesBackgrounds.Value ? BackgroundOn : BackgroundOff,
-                "SNES Battle Backgrounds: 0 Off, 1 On (show the full image).");
-            PublishFreeRespec();
-            FreeRespec.SettingChanged += (_, __) => PublishFreeRespec();
+        }
+
+        static void BindArt(ConfigFile cfg)
+        {
+            string prefix = GameFeatures.HasNesArt ? "Nes" : "Snes";
+            bool legacy = SnesArt?.Value == true;
+            SnesParty = cfg.Bind("Settings", prefix + "PartySprites", legacy,
+                $"Original {GameFeatures.ArtSystem} party battle sprites, field sprites, and portraits. Config menu: {Words.SnesPartyName}.");
+            SnesEnemies = cfg.Bind("Settings", prefix + "EnemySprites", legacy,
+                $"Original {GameFeatures.ArtSystem} enemy sprites. Config menu: {Words.SnesEnemiesName}.");
+            if (!GameFeatures.HasSnesArt) return;
+            SnesTiles = cfg.Bind("Settings", prefix + "Tiles", false,
+                $"Original {GameFeatures.ArtSystem} tile art for field maps and overworlds. Config menu: {Words.SnesTilesName}.");
+            SnesBackgroundMode = cfg.Bind("Settings", prefix + "BattleBackgroundMode",
+                LegacySnesBackgrounds?.Value == true ? BackgroundOn : BackgroundOff,
+                $"{Words.SnesBackgroundsName} mode: 0 Off, 1 On (show the full image).");
         }
 
         // Brave New World reads it from the AppDomain (the two mods share no code): BnwPlugin/EsperMenu.cs
@@ -106,26 +126,26 @@ namespace BattleOptions
         internal const string EnemyStatusName = "Enemy Status";
         internal const string EnemyElementsName = "Enemy Weaknesses";
         internal const string EnemyItemsName = "Enemy Steal/Drop";
-        internal const string EnemyHpHelp = "Show each enemy's HP under it, above its ATB gauge.";
-        internal const string EnemyMpHelp = "Show each enemy's MP under it, above its HP.";
+        internal const string EnemyHpHelp = "Show each enemy's HP under it.";
+        internal const string EnemyMpHelp = "Show each enemy's MP under it, alongside its HP.";
         internal const string EnemyStatusHelp = "When you target an enemy, show the status effects on it now.";
         internal const string EnemyElementsHelp = "When you target an enemy, show its elemental weaknesses, resistances and immunities, and the statuses it is immune to.";
         internal const string EnemyItemsHelp = "When you target an enemy, show what you can steal from it and what it drops.";
         internal const string EnemyGlowName = "Enemy Status Glow";
         internal const string EnemyGlowHelp = "Outline an enemy under Stop, Slow or Haste in red, yellow or green.";
         internal const string FreeRespecName = "Free EL Respec";
-        internal const string SnesPartyName = "SNES Party Sprites";
-        internal const string SnesEnemiesName = "SNES Enemy Sprites";
-        internal const string SnesTilesName = "SNES Tiles";
+        internal static string SnesPartyName => $"{GameFeatures.ArtSystem} Party Sprites";
+        internal static string SnesEnemiesName => $"{GameFeatures.ArtSystem} Enemy Sprites";
+        internal static string SnesTilesName => $"{GameFeatures.ArtSystem} Tiles";
         internal const string ExternalSnesPacksName = "External SNES Packs";
-        internal const string SnesBackgroundsName = "SNES Battle Backgrounds";
+        internal static string SnesBackgroundsName => $"{GameFeatures.ArtSystem} Battle Backgrounds";
         internal const string InterfaceStyleName = "Interface Style";
         internal const string MenuFontName = "Menu Font";
-        internal const string SnesPartyHelp = "Show original SNES party sprites in battle and on the field, plus portraits where available.";
-        internal const string SnesEnemiesHelp = "Show original SNES enemy sprites in battle.";
-        internal const string SnesTilesHelp = "Use original SNES tile art on field maps and the overworld.";
+        internal static string SnesPartyHelp => $"Show original {GameFeatures.ArtSystem} party sprites in battle and on the field, plus portraits where available.";
+        internal static string SnesEnemiesHelp => $"Show original {GameFeatures.ArtSystem} enemy sprites in battle.";
+        internal static string SnesTilesHelp => $"Use original {GameFeatures.ArtSystem} tile art on field maps and the overworld.";
         internal const string ExternalSnesPacksHelp = "Use imported packs with the enabled SNES graphics options. Restart the game to apply sprite pack changes.";
-        internal const string SnesBackgroundsHelp = "Show the full SNES battle background as supplied.";
+        internal static string SnesBackgroundsHelp => $"Show the full {GameFeatures.ArtSystem} battle background as supplied.";
         internal const string InterfaceStyleHelp = "Choose the Pixel Remaster interface, a classic FFIV, FFV or FFVI style, or an installed interface pack.";
         internal const string MenuFontHelp = "Current uses the game's active font pack. The other choices use bundled SNES, NES, Advance, DS or modern pixel fonts.";
         internal const string FreeRespecHelp ="On an esper's EL row, press Shortcut twice to refund every EL that character has spent, for free, and spend them again.";

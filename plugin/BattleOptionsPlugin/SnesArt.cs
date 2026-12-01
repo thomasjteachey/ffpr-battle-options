@@ -7,7 +7,7 @@ using PrKit;
 
 namespace BattleOptions
 {
-    // SNES Graphics: game-specific art packs beside the plugin, served through ArtSwap.
+    // Graphics: game-specific art packs beside the plugin, served through ArtSwap.
     // FF6 retains its optional ROM rebuild. FF4/5 use bundled art only.
     // Switching takes effect on the next map or battle; no matching art pack means no row.
     class SnesArt : Feature
@@ -15,6 +15,7 @@ namespace BattleOptions
         const string PartyLayer = "battleoptions.snes.party", EnemyLayer = "battleoptions.snes.enemy";
         const int Format = 9;                  // rebuild ROM caches for Sabin's and Mog's third down stride
         internal static bool Offered;          // a matching art pack, or an FF6 ROM: the Config row shows
+        internal static bool PartyOffered, EnemiesOffered;
         internal static bool BackgroundsOffered;
         internal static bool TilesOffered;
         internal static bool ExternalOffered => externalSprites || externalWorlds;
@@ -32,10 +33,19 @@ namespace BattleOptions
         // Keep FF6's existing folder and optional ROM behavior. The other games need their own
         // art packs: loading FF6's folder in them would silently replace their sprites with FF6 art.
         internal static string ArtFolder(PrGame game) => Path.Combine(Dir,
-            game == PrGame.FF6 ? "snes_art" : $"snes_art_ff{(int)game}");
+            game <= PrGame.FF3 ? $"nes_art_ff{(int)game}" : game == PrGame.FF6 ? "snes_art" : $"snes_art_ff{(int)game}");
 
         public override void Apply(Harmony h)
         {
+            if (GameFeatures.HasNesArt)
+            {
+                folder = ArtFolder(Game.Current);
+                (PartyOffered, EnemiesOffered, Status) = NesArtPack.Inspect(folder, Game.Current);
+                Offered = PartyOffered || EnemiesOffered;
+                if (Offered) ArtSwap.Install(h);
+                Kit.Info($"[nes art] {Status}");
+                return;
+            }
             try
             {
                 Directory.CreateDirectory(Dir);
@@ -54,6 +64,7 @@ namespace BattleOptions
             catch (Exception e) { Kit.Warn($"[snes art] {e.Message}"); }
             if (RomPath == null && !bundled && !ExternalOffered) { Status = $"no SNES art in {folder}"; Kit.Info($"[snes art] {Status}: the SNES Graphics row is hidden"); return; }
             Offered = true;
+            PartyOffered = EnemiesOffered = true;
             BackgroundsOffered = RomPath != null || (Directory.Exists(folder) && Directory.GetFiles(folder, $"g_bg_ff{(int)Game.Current}_*.png").Length > 0);
             TilesOffered = externalWorlds || File.Exists(Path.Combine(folder, SnesMaps.PackName));
             ArtSwap.Install(h);
@@ -67,6 +78,12 @@ namespace BattleOptions
         {
             if (!Offered) return;
             bool party = Settings.SnesParty.Value, enemies = Settings.SnesEnemies.Value;
+            if (GameFeatures.HasNesArt)
+            {
+                UpdateSpriteLayers(PartyOffered && party, EnemiesOffered && enemies);
+                ArtSwap.Tick();
+                return;
+            }
             bool tiles = TilesOffered && Settings.SnesTiles.Value;
             int backgroundMode = BackgroundsOffered ? Settings.BackgroundMode : Settings.BackgroundOff;
             bool backgrounds = backgroundMode != Settings.BackgroundOff;
@@ -86,27 +103,35 @@ namespace BattleOptions
                     return;
                 }
             }
-            if (party != partyApplied)
-            {
-                Kit.Info($"[snes art] party: {ArtSwap.SetLayer(PartyLayer, party ? folder : null, IncludeParty,
-                    atlas => NativeSnesPacks.Party?.Atlases.Contains(atlas) != true)}");
-                partyApplied = party;
-            }
-            if (enemies != enemyApplied)
-            {
-                Kit.Info($"[snes art] enemies: {ArtSwap.SetLayer(EnemyLayer, enemies ? folder : null, IncludeEnemy,
-                    _ => false)}");
-                enemyApplied = enemies;
-            }
+            UpdateSpriteLayers(party, enemies);
             if (TilesOffered) SnesMaps.Update(tiles, folder, external && externalWorlds ? externalWorldFolder : null);
             SnesBattleBg.Mode = backgroundMode;
             SnesBattleBg.Update(folder);
             ArtSwap.Tick();   // what's on screen put right for a while after a switch
         }
 
-        static bool IncludeParty(string address) => address.IndexOf("/Chara/", StringComparison.OrdinalIgnoreCase) >= 0 &&
+        static void UpdateSpriteLayers(bool party, bool enemies)
+        {
+            string tag = GameFeatures.HasNesArt ? "[nes art]" : "[snes art]";
+            if (party != partyApplied)
+            {
+                Kit.Info($"{tag} party: {ArtSwap.SetLayer(PartyLayer, party ? folder : null, IncludeParty,
+                    atlas => NativeSnesPacks.Party?.Atlases.Contains(atlas) != true)}");
+                partyApplied = party;
+            }
+            if (enemies != enemyApplied)
+            {
+                Kit.Info($"{tag} enemies: {ArtSwap.SetLayer(EnemyLayer, enemies ? folder : null, IncludeEnemy,
+                    _ => false)}");
+                enemyApplied = enemies;
+            }
+        }
+
+        internal static bool PartyAddress(string address) => address.Contains("/Chara/", StringComparison.OrdinalIgnoreCase);
+        internal static bool EnemyAddress(string address) => address.Contains("/Battle/Monster/", StringComparison.OrdinalIgnoreCase);
+        static bool IncludeParty(string address) => PartyAddress(address) &&
             NativeSnesPacks.Party?.Sprites.Contains(address) != true;
-        static bool IncludeEnemy(string address) => address.IndexOf("/Battle/Monster/", StringComparison.OrdinalIgnoreCase) >= 0 &&
+        static bool IncludeEnemy(string address) => EnemyAddress(address) &&
             NativeSnesPacks.Enemies?.Sprites.Contains(address) != true;
 
         // the folder's art, drawn again unless its stamp says it was drawn from this ROM with this map: null or the error
@@ -196,7 +221,7 @@ namespace BattleOptions
         }
 
         internal static string Describe() =>
-            $"SNES Graphics: party {Settings.SnesParty?.Value}, enemies {Settings.SnesEnemies?.Value}, tiles {Settings.SnesTiles?.Value}, backgrounds {Settings.BackgroundMode}, offered {Offered}, layer {(partyApplied || enemyApplied ? "applied" : "off")}, {Status}; " +
+            $"{GameFeatures.ArtSystem} Graphics: party {Settings.SnesParty?.Value}, enemies {Settings.SnesEnemies?.Value}, tiles {Settings.SnesTiles?.Value}, backgrounds {Settings.BackgroundMode}, offered {Offered}, layer {(partyApplied || enemyApplied ? "applied" : "off")}, {Status}; " +
             $"ArtSwap {ArtSwap.Count} entries, served {ArtSwap.Served} sprites / {ArtSwap.AtlasServed} atlas frames; " +
             $"external packs {Settings.ExternalSnesPacks?.Value}, Magicite party {NativeSnesPacks.Party != null}, enemies {NativeSnesPacks.Enemies != null}";
     }

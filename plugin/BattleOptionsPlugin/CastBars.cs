@@ -21,7 +21,7 @@ namespace BattleOptions
     // Not in FINAL FANTASY V: every command there acts at once (no waits to show), so no row either.
     class CastBars : Feature
     {
-        internal static bool Offered => Game.Current != PrGame.FF5;
+        internal static bool Offered => GameFeatures.HasCastBars;
 
         static readonly Dictionary<IntPtr, float> totals = new Dictionary<IntPtr, float>();               // act -> its wait
         static readonly Dictionary<IntPtr, (float Last, int Dir)> clocks = new Dictionary<IntPtr, (float, int)>();

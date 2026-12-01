@@ -21,9 +21,7 @@ namespace BattleOptions
     //    timer in whole frames, no time lost between tiles, vsync on 60/120 Hz screens)
     // The rows: ConfigMenu.cs. The choices live in BepInEx/config/prmod.battleoptions.cfg
     // [Settings]; under Pause the game's own config keeps Wait, so removing the mod leaves Wait.
-    // It names only the engine code all the Pixel Remasters share (Last.*) and finds each game's own
-    // Config and ATB classes at runtime, so FINAL FANTASY IV and V PR can load it too (FF6 is the
-    // one tested; FF1-III have no ATB).
+    // GameFeatures selects the options supported by each Pixel Remaster.
     [BepInPlugin(Guid, "Battle Options", Version)]
     public class Plugin : BasePlugin
     {
@@ -46,7 +44,7 @@ namespace BattleOptions
             // also makes a malformed or wrong request file fail silently instead of playing the
             // title music through a supposedly headless run.
             if (TestRun.Headless) TestRun.Mute();
-            if (!Game.Require(PrGame.FF4, PrGame.FF5, PrGame.FF6)) return;   // the ATB games
+            if (!GameFeatures.Supported) return;
             AppDomain.CurrentDomain.SetData("pr.battleoptions.present", true);
             Settings.Bind(Config);
             InterfaceThemes.Load();
@@ -67,15 +65,18 @@ namespace BattleOptions
             }
             catch (Exception e) { Kit.Warn($"[test] request: {e.Message}"); Features.TestRuns = false; }
             Features.Add(new ConfigMenu());
-            Features.Add(new PauseAtb());
-            Features.Add(new CastBars());
+            if (GameFeatures.HasAtb)
+            {
+                Features.Add(new PauseAtb());
+                Features.Add(new CastBars());   // FF5 still supplies the native gauge style to the enemy overlay
+            }
             Features.Add(new EnemyAtb());
             Features.Add(new EnemyInfo());   // after EnemyAtb: its panel goes in that root
-            Features.Add(new EnemyGlow());   // Stop / Slow / Haste outlines on enemies
+            if (GameFeatures.HasEnemyGlow) Features.Add(new EnemyGlow());
             Features.Add(new BattleWindowStyle());
             Features.Add(new ClassicMenuInput());
             Features.Add(new SmoothWalk());  // a fix, not a setting: the field walk's stutter
-            Features.Add(new SnesArt());     // each game's bundled original sprites (SnesArt.cs)
+            Features.Add(new SnesArt());     // game-specific NES or SNES graphics pack
             Features.ApplyAll();
             if (TestRun.Running)
             {
@@ -89,7 +90,7 @@ namespace BattleOptions
             Lap("hooks");
             AddComponent<BattleOptionsRunner>();
             Lap("runner");
-            Kit.Info($"[settings] Pause {Settings.Pause.Value}, Cast Bars {Settings.CastBars.Value}, Enemy ATB {Settings.EnemyAtb.Value}, Enemy HP {Settings.EnemyHp.Value}, Enemy MP {Settings.EnemyMp.Value}, Status {Settings.EnemyStatus.Value}, Weaknesses {Settings.EnemyElements.Value}, Steal/Drop {Settings.EnemyItems.Value}, Status Glow {Settings.EnemyGlow.Value}, Free EL Respec {Settings.FreeRespec.Value}, SNES Party {Settings.SnesParty.Value}, SNES Enemies {Settings.SnesEnemies.Value}, SNES Tiles {Settings.SnesTiles.Value}, SNES Backgrounds {Settings.BackgroundMode}, Interface Style {Settings.InterfaceStyle.Value}");
+            Kit.Info($"[settings] {Game.Describe()}, art {GameFeatures.ArtSystem}, ATB {GameFeatures.HasAtb}, Enemy HP {Settings.EnemyHp.Value}, Enemy MP {Settings.EnemyMp.Value}, Status {Settings.EnemyStatus.Value}, Interface Style {Settings.InterfaceStyle.Value}");
             Kit.Info($"[load] {clock.Elapsed.TotalSeconds:0.00} s (ms: {string.Join(", ", laps)})");
         }
     }

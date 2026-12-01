@@ -41,7 +41,7 @@ namespace BattleOptions
         static bool BnwNatb => AppDomain.CurrentDomain.GetData("pr.bnw.natb") is bool on && on;
         static int PauseChoice => BnwNatb ? Active : Pause;
         // Brave New World with its Esper Levels on (BnwPlugin/EsperMenu.cs sets it at load)
-        static bool BnwEspers => AppDomain.CurrentDomain.GetData("pr.bnw.espers") is bool on && on;
+        static bool BnwEspers => GameFeatures.HasEsperRespec && AppDomain.CurrentDomain.GetData("pr.bnw.espers") is bool on && on;
 
         public override void Apply(Harmony h)
         {
@@ -51,9 +51,9 @@ namespace BattleOptions
             if (Patching.Patch(h, Patching.Find(game, "SetCommandUseType", 1), typeof(ConfigMenu), postfix: nameof(UseType_Postfix))) n++;
             if (Patching.Patch(h, Patching.Find(game, "SetCommandNameList", 1), typeof(ConfigMenu), postfix: nameof(Names_Postfix))) n++;
             if (Patching.Patch(h, Patching.Find(game, "SwitchArrowSelectTypeProcess", 2), typeof(ConfigMenu), postfix: nameof(Arrow_Postfix))) n++;
-            if (Patching.Patch(h, Patching.Find(game, "SetDescriptionText", 2), typeof(ConfigMenu), postfix: nameof(ModeText_Postfix))) n++;
+            if (GameFeatures.HasAtb && Patching.Patch(h, Patching.Find(game, "SetDescriptionText", 2), typeof(ConfigMenu), postfix: nameof(ModeText_Postfix))) n++;
             if (Patching.Patch(h, Patching.Find(game, "SwitchDescriptionText", 2), typeof(ConfigMenu), postfix: nameof(Describe_Postfix))) n++;
-            Kit.Info($"[config] {n} of 6 Config menu hooks on {game.FullName}");
+            Kit.Info($"[config] {n} of {(GameFeatures.HasAtb ? 6 : 5)} Config menu hooks on {game.FullName}");
         }
 
         internal static int TypeOf(Row r)
@@ -65,20 +65,20 @@ namespace BattleOptions
         // Our rows, in menu order: type, boolean setting (null for the background mode), name, help, offered
         static (int Type, Func<BepInEx.Configuration.ConfigEntry<bool>> Entry, string Name, string Help, Func<bool> Offered)[] OurRows = new (int, Func<BepInEx.Configuration.ConfigEntry<bool>>, string, string, Func<bool>)[]
         {
-            (CastBarsType, () => Settings.CastBars, Words.CastBarsName, Words.CastBarsHelp, () => CastBars.Offered),
-            (EnemyAtbType, () => Settings.EnemyAtb, Words.EnemyAtbName, Words.EnemyAtbHelp, () => true),
+            (CastBarsType, () => Settings.CastBars, Words.CastBarsName, Words.CastBarsHelp, () => GameFeatures.HasCastBars),
+            (EnemyAtbType, () => Settings.EnemyAtb, Words.EnemyAtbName, Words.EnemyAtbHelp, () => GameFeatures.HasAtb),
             (EnemyHpType, () => Settings.EnemyHp, Words.EnemyHpName, Words.EnemyHpHelp, () => true),
             (EnemyMpType, () => Settings.EnemyMp, Words.EnemyMpName, Words.EnemyMpHelp, () => true),
             (EnemyStatusType, () => Settings.EnemyStatus, Words.EnemyStatusName, Words.EnemyStatusHelp, () => true),
-            (EnemyGlowType, () => Settings.EnemyGlow, Words.EnemyGlowName, Words.EnemyGlowHelp, () => true),
+            (EnemyGlowType, () => Settings.EnemyGlow, Words.EnemyGlowName, Words.EnemyGlowHelp, () => GameFeatures.HasEnemyGlow),
             (EnemyElementsType, () => Settings.EnemyElements, Words.EnemyElementsName, Words.EnemyElementsHelp, () => EnemyInfo.ElementsOffered),
-            (EnemyItemsType, () => Settings.EnemyItems, Words.EnemyItemsName, Words.EnemyItemsHelp, () => true),
+            (EnemyItemsType, () => Settings.EnemyItems, Words.EnemyItemsName, Words.EnemyItemsHelp, () => GameFeatures.HasEnemyItems),
             (FreeRespecType, () => Settings.FreeRespec, Words.FreeRespecName, Words.FreeRespecHelp, () => BnwEspers),
-            (SnesPartyType, () => Settings.SnesParty, Words.SnesPartyName, Words.SnesPartyHelp, () => SnesArt.Offered),
-            (SnesEnemiesType, () => Settings.SnesEnemies, Words.SnesEnemiesName, Words.SnesEnemiesHelp, () => SnesArt.Offered),
-            (SnesTilesType, () => Settings.SnesTiles, Words.SnesTilesName, Words.SnesTilesHelp, () => SnesArt.TilesOffered),
-            (SnesBackgroundsType, () => null, Words.SnesBackgroundsName, Words.SnesBackgroundsHelp, () => SnesArt.BackgroundsOffered),
-            (ExternalSnesPacksType, () => Settings.ExternalSnesPacks, Words.ExternalSnesPacksName, Words.ExternalSnesPacksHelp, () => SnesArt.ExternalOffered),
+            (SnesPartyType, () => Settings.SnesParty, Words.SnesPartyName, Words.SnesPartyHelp, () => (GameFeatures.HasSnesArt || GameFeatures.HasNesArt) && SnesArt.PartyOffered),
+            (SnesEnemiesType, () => Settings.SnesEnemies, Words.SnesEnemiesName, Words.SnesEnemiesHelp, () => (GameFeatures.HasSnesArt || GameFeatures.HasNesArt) && SnesArt.EnemiesOffered),
+            (SnesTilesType, () => Settings.SnesTiles, Words.SnesTilesName, Words.SnesTilesHelp, () => GameFeatures.HasSnesArt && SnesArt.TilesOffered),
+            (SnesBackgroundsType, () => null, Words.SnesBackgroundsName, Words.SnesBackgroundsHelp, () => GameFeatures.HasSnesArt && SnesArt.BackgroundsOffered),
+            (ExternalSnesPacksType, () => Settings.ExternalSnesPacks, Words.ExternalSnesPacksName, Words.ExternalSnesPacksHelp, () => GameFeatures.HasSnesArt && SnesArt.ExternalOffered),
             (InterfaceStyleType, () => null, Words.InterfaceStyleName, Words.InterfaceStyleHelp, () => true),
             (MenuFontType, () => null, Words.MenuFontName, Words.MenuFontHelp, () => true),
         };
@@ -107,15 +107,21 @@ namespace BattleOptions
             if (list == null || list.Count == 0) return;
             MenusSeen++;
             Row anchor = null, source = null;
-            int anchorAt = -1;
+            int anchorAt = -1, sourceAt = -1;
             for (int i = 0; i < list.Count; i++)
             {
                 var r = list[i];
                 int t = TypeOf(r);
                 if (Ours(t)) return;                                         // this menu has them already
-                if (t >= BattleMode && t <= BattleMessage) { anchor = r; anchorAt = i; }   // after the last battle row
-                if ((t == 5 || t == 4) && source == null) source = r;      // an On/Off row to copy
+                if (t == BattleMessage || GameFeatures.HasAtb && t >= BattleMode && t < BattleMessage)
+                {
+                    anchor = r;
+                    anchorAt = i;
+                }
+                if ((t == 5 || t == 4) && source == null) { source = r; sourceAt = i; }      // an On/Off row to copy
             }
+            // Turn-based titles can omit the battle rows. Use their gameplay toggle as the anchor.
+            if (anchor == null && !GameFeatures.HasAtb) { anchor = source; anchorAt = sourceAt; }
             if (anchor == null)
             {
                 Hooks.NoteOnce("config-no-battle-rows", () => "[config] a Config menu without battle rows: no rows added");
@@ -176,7 +182,7 @@ namespace BattleOptions
             try
             {
                 int t = TypeOf(__0);
-                if (t == BattleMode) ModeChoices(__instance, __0);
+                if (t == BattleMode && GameFeatures.HasAtb) ModeChoices(__instance, __0);
                 else if (t == SnesBackgroundsType) OnOff(__0, Settings.BackgroundMode == Settings.BackgroundOn);
                 else if (t == InterfaceStyleType)
                 {
@@ -246,7 +252,7 @@ namespace BattleOptions
             try
             {
                 int t = TypeOf(__0);
-                if (t == BattleMode)
+                if (t == BattleMode && GameFeatures.HasAtb)
                 {
                     bool pause = __0.targetIndex == PauseChoice;
                     if (pause || BnwNatb) KeepWait();
@@ -273,6 +279,7 @@ namespace BattleOptions
         // Pause is Wait in the game's own config (saved as Wait, and Wait's menus stop time)
         internal static void KeepWait()
         {
+            if (!GameFeatures.HasAtb) return;
             ConfigClient.Instance()?.SetBattleMode(Wait);
             var sys = SystemConfig.Instance();
             if (sys != null) sys._ATBBattleType_k__BackingField = ATBBattleType.Wait;
@@ -301,7 +308,7 @@ namespace BattleOptions
             {
                 int t = (int)__0;
                 if (Ours(t)) __result = OurRows[OurRow(t)].Help;
-                else if (t == BattleMode && ModeRow(__instance)?.targetIndex == PauseChoice) __result = PauseText;
+                else if (GameFeatures.HasAtb && t == BattleMode && ModeRow(__instance)?.targetIndex == PauseChoice) __result = PauseText;
             }
             catch (Exception e) { Hooks.WarnOnce("config.describe", e); }
         }
@@ -333,7 +340,7 @@ namespace BattleOptions
                 if (list != null) for (int i = 0; i < list.Count; i++) types.Add(TypeOf(list[i]).ToString());
                 lines.Add($"menu '{m.name}' active {m.gameObject.activeInHierarchy}: {list?.Count ?? 0} rows, types [{string.Join(" ", types)}], " +
                           $"selected {TypeOf(m.SelectedCommand)}");
-                if (list == null || !types.Contains(BattleMode.ToString())) continue;
+                if (list == null || GameFeatures.HasAtb && !types.Contains(BattleMode.ToString())) continue;
                 for (int i = 0; i < list.Count; i++)
                 {
                     var r = list[i];

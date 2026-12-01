@@ -41,6 +41,7 @@ namespace BattleOptions
         internal static string Where = "none";   // where the gauges sit in the battle UI (test, log)
 
         static bool inBattle;
+        static bool ShowGauge => GameFeatures.HasAtb && Settings.EnemyAtb?.Value == true;
 
         static readonly List<(int Id, Rect Rect, float Amount, int Hp, int MaxHp, int Mp, int MaxMp)> none = new List<(int, Rect, float, int, int, int, int)>();
 
@@ -63,7 +64,7 @@ namespace BattleOptions
             if (!inBattle) NewBattle();
             inBattle = true;
             WatchActions(bm);
-            bool marks = Settings.EnemyAtb.Value || Settings.EnemyHp.Value || Settings.EnemyMp.Value;
+            bool marks = ShowGauge || Settings.EnemyHp.Value || Settings.EnemyMp.Value;
             if (!marks && !EnemyInfo.Wanted) { Hide(); return; }
             var ui = BattleUIManager.Instance;
             if (ui == null || Hidden(ui) != null || !Ready(ui)) { Hide(); return; }
@@ -104,12 +105,12 @@ namespace BattleOptions
             var ui = BattleUIManager.Instance;
             why = Hidden(ui);
             if (why != null) return list;
-            var progress = bm.BattleProgress?.TryCast<BattleProgressATB>();
+            var progress = GameFeatures.HasAtb ? bm.BattleProgress?.TryCast<BattleProgressATB>() : null;
             var gauges = progress?.gaugeStatusDictionary;
             var enemies = bm.GetEnemyUnits();
             var events = bm.EventCommand;
-            if (gauges == null || enemies == null || events == null) { why = "no gauges"; return list; }
-            float max = BattleProgressATB.MaxATBGauge > 0f ? BattleProgressATB.MaxATBGauge : 100f;
+            if (enemies == null || events == null) { why = "no enemies"; return list; }
+            float max = gauges != null && BattleProgressATB.MaxATBGauge > 0f ? BattleProgressATB.MaxATBGauge : 100f;
             float s = Screen.height / 720f;
             var conditions = bm.BattleConditionController;
             foreach (var enemy in enemies)
@@ -151,10 +152,10 @@ namespace BattleOptions
                     lastHp[id] = p.CurrentHP;
                     lastMp[id] = p.CurrentMP;
                     (hp, mp) = EnemyHpTicker.Values(enemy, p.CurrentHP, maxHp, p.CurrentMP, maxMp, false);
-                    if (gauges.ContainsKey(enemy)) amount = lastAmount[id] = Mathf.Clamp01(gauges[enemy] / max);
+                    if (gauges != null && gauges.ContainsKey(enemy)) amount = lastAmount[id] = Mathf.Clamp01(gauges[enemy] / max);
                     else amount = -1f;
                 }
-                tints[id] = SafeTint(enemy);
+                if (GameFeatures.HasAtb) tints[id] = SafeTint(enemy);
                 var cam = CameraFor(body.gameObject.layer);
                 if (cam == null) continue;
                 var b = body.bounds;
@@ -597,7 +598,7 @@ namespace BattleOptions
             var cam = canvas == null || canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;
             TakeArt();
             float s = Screen.height / 720f;
-            bool atb = Settings.EnemyAtb.Value, hpOn = Settings.EnemyHp.Value, mpOn = Settings.EnemyMp.Value;
+            bool atb = ShowGauge, hpOn = Settings.EnemyHp.Value, mpOn = Settings.EnemyMp.Value;
             float labelH = LineHeight(0.03f);
             int used = 0;
             foreach (var (id, r, amount, hp, maxHp, mp, maxMp) in list)

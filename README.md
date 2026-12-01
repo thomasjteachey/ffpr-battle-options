@@ -1,14 +1,15 @@
 # Battle Options for the FINAL FANTASY Pixel Remaster
 
-Battle settings in the game's own **Config** menu, for FINAL FANTASY IV, V and VI Pixel Remaster
-(Steam). An add-on: it changes no game data and installs beside the unmodded game or other mods.
+Battle and interface settings in the game's own **Config** menu for the FINAL FANTASY Pixel
+Remasters on Steam. The available options depend on the game. Battle Options installs beside the
+unmodded game or other mods and changes no game data.
 
 | Setting | Choices | What it does |
 |---|---|---|
 | **Battle Mode** | Wait / Active / **Pause** | Pause is Wait, and all of the battle's time also stops while you choose a command and while an action plays out: every ATB gauge (your party's and the enemies'), every chosen action's cast time and every status timer (Regen, Poison, Stop, Doom...). |
 | **Cast Bars** | Off / On | While a character waits between a chosen command and its action (a spell's cast, an attack's wind-up, Jump's time in the air), their ATB gauge shows the wait left, draining. |
 | **Enemy ATB** | Off / On | Each enemy's ATB gauge is shown under it, behind the battle menus. A defeated enemy's gauge stays until its death animation starts; one that escapes loses it at once. In FINAL FANTASY VI the fill turns red under Stop, yellow under Slow and green under Haste. |
-| **Enemy HP** | Off / On | Each enemy's current HP, in red, just above its ATB gauge, or where the gauge would be with Enemy ATB off. A defeated enemy's number stays until its death animation starts. |
+| **Enemy HP** | Off / On | Each enemy's current HP, in red, under its sprite and above the ATB gauge when one is shown. A defeated enemy's number stays until its death animation starts. |
 | **Enemy MP** | Off / On | Each enemy's current MP in light blue, on the same line after its HP (or alone with Enemy HP off). Enemies with no MP at all show none. |
 | **Enemy Status** | Off / On | While the target cursor is on an enemy, a panel at the top right shows the status effects on it now (Poison, Slow, Protect...), updated as they change. |
 | **Enemy Weaknesses** | Off / On | In the same panel: the elements it is weak to, resists, absorbs and is immune to, and the statuses that can't affect it, read live from the game (a mod's own data, and changes in battle such as Tools' "now weak against fire"). |
@@ -19,6 +20,7 @@ Battle settings in the game's own **Config** menu, for FINAL FANTASY IV, V and V
 | **SNES Tiles** | Off / On | Original tile art for matched fields and overworld tiles in FF IV, V and VI. |
 | **External SNES Packs** | On / Off | Prefer locally imported Magicite sprites and overworld tiles. Sprite pack changes apply after restarting. [Supported packs and setup](docs/battle-options-external-snes.md). |
 | **SNES Battle Backgrounds** | Off / On | On draws the full SNES background as supplied. Battle participants move closer together. Scripted scenes without a faithful static match keep the Pixel Remaster art. |
+| **NES Party and Enemy Sprites** | Off / On | FF I, II and III offer a switch for each category covered by an installed NES graphics pack. |
 | **Interface Style** | Default / FF4 SNES / FF5 SNES / FF6 SNES | Changes the battle HUD, field roster, Items and Configuration. [Create an interface pack](plugin/BattleOptionsPlugin/Interfaces/README.md). |
 | **Menu Font** | Current / bundled SNES, NES, GBA, DS and modern pixel fonts | Choose the game's active font or one of the bundled faces. [Font credits and licenses](plugin/BattleOptionsPlugin/Fonts/README.md). |
 
@@ -29,23 +31,22 @@ the unmodded PR), dashing 2, ships and the chocobo evenly too; the time left at 
 into the next; on 60/120 Hz screens the game waits for the refresh (still 60 fps). Scripted moves keep
 their timing.
 
-The Enemy HP, MP, Status, Weaknesses, Steal/Drop, SNES options and Free EL Respec settings start Off. The Cast Bars, Enemy ATB and enemy rows
-sit under the battle settings (after Battle Messages). The choices
-are kept in `BepInEx/config/prmod.battleoptions.cfg`; under Pause the game's own config keeps Wait,
-so removing the mod leaves the game on Wait.
+The Enemy HP, MP, Status, Weaknesses, Steal/Drop, SNES options and Free EL Respec settings start off.
+The choices are kept in `BepInEx/config/prmod.battleoptions.cfg`. With Pause enabled, the game
+saves its own battle mode as Wait, so removing the mod leaves the game on Wait.
 
-Each game's archive includes `BepInEx/BattleOptions/snes_art*/source_map.json`: the PR asset
-and its SNES sprite, portrait, monster, field map or battle background source. Unverified
-matches use the Pixel Remaster art. SNES Tiles applies original tile art to matched field and
-overworld atlas slots in all three games. The game keeps its room layouts, tile layers, and
-animation frames.
+The FF IV, V and VI archives include `BepInEx/BattleOptions/snes_art*/source_map.json`, which
+records where each replacement sprite, portrait, monster, field tile or battle background comes
+from. Unmatched assets use Pixel Remaster art. SNES Tiles replaces art in matched field and overworld
+atlas slots. The game keeps its room layouts, tile layers, and animation frames.
 The same manifests are in this repository's `visual_sources/` folder.
 
 ## Install
 
 1. BepInEx 6 for Unity IL2CPP games, x64, in the game folder (a bleeding-edge build from
    builds.bepinex.dev; made with 6.0.0-be.697). Start the game once so BepInEx sets itself up.
-2. Put the `BattleOptions` folder (with `BattleOptions.PR.dll`) in `BepInEx/plugins`.
+2. Use the build for the game you're installing into. Put its `BattleOptions` folder (with
+   `BattleOptions.PR.dll`) in `BepInEx/plugins`.
 
 Steam Deck / Linux (Proton): BepInEx only starts with this in the game's Steam launch options:
 
@@ -53,8 +54,26 @@ Steam Deck / Linux (Proton): BepInEx only starts with this in the game's Steam l
 
 Remove it by deleting `BepInEx/plugins/BattleOptions`.
 
+### NES graphics packs for FF I, II and III
+
+Inside `BepInEx/BattleOptions/`, put your pack's `art.json` and PNGs in `nes_art_ff1` for FF I,
+`nes_art_ff2` for FF II, or `nes_art_ff3` for FF III. The manifest's top level has a matching
+`"game"` value such as `"ff1"` and can include `"sprites"` keyed by game asset address and
+`"atlases"` keyed by atlas name, then frame name. Each replacement names a pack-relative
+`"png"` and a top-down pixel rectangle `"rect": [x, y, width, height]`. Its optional
+`"pivot": [x, y]` uses normalized Unity coordinates from the bottom left.
+
+Addresses containing `/Chara/` and named atlas frames count toward party art. Addresses
+containing `/Battle/Monster/` count toward enemy art. Restart the game to see the Config
+switches for the categories the pack supplies. Missing replacements use the game's sprites.
+
 ## Compatibility
 
+- **FINAL FANTASY I, II and III PR** use turn based battles. Their game profiles omit Battle Mode,
+  Cast Bars, Enemy ATB, and the SNES graphics controls. The NES sprite switches appear with
+  a matching art pack. The SNES Interface Style presets and bundled Menu Fonts are available as
+  optional presentation choices, independent of sprite packs. Shared enemy HP, MP, and status
+  settings depend on the game. Use a build for the specific title.
 - **FINAL FANTASY VI PR**: checked headless with Worlds Collide installed (the rows in the in-game
   Config's battle page; Pause holding gauges while turns are up; a Fight's wait drained on
   the cast bar; saves untouched). Pause and the cast bars apply after Worlds Collide's SNES ATB rates
@@ -66,16 +85,16 @@ Remove it by deleting `BepInEx/plugins/BattleOptions`.
 - **FINAL FANTASY V PR**: tested in the in-game Config and battle. Pause held enemy ATB, cast time
   and status timers while a command was open, and Enemy ATB tracked the enemy and disappeared with
   it. FF V intentionally has no Cast Bars row because its commands act immediately.
-- FINAL FANTASY I-III PR have no ATB: the mod stays off there.
 
 ## Build
 
     cd plugin/BattleOptionsPlugin
-    dotnet build -c Release -p:GameDir="<the game's folder>"
+    dotnet build -c Release -p:PrGame=ff1 -p:GameDir="<the game's folder>"
 
-The game folder needs BepInEx with its generated `BepInEx/interop` (the game's code as .NET
-assemblies: start the game once with BepInEx). `plugin/PrKit` is the modding kit the plugin compiles
-in (safe Harmony hooks, switchable features, headless test runs); `PrKit.props` explains the setup.
+Set `PrGame` to `ff1`, `ff2`, `ff3`, `ff4`, `ff5`, or `ff6`, and point `GameDir` at that game's
+installation. The selected folder needs the game's own generated BepInEx interop assemblies in
+`BepInEx/interop`. Start that game's BepInEx installation once to create them. The plugin builds
+against those assemblies and compiles in the shared code from `plugin/PrKit`.
 
 ## How it works
 
