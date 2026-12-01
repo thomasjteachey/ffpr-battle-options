@@ -98,9 +98,8 @@ namespace PrKit
             harmony = h;
             Hooks.Patch(h, typeof(ResourceManager), "CheckCompleteAsset", typeof(ArtSwap), postfix: nameof(CheckCompletePost));
             Hooks.Patch(h, typeof(SpriteAtlas), "GetSprite", typeof(ArtSwap), prefix: nameof(GetSpritePre), args: new[] { typeof(string) });
-            Hooks.Patch(h, typeof(SpriteAtlas), "GetSprites", typeof(ArtSwap), prefix: nameof(GetSpritesPre),
+            Hooks.Patch(h, typeof(SpriteAtlas), "GetSprites", typeof(ArtSwap), postfix: nameof(GetSpritesPost),
                 args: new[] { typeof(Il2CppReferenceArray<Sprite>) });
-            Hooks.Patch(h, AccessTools.PropertyGetter(typeof(SpriteAtlas), "spriteCount"), typeof(ArtSwap), postfix: nameof(SpriteCountPost));
             Hooks.Patch(h, typeof(UnityEngine.UI.Image), "OnEnable", typeof(ArtSwap), postfix: nameof(ImageEnablePost));
             if (newGroupNames.Count > 0) InstallGroupHooks();
         }
@@ -767,42 +766,36 @@ namespace PrKit
             catch (Exception ex) { Hooks.WarnOnce("art GetSprite", ex); return true; }
         }
 
-        static bool GetSpritesPre(SpriteAtlas __instance, ref Il2CppReferenceArray<Sprite> sprites, ref int __result)
+        // Keep the atlas's own count and order. Art packs often omit blank poses; changing spriteCount to
+        // the number of replacement frames made field loaders allocate too few slots and hang in ChangeMap.
+        static void GetSpritesPost(SpriteAtlas __instance, Il2CppReferenceArray<Sprite> sprites, int __result)
         {
             try
             {
                 lock (gate)
                 {
                     var m = AtlasOf(__instance);
-                    if (m == null || sprites == null || sprites.Length != m.Count) return true;
-                    int i = 0;
-                    foreach (var kv in m)
+                    if (m == null || sprites == null) return;
+                    int changed = 0;
+                    for (int i = 0; i < Math.Min(__result, sprites.Length); i++)
                     {
-                        var spr = Make(__instance.name + "/" + kv.Key, kv.Value);
-                        if (spr == null) return true;
+                        var original = sprites[i];
+                        var name = original?.name;
+                        if (name == null) continue;
+                        if (name.EndsWith("(Clone)", StringComparison.Ordinal))
+                            name = name.Substring(0, name.Length - "(Clone)".Length);
+                        if (!m.TryGetValue(name, out var entry)) continue;
+                        var spr = Make(__instance.name + "/" + name, entry);
+                        if (spr == null) continue;
                         var copy = UnityEngine.Object.Instantiate(spr);
-                        NoteCopy(copy, __instance, kv.Key);
-                        sprites[i++] = copy;
+                        NoteCopy(copy, __instance, name);
+                        sprites[i] = copy;
+                        changed++;
                     }
-                    __result = i;
-                    AtlasServed++;
-                    return false;
+                    AtlasServed += changed;
                 }
             }
-            catch (Exception ex) { Hooks.WarnOnce("art GetSprites", ex); return true; }
-        }
-
-        static void SpriteCountPost(SpriteAtlas __instance, ref int __result)
-        {
-            try
-            {
-                lock (gate)
-                {
-                    var m = AtlasOf(__instance);
-                    if (m != null) __result = m.Count;
-                }
-            }
-            catch (Exception ex) { Hooks.WarnOnce("art spriteCount", ex); }
+            catch (Exception ex) { Hooks.WarnOnce("art GetSprites", ex); }
         }
     }
 }
