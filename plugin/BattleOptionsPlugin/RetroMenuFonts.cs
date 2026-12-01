@@ -34,7 +34,12 @@ namespace BattleOptions
         static bool writingFont;
         static bool inNativeHook;
         static int hookCorrections;
+        static int preventedFontWrites;
         static bool fontHook, textHook, enableHook;
+        static int auditUntil, auditFrame, auditFrames, auditLabelsChecked, auditWrong, auditFallbacks, auditStartWrites;
+        static Canvas.WillRenderCanvases auditCallback;
+        static Il2CppSystem.Collections.Generic.List<Text> auditLabels;
+        static readonly HashSet<string> auditNotes = new();
 
         readonly record struct TextFit(bool Enabled, int Min, int Max);
         readonly record struct LabelStyle(Font Font, TextFit OriginalFit, TextFit AppliedFit);
@@ -42,7 +47,7 @@ namespace BattleOptions
         internal static void Install(Harmony harmony)
         {
             fontHook = Hooks.Patch(harmony, AccessTools.PropertySetter(typeof(Text), nameof(Text.font)), typeof(RetroMenuFonts),
-                postfix: nameof(FontChanged));
+                prefix: nameof(FontChanging));
             textHook = Hooks.Patch(harmony, AccessTools.PropertySetter(typeof(Text), nameof(Text.text)), typeof(RetroMenuFonts),
                 postfix: nameof(LabelChanged));
             enableHook = Hooks.Patch(harmony, AccessTools.Method(typeof(Text), "OnEnable"), typeof(RetroMenuFonts),
@@ -50,9 +55,91 @@ namespace BattleOptions
             Kit.Info($"[menu font] native hooks: font {fontHook}, text {textHook}, enable {enableHook}");
         }
 
-        static void FontChanged(Text __instance)
+        internal static string Audit(int frames)
         {
-            if (!writingFont) LabelChanged(__instance);
+            if (frames <= 0)
+                return $"font frames {auditFrames}; labels checked {auditLabelsChecked}; wrong meshes {auditWrong}; " +
+                    $"fallbacks {auditFallbacks}; native writes prevented {preventedFontWrites - auditStartWrites}";
+            auditFrame = auditFrames = auditLabelsChecked = auditWrong = auditFallbacks = 0;
+            auditStartWrites = preventedFontWrites;
+            auditUntil = Time.frameCount + frames;
+            auditNotes.Clear();
+            if (auditCallback == null)
+            {
+                // Register after Unity has initialized its canvas rebuild callbacks.
+                auditCallback = (Action)AuditFrame;
+                Canvas.add_willRenderCanvases(auditCallback);
+            }
+            return $"font audit armed at {Time.frameCount} for {frames} frames";
+        }
+
+        static void AuditFrame()
+        {
+            int frame = Time.frameCount;
+            if (frame > auditUntil || frame == auditFrame) return;
+            auditFrame = frame;
+            auditFrames++;
+            if (screen == null || face == null)
+            {
+                if (auditNotes.Add("root-missing")) Kit.Info($"font audit frame {frame} root missing");
+                return;
+            }
+            try
+            {
+                auditLabels ??= new Il2CppSystem.Collections.Generic.List<Text>();
+                screen.GetComponentsInChildren(false, auditLabels);
+                for (int i = 0, count = auditLabels.Count; i < count; i++)
+                {
+                    var label = auditLabels[i];
+                    if (label == null || !label.isActiveAndEnabled || label.canvas == null || !label.canvas.isActiveAndEnabled
+                        || label.canvasRenderer.cull || label.canvasRenderer.GetInheritedAlpha() <= .01f) continue;
+                    var generator = label.cachedTextGenerator;
+                    var value = generator.m_LastString;
+                    if (string.IsNullOrWhiteSpace(value)) continue;
+                    var plain = value.IndexOf('<') >= 0 && label.supportRichText ? tags.Replace(value, "") : value;
+                    var actual = generator.m_LastSettings.font;
+                    bool eligible = CanRender(plain);
+                    auditLabelsChecked++;
+                    if (eligible && actual != face)
+                    {
+                        auditWrong++;
+                        AuditNote("wrong mesh", label, plain, actual);
+                    }
+                    if (!eligible)
+                    {
+                        auditFallbacks++;
+                        AuditNote("fallback", label, plain, actual);
+                    }
+                }
+            }
+            catch (Exception e) { Hooks.WarnOnce("font audit", e); }
+            finally { auditLabels?.Clear(); }
+        }
+
+        static void AuditNote(string reason, Text text, string value, Font actual)
+        {
+            var root = text.transform.root;
+            var key = $"{reason} {root.name}/{text.name} '{value.Replace('\n', ' ')}' rendered '{actual?.name}' has '{text.font?.name}'";
+            if (auditNotes.Add(key) && auditNotes.Count <= 65) Kit.Info($"font audit frame {auditFrame}: {key}");
+        }
+
+        static bool FontChanging(Text __instance, Font __0)
+        {
+            if (writingFont || face == null || screenRoot == null || __instance == null || __0 == null || __0 == face)
+                return true;
+            try
+            {
+                if (!__instance.transform.IsChildOf(screenRoot) ||
+                    !TryGetLabel(__instance, out var value) || !CanRender(value))
+                    return true;
+
+                // Native setters dirty the canvas. Keep the selected face in the component while
+                // Equip and Abilities refresh their labels, so a rebuild cannot see the native face.
+                SetOverride(__instance, __0);
+                preventedFontWrites++;
+                return false;
+            }
+            catch (Exception e) { Hooks.WarnOnce("menu font assignment", e); return true; }
         }
 
         static void LabelChanged(Text __instance)
@@ -120,10 +207,7 @@ namespace BattleOptions
 
         static void Apply(Text text)
         {
-            if (text == null) return;
-            var value = text.text;
-            if (string.IsNullOrWhiteSpace(value)) return;
-            if (value.IndexOf('<') >= 0 && text.supportRichText) value = tags.Replace(value, "");
+            if (text == null || !TryGetLabel(text, out var value)) return;
             var font = text.font;
             if (!CanRender(value))
             {
@@ -132,6 +216,20 @@ namespace BattleOptions
             }
             if (font == null || font == face) return;
 
+            SetOverride(text, font);
+            if (inNativeHook) hookCorrections++;
+        }
+
+        static bool TryGetLabel(Text text, out string value)
+        {
+            value = text.text;
+            if (string.IsNullOrWhiteSpace(value)) return false;
+            if (value.IndexOf('<') >= 0 && text.supportRichText) value = tags.Replace(value, "");
+            return true;
+        }
+
+        static void SetOverride(Text text, Font native)
+        {
             var fit = FitOf(text);
             // A native font write can leave our best-fit settings in place.
             var originalFit = originals.TryGetValue(text, out var previous) && fit == previous.AppliedFit
@@ -143,9 +241,8 @@ namespace BattleOptions
                 int size = text.fontSize;
                 appliedFit = new TextFit(true, Mathf.Max(1, size / 2), size);
             }
-            originals[text] = new LabelStyle(font, originalFit, appliedFit);
-            SetFont(text, face);
-            if (inNativeHook) hookCorrections++;
+            originals[text] = new LabelStyle(native, originalFit, appliedFit);
+            if (text.font != face) SetFont(text, face);
             if (fit != appliedFit) SetFit(text, appliedFit);
         }
 
