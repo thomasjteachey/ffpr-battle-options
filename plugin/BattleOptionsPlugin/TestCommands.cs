@@ -165,7 +165,8 @@ namespace BattleOptions
                     if (main == null) return "no field to open the main menu";
                     if (args[0] == "campclose")
                     {
-                        UnityEngine.Object.FindObjectOfType<Last.UI.KeyInput.MainMenuController>()?.Close();
+                        var camp = UnityEngine.Object.FindObjectOfType<Last.UI.KeyInput.MainMenuController>();
+                        if (camp?.IsOpne == true) camp.Close();
                         main.ChangeState(SubSceneManagerMainGame.State.Player);
                         return "main menu camp closed";
                     }
