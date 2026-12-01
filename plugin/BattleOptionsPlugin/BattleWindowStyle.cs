@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using HarmonyLib;
 using Last.UI;
 using PrKit;
 using UnityEngine;
@@ -16,6 +17,8 @@ namespace BattleOptions
         static InterfaceTheme theme;
         static int frames;
         static GameObject styled;
+
+        public override void Apply(Harmony harmony) => RetroMenuFonts.Install(harmony);
 
         internal void Tick()
         {
