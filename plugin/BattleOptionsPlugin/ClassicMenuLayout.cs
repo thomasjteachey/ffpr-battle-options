@@ -1,0 +1,610 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Last.Defaine;
+using Last.UI;
+using Serial.Template.UI.KeyInput;
+using UnityEngine;
+using UnityEngine.UI;
+using KeyInfo = Last.UI.KeyInput.BattleInfomationController;
+using KeyBattle = Last.UI.KeyInput.BattleMenuController;
+using KeyCamp = Last.UI.KeyInput.MainMenuController;
+
+namespace BattleOptions
+{
+    // Move the native panels as units so their cursors, hit areas, and values move with them.
+    // Each change has a matching restore when the option is turned off or the screen closes.
+    static class ClassicMenuLayout
+    {
+        static readonly List<Action> undo = new List<Action>();
+        static KeyCamp camp;
+        static Transform owner;
+        static string screen;
+        static int nextSearch;
+        static RectTransform command, enemy, party;
+        static Transform battleAnchor;
+        static Vector3 leftCenter, rightCenter, commandCenter;
+        static CommandPlacement placement;
+        static KeyInfo battleInfo;
+        static CanvasGroup enemyContent;
+        static float enemyAlpha;
+
+        static RectTransform Rect(Transform node) => node == null ? null : node.TryCast<RectTransform>();
+        static RectTransform Find(Transform node, string path) => node == null ? null : Rect(node.Find(path));
+
+        internal static GameObject CampRoot()
+        {
+            if (camp == null && Time.frameCount >= nextSearch)
+            {
+                camp = UnityEngine.Object.FindObjectOfType<KeyCamp>();
+                nextSearch = Time.frameCount + 30;
+            }
+            return camp != null && camp.IsOpne && camp.gameObject.activeInHierarchy ? camp.gameObject : null;
+        }
+
+        internal static void Refresh(GameObject battle, GameObject field, InterfaceTheme theme)
+        {
+            if (theme == null || (battle == null && field == null)) { Restore(); return; }
+            if (battle != null)
+            {
+                if (!theme.Battle.Layout) { Restore(); return; }
+                if (owner != battle.transform || screen != "Classic Split")
+                {
+                    Restore();
+                    BindBattle(battle.transform, theme.Battle);
+                }
+                if (battleAnchor != null)
+                {
+                    Align(enemy, battleAnchor.TransformPoint(leftCenter));
+                    Align(party, battleAnchor.TransformPoint(rightCenter));
+                    Align(command, battleAnchor.TransformPoint(commandCenter));
+                    if (command.GetSiblingIndex() < battleAnchor.GetSiblingIndex())
+                        command.SetSiblingIndex(battleAnchor.GetSiblingIndex());
+                }
+                if (enemyContent != null)
+                    enemyContent.alpha = CoversEnemy ? 0f : enemyAlpha;
+                return;
+            }
+            var submenus = camp.mainManuView?.SubMenuParent;
+            if (submenus != null)
+            {
+                if (TryCamp(submenus.transform, "item_info(Clone)", "Items", theme.Field, Items, theme.Field.WideItems)) return;
+                if (TryCamp(submenus.transform, "config(Clone)", "Config", theme.Field, Config, theme.Field.WideConfig)) return;
+                if (theme.Field.Roster && TryCamp(submenus.transform, "status_info(Clone)", "SNES Roster", theme.Field, Roster)) return;
+            }
+            Restore();
+        }
+
+        static bool CommandsFront => command != null && command.gameObject.activeInHierarchy &&
+            battleInfo != null && battleInfo.stateMachine?.Current == KeyInfo.State.CommandSelect;
+
+        static bool CoversEnemy => CommandsFront &&
+            (placement == CommandPlacement.Inset || placement == CommandPlacement.LeftOverlay);
+
+        static void BindBattle(Transform root, BattleTheme style)
+        {
+            var menu = BattleUIManager.Instance?.controller?.TryCast<KeyBattle>();
+            var info = menu?.infomationController;
+            var c = Rect(info?.commandSelectController?.view?.transform);
+            var e = Rect(info?.enemyInfoController?.view?.transform);
+            var p = Rect(info?.playerInfoController?.view?.transform);
+            if (c == null || e == null || p == null || !e.gameObject.activeInHierarchy ||
+                !p.gameObject.activeInHierarchy || e.rect.width <= 0 || p.rect.width <= 0) return;
+
+            // The command window and the enemy/party group are siblings in the PR keyboard HUD.
+            var statusGroup = e.parent;
+            if (statusGroup == null || c.parent != statusGroup.parent || p.parent != statusGroup) return;
+            owner = root;
+            screen = "Classic Split";
+            command = c;
+            enemy = e;
+            party = p;
+            battleAnchor = statusGroup;
+            battleInfo = info;
+            placement = style.Command;
+
+            var right = p.TransformPoint(new Vector3(p.rect.xMax, p.rect.center.y));
+            var rightInStatus = statusGroup.InverseTransformPoint(right);
+            float span = e.rect.width + p.rect.width + c.rect.width;
+            // All layouts measure within this port's original HUD safe area.
+            float leftWidth = Mathf.Round(span * style.EnemyWidth);
+            float split = rightInStatus.x - span + leftWidth;
+            float left = split - leftWidth;
+            float height = Mathf.Round(p.rect.height * style.Height);
+            float y = rightInStatus.y + (height - p.rect.height) / 2f;
+            float commandWidth = Mathf.Round(leftWidth * style.EffectiveCommandWidth);
+            bool centered = placement == CommandPlacement.Center;
+            float enemyContentWidth = centered ? leftWidth - commandWidth : leftWidth;
+            leftCenter = new Vector3(left + enemyContentWidth / 2f, y, rightInStatus.z);
+            rightCenter = new Vector3((split + rightInStatus.x) / 2f, y, rightInStatus.z);
+            commandCenter = placement switch
+            {
+                CommandPlacement.LeftOverlay => new Vector3(left + commandWidth / 2f, y, rightInStatus.z),
+                CommandPlacement.Raised => new Vector3(split - commandWidth * .47f, y + height - 25f, rightInStatus.z),
+                CommandPlacement.Center => new Vector3(split - commandWidth / 2f, y, rightInStatus.z),
+                _ => leftCenter,
+            };
+
+            if (centered)
+            {
+                SetWidth(e, enemyContentWidth);
+                SetWidth(c, commandWidth);
+                FitEnemyList(e, info.enemyInfoController);
+            }
+            BattlePanel(e, new Vector2(leftWidth, height), "Enemy list", new Vector2((leftWidth - enemyContentWidth) / 2f, 0));
+            BattlePanel(p, new Vector2(span - leftWidth - 5, height), "Party status");
+            BattlePanel(c, new Vector2(commandWidth, height - 2), "Command window");
+            float growth = height - p.rect.height;
+            Move(Find(statusGroup.parent, "icon_root"), new Vector2(0, growth / 2f + 6f));
+            var auto = Rect(menu.view?.AutoButtonParent?.transform) ?? Find(root, "menu_parent(Clone)/notch_root/auto_icon");
+            Move(auto, new Vector2(0, growth + 6f));
+            BringInFront(c, statusGroup);
+            var labels = !centered && placement != CommandPlacement.Raised ? info.enemyInfoController.view.ContentsParent : null;
+            if (labels == null) return;
+            enemyContent = labels.GetComponent<CanvasGroup>();
+            if (enemyContent == null)
+            {
+                enemyContent = labels.AddComponent<CanvasGroup>();
+                var added = enemyContent;
+                undo.Add(() => { if (added != null) { added.alpha = 1f; UnityEngine.Object.Destroy(added); } });
+            }
+            else
+            {
+                var existing = enemyContent;
+                float previous = existing.alpha;
+                undo.Add(() => { if (existing != null) existing.alpha = previous; });
+            }
+            enemyAlpha = enemyContent.alpha;
+        }
+
+        static void Align(RectTransform panel, Vector3 center)
+        {
+            if (panel == null) return;
+            var shift = center - panel.TransformPoint(panel.rect.center);
+            if (shift.sqrMagnitude > 0.0001f) panel.position += shift;
+        }
+
+        static void BattlePanel(RectTransform panel, Vector2 size, string title, Vector2 offset = default)
+        {
+            var position = panel.anchoredPosition3D;
+            undo.Add(() => { if (panel != null) panel.anchoredPosition3D = position; });
+            HideFrame(panel.Find("battle_window"));
+            AddFrame(panel, panel.rect.center + offset, size, title);
+        }
+
+        static void SetWidth(RectTransform panel, float width)
+        {
+            var sizeDelta = panel.sizeDelta;
+            undo.Add(() => { if (panel != null) panel.sizeDelta = sizeDelta; });
+            panel.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, width);
+        }
+
+        static void FitEnemyList(RectTransform panel, Last.UI.KeyInput.BattleEnemyInfomationController controller)
+        {
+            var rows = controller.contentList;
+            if (rows == null) return;
+            const float pad = 14f;
+            float countWidth = Mathf.Min(panel.rect.width * .22f, 64f);
+            float nameWidth = panel.rect.width - 2f * pad - countWidth;
+            float left = panel.rect.xMin + pad;
+            foreach (var row in rows)
+            {
+                var view = row?.view;
+                PlaceEnemyLabel(panel, view?.nameText?.rectTransform, left, nameWidth);
+                PlaceEnemyLabel(panel, view?.countText?.rectTransform, left + nameWidth, countWidth);
+            }
+        }
+
+        static void PlaceEnemyLabel(RectTransform panel, RectTransform label, float left, float width)
+        {
+            if (label == null || width <= 0) return;
+            var position = label.anchoredPosition3D;
+            undo.Add(() => { if (label != null) label.anchoredPosition3D = position; });
+            var local = panel.InverseTransformPoint(label.TransformPoint(label.rect.center));
+            local.x = left + width / 2f;
+            SetWidth(label, width);
+            Align(label, panel.TransformPoint(local));
+        }
+
+        static bool TryCamp(Transform menu, string name, string layout, FieldTheme theme,
+            Action<RectTransform, FieldTheme> apply, bool enabled = true)
+        {
+            var panel = Find(menu, name);
+            if (panel == null || !panel.gameObject.activeInHierarchy) return false;
+            if (enabled && owner == panel && screen == layout) return true;
+            Restore();
+            if (!enabled) return true;
+            owner = panel;
+            screen = layout;
+            apply(panel, theme);
+            return true;
+        }
+
+        static float RailWidth() => Find(camp.mainManuView.CommandMenuParent.transform, "comand_menu(Clone)/base")?.rect.width ?? 0f;
+
+        static void Roster(RectTransform panel, FieldTheme theme)
+        {
+            float rail = RailWidth();
+            if (rail <= 0) return;
+            Move(panel, new Vector2(-rail, 0));
+            var menu = camp.mainManuView;
+            var commands = Rect(menu.CommandMenuParent.transform);
+            var roster = Find(panel, "root/window");
+            var railPanel = Find(commands, "comand_menu(Clone)/base");
+            float gap = 8f;
+            float rosterWidth = Mathf.Round((panel.rect.width + rail) * theme.RosterWidth);
+            float extraRail = panel.rect.width - rosterWidth;
+            float railHeight = roster != null && railPanel != null ? Mathf.Round(roster.rect.height * theme.RailHeight) : 0f;
+            Move(commands, new Vector2(rosterWidth, 0));
+            BringInFront(commands, menu.SubMenuParent.transform);
+            var play = Find(camp.transform, "PlayInfoParent");
+            Move(play, new Vector2(rosterWidth, 0));
+            if (theme.Rail != FieldRail.Standard) BringInFront(play, menu.SubMenuParent.transform);
+
+            if (roster == null || railPanel == null) return;
+            HideFrame(roster.Find("window"));
+            AddFrame(roster, roster.rect.center - new Vector2((extraRail + gap) / 2f, 0f),
+                new Vector2(rosterWidth - gap, roster.rect.height), "Party roster");
+            foreach (var row in roster.GetComponentsInChildren<StatusWindowContentViewBase>(true))
+            {
+                var shift = new Vector2(-extraRail - gap, 0);
+                Move(Rect(row.fixedNextText?.transform), shift);
+                Move(Rect(row.nextExpText?.transform), shift);
+#if FF6_BUILD
+                if (PrKit.Game.Current == PrKit.PrGame.FF6) MoveEsper(row, shift);
+#endif
+                var line = Rect(row.lineImage?.transform);
+                if (line != null)
+                {
+                    var size = line.sizeDelta;
+                    undo.Add(() => { if (line != null) line.sizeDelta = size; });
+                    line.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, line.rect.width - extraRail - gap);
+                    Move(line, new Vector2(-line.pivot.x * (extraRail + gap), 0));
+                }
+            }
+
+            float railWidth = rail + extraRail;
+            HideFrame(railPanel.Find("window"));
+            AddCommandRail(railPanel, commands, theme.Rail, railWidth, railHeight, extraRail, gap);
+
+            var summary = Find(play, "player_info(Clone)/PlayInfo");
+            if (summary == null) return;
+            var layout = summary.GetComponent<LayoutGroup>();
+            if (layout != null && layout.enabled)
+            {
+                undo.Add(() => { if (layout != null) layout.enabled = true; });
+                layout.enabled = false;
+            }
+            var top = summary.InverseTransformPoint(roster.TransformPoint(new Vector3(0, roster.rect.yMax))).y;
+            float timeHeight = Mathf.Round(roster.rect.height * theme.TimeHeight);
+            float timeY = top - railHeight - gap - timeHeight / 2f;
+            float statsHeight = roster.rect.height - railHeight - timeHeight - gap * 2f;
+            float statsY = top - roster.rect.height + statsHeight / 2f;
+            float x = summary.rect.center.x + extraRail / 2f;
+            if (theme.SplitCounters)
+            {
+                float timeWidth = theme.Rail == FieldRail.Standard ? railWidth : railWidth * 1.04f;
+                float gilWidth = theme.Rail == FieldRail.Standard ? railWidth : railWidth * 1.11f;
+                AddFrame(summary, new Vector2(x + (railWidth - timeWidth) / 2f, timeY), new Vector2(timeWidth, timeHeight), "Play time");
+                AddFrame(summary, new Vector2(x + (railWidth - gilWidth) / 2f, statsY), new Vector2(gilWidth, statsHeight), "Steps and gil");
+            }
+            else
+            {
+                float counterHeight = timeHeight + statsHeight + gap;
+                AddFrame(summary, new Vector2(x, top - roster.rect.height + counterHeight / 2f),
+                    new Vector2(railWidth, counterHeight), "Play information");
+            }
+            CenterSummaryRow(summary, "Time", timeY, extraRail);
+            CenterSummaryRow(summary, "hosu", statsY + statsHeight * 0.21f, extraRail);
+            CenterSummaryRow(summary, "Gil", statsY - statsHeight * 0.21f, extraRail);
+            foreach (var image in summary.GetComponentsInChildren<Image>(true))
+                if (image.sprite?.name == "UI_Common_WhiteLine01") HideImage(image);
+        }
+
+        static void AddCommandRail(RectTransform panel, RectTransform group, FieldRail rail,
+            float width, float height, float extraWidth, float gap)
+        {
+            float x = panel.rect.center.x + extraWidth / 2f;
+            float top = panel.rect.yMax;
+            var contents = Find(group, "comand_menu(Clone)/Contents");
+            if (rail == FieldRail.Jobs && AddJobsRail(panel, x, top, width, height, gap)) return;
+
+            AddFrame(panel, new Vector2(x, top - height / 2f), new Vector2(width, height), "Menu commands");
+            if (contents == null) return;
+            for (int i = 0; i < contents.childCount; i++)
+            {
+                var row = Rect(contents.GetChild(i));
+                if (row == null || row.name != "comand_menu_content(Clone)") continue;
+                Move(row, new Vector2(0, row.anchoredPosition.y * (height / panel.rect.height - 1f)));
+            }
+        }
+
+        static bool AddJobsRail(RectTransform panel, float x, float top, float width, float height, float gap)
+        {
+            var controller = camp.commandMenuController;
+            var contents = controller?.contents;
+            if (contents == null || contents.Count == 0) return false;
+            var original = new CommandMenuContentView[contents.Count];
+            for (int i = 0; i < original.Length; i++) original[i] = contents[i];
+            var jobs = original.Where(IsJobCommand).ToArray();
+            if (jobs.Length == 0 || jobs.Length == original.Length) return false;
+            var ordered = jobs.Concat(original.Where(view => !IsJobCommand(view))).ToArray();
+            var focused = original.FirstOrDefault(view => view.isFocus);
+            for (int i = 0; i < ordered.Length; i++) contents[i] = ordered[i];
+            if (focused?.Data != null) controller.SetFocus(focused.Data.Id);
+            undo.Add(() =>
+            {
+                if (controller == null || contents.Count != original.Length) return;
+                var selected = ordered.FirstOrDefault(view => view != null && view.isFocus);
+                for (int i = 0; i < original.Length; i++) contents[i] = original[i];
+                if (selected?.Data != null) controller.SetFocus(selected.Data.Id);
+            });
+
+            float available = height - gap;
+            float inset = gap * 2.5f;
+            float rowHeight = (available - 4f * inset) / ordered.Length;
+            float jobHeight = 2f * inset + jobs.Length * rowHeight;
+            AddFrame(panel, new Vector2(x, top - jobHeight / 2f), new Vector2(width, jobHeight), "Job and ability");
+            AddFrame(panel, new Vector2(x, top - jobHeight - gap - (available - jobHeight) / 2f),
+                new Vector2(width, available - jobHeight), "Menu commands");
+            for (int i = 0; i < ordered.Length; i++)
+            {
+                var view = ordered[i];
+                var row = Rect(view.transform);
+                var label = view.NameText?.rectTransform ?? row;
+                float y = top - inset - (i + .5f) * rowHeight;
+                if (i >= jobs.Length) y -= 2f * inset + gap;
+                float currentY = panel.InverseTransformPoint(label.TransformPoint(label.rect.center)).y;
+                var shift = row.parent.InverseTransformVector(panel.TransformVector(new Vector3(0, y - currentY)));
+                Move(row, new Vector2(0, shift.y));
+            }
+            return true;
+        }
+
+        static bool IsJobCommand(CommandMenuContentView row) => row?.Data?.Id is MenuCommandId.Job or MenuCommandId.Ability;
+
+#if FF6_BUILD
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        static void MoveEsper(StatusWindowContentViewBase row, Vector2 shift)
+        {
+            var ff6 = row.TryCast<Serial.FF6.UI.KeyInput.StatusWindowContentView>();
+            Move(Rect(ff6?.magicStoneNameText?.transform), shift);
+            Move(Rect(ff6?.magicStoneMasterImage?.transform), shift);
+        }
+#endif
+
+        static void CenterSummaryRow(RectTransform summary, string name, float y, float extraRail)
+        {
+            var row = Find(summary, name);
+            if (row == null) return;
+            var oldCenter = summary.InverseTransformPoint(row.TransformPoint(row.rect.center));
+            Move(row, new Vector2(0, y - oldCenter.y));
+            foreach (var text in row.GetComponentsInChildren<Text>(true))
+                if (text.name.StartsWith("UserTimeText", StringComparison.Ordinal))
+                    Move(Rect(text.transform), new Vector2(extraRail, 0));
+        }
+
+        static float CenterWidePage(RectTransform panel)
+        {
+            float rail = RailWidth();
+            Move(panel, new Vector2(-rail / 2f, 0));
+            HideNavigation(camp.mainManuView.CommandMenuParent);
+            HideNavigation(Find(camp.transform, "PlayInfoParent")?.gameObject);
+            return panel.rect.width + rail;
+        }
+
+        static void HideNavigation(GameObject group)
+        {
+            if (group == null) return;
+            var visibility = group.GetComponent<CanvasGroup>();
+            if (visibility == null)
+            {
+                visibility = group.AddComponent<CanvasGroup>();
+                undo.Add(() =>
+                {
+                    if (visibility == null) return;
+                    visibility.alpha = 1;
+                    visibility.blocksRaycasts = true;
+                    UnityEngine.Object.Destroy(visibility);
+                });
+            }
+            else
+            {
+                var alpha = visibility.alpha;
+                var raycasts = visibility.blocksRaycasts;
+                undo.Add(() =>
+                {
+                    if (visibility == null) return;
+                    visibility.alpha = alpha;
+                    visibility.blocksRaycasts = raycasts;
+                });
+            }
+            visibility.alpha = 0;
+            visibility.blocksRaycasts = false;
+        }
+
+        static void Items(RectTransform panel, FieldTheme theme)
+        {
+            float width = CenterWidePage(panel);
+            var tabs = Find(panel, "root/menu_window");
+            var list = Find(panel, "root/list_window");
+            if (list == null) list = Find(panel, "root/root/list_window");
+            if (tabs == null) tabs = Find(panel, "root/root/menu_window");
+            // The menu row is in a separate group in the FF VI keyboard prefab.
+            if (tabs == null || list == null)
+                foreach (var rect in panel.GetComponentsInChildren<RectTransform>(true))
+                {
+                    if (tabs == null && rect.name == "menu_window") tabs = rect;
+                    if (list == null && rect.name == "list_window") list = rect;
+                }
+            var details = Find(panel, "description_window");
+            if (tabs == null || list == null || details == null) return;
+
+            // The description becomes a narrow strip between the actions and the inventory.
+            float detailHeight = details.rect.height;
+            if (theme.DescriptionAboveItems)
+            {
+                Move(details, new Vector2(0, list.rect.height));
+                Move(list, new Vector2(0, -detailHeight));
+            }
+            HideFrame(list.Find("window"));
+            HideFrame(details.Find("window"));
+            var dimmer = details.Find("filter")?.GetComponent<Image>();
+            if (dimmer != null) HideImage(dimmer);
+            foreach (var frame in tabs.GetComponentsInChildren<Image>(true))
+                if (IsFrame(frame)) HideImage(frame);
+
+            var titleSource = tabs.GetComponentInChildren<Text>();
+            float headerHeight = tabs.rect.height - 4f;
+            if (theme.SplitItemHeader)
+            {
+                float labelWidth = width * .17f;
+                float titleX = tabs.rect.center.x - (width - labelWidth) / 2f;
+                AddTitle(tabs, new Vector2(titleX, tabs.rect.center.y), new Vector2(labelWidth, headerHeight), "Items", titleSource, Color.white);
+                AddFrame(tabs, tabs.rect.center + new Vector2((labelWidth + 4f) / 2f, 0),
+                    new Vector2(width - labelWidth - 4f, headerHeight), "Inventory actions");
+            }
+            else
+            {
+                var tabsFrame = AddFrame(tabs, tabs.rect.center, new Vector2(width, headerHeight), "Inventory tabs");
+                Title(tabsFrame, false, "Items", titleSource);
+            }
+            AddFrame(details, details.rect.center, new Vector2(width, detailHeight - 4), "Item description");
+            AddFrame(list, list.rect.center, new Vector2(width, list.rect.height - 4), "Inventory list");
+        }
+
+        static void Config(RectTransform panel, FieldTheme theme)
+        {
+            float width = CenterWidePage(panel);
+            var sheet = Find(panel, "top_root");
+            if (sheet == null) return;
+            var list = sheet.Find("contents_root/command_list_root");
+            var help = sheet.Find("description_root");
+            HideFrame(list?.Find("window"));
+            HideFrame(help?.Find("window"));
+            var frame = AddFrame(sheet, sheet.rect.center, new Vector2(width, sheet.rect.height), "Configuration sheet");
+            var source = sheet.GetComponentInChildren<Text>();
+            switch (theme.ConfigurationHeader)
+            {
+                case ConfigHeader.Centered:
+                    AddTitle(frame, new Vector2(0, frame.rect.yMax - 6), new Vector2(width * .55f, 92), "Configuration", source, Color.white);
+                    break;
+                case ConfigHeader.Corner:
+                    AddTitle(frame, new Vector2(frame.rect.xMax - width * .115f, frame.rect.yMax - 6),
+                        new Vector2(width * .25f, 78), "Config", source, Color.white);
+                    break;
+                default:
+                    Title(frame, true, "Config", source);
+                    break;
+            }
+
+            var rows = list?.GetComponentInChildren<VerticalLayoutGroup>();
+            if (rows != null && rows.spacing > 24f)
+            {
+                float spacing = rows.spacing;
+                undo.Add(() =>
+                {
+                    if (rows == null) return;
+                    rows.spacing = spacing;
+                    LayoutRebuilder.MarkLayoutForRebuild(Rect(rows.transform));
+                });
+                rows.spacing = 24f;
+                LayoutRebuilder.MarkLayoutForRebuild(Rect(rows.transform));
+            }
+        }
+
+        static void Title(RectTransform frame, bool right, string value, Text source)
+        {
+            AddTitle(frame, new Vector2(right ? frame.rect.xMax - 95 : frame.rect.xMin + 95, frame.rect.yMax - 45),
+                new Vector2(160, 65), value, source, new Color(.55f, .95f, .98f));
+        }
+
+        static void AddTitle(RectTransform parent, Vector2 center, Vector2 size, string value, Text source, Color color)
+        {
+            var badge = AddFrame(parent, center, size, value + " title", front: true);
+            var go = new GameObject("Title");
+            go.layer = badge.gameObject.layer;
+            var rect = go.AddComponent<RectTransform>();
+            rect.SetParent(badge, false);
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.offsetMin = rect.offsetMax = Vector2.zero;
+            var text = go.AddComponent<Text>();
+            text.font = source != null ? source.font : Font.GetDefault();
+            text.fontSize = 34;
+            text.alignment = TextAnchor.MiddleCenter;
+            text.raycastTarget = false;
+            text.color = color;
+            text.text = value;
+        }
+        static void Move(RectTransform rect, Vector2 shift)
+        {
+            if (rect == null) return;
+            var before = rect.anchoredPosition;
+            undo.Add(() => { if (rect != null) rect.anchoredPosition = before; });
+            rect.anchoredPosition = before + shift;
+        }
+
+        static void HideFrame(Transform root)
+        {
+            if (root == null) return;
+            foreach (var image in root.GetComponentsInChildren<Image>(true))
+                if (IsFrame(image)) HideImage(image);
+        }
+
+        static void BringInFront(Transform front, Transform back)
+        {
+            if (front == null || back == null || front.parent != back.parent) return;
+            int index = front.GetSiblingIndex();
+            int behind = back.GetSiblingIndex();
+            if (index >= behind) return;
+            undo.Add(() => { if (front != null) front.SetSiblingIndex(index); });
+            front.SetSiblingIndex(behind);
+        }
+
+        static bool IsFrame(Image image) => image != null && BattleWindowStyle.IsWindowSprite(image.sprite);
+
+        static void HideImage(Image image)
+        {
+            if (!image.enabled) return;
+            undo.Add(() => { if (image != null) image.enabled = true; });
+            image.enabled = false;
+        }
+
+        static RectTransform AddFrame(RectTransform parent, Vector2 center, Vector2 size, string name, bool front = false)
+        {
+            var go = new GameObject("Battle Options · " + name);
+            go.layer = parent.gameObject.layer;
+            var rect = go.AddComponent<RectTransform>();
+            rect.SetParent(parent, false);
+            go.AddComponent<LayoutElement>().ignoreLayout = true;
+            if (!front) rect.SetAsFirstSibling();
+            rect.anchorMin = rect.anchorMax = parent.pivot;
+            rect.anchoredPosition = center;
+            rect.sizeDelta = size;
+            BattleWindowStyle.DrawFrame(rect);
+            undo.Add(() => { if (go != null) { go.SetActive(false); UnityEngine.Object.Destroy(go); } });
+            return rect;
+        }
+
+        static void Restore()
+        {
+            for (int i = undo.Count - 1; i >= 0; i--) undo[i]();
+            undo.Clear();
+            owner = null;
+            screen = null;
+            command = enemy = party = null;
+            battleAnchor = null;
+            enemyContent = null;
+            battleInfo = null;
+        }
+
+        internal static void Reset() => Restore();
+
+        internal static string Status() => screen != "Classic Split"
+            ? $"layout {screen ?? "default"}"
+            : $"layout {screen}; battle menu {battleInfo.stateMachine?.Current}; " +
+              $"commands in front {CommandsFront}; enemy list {(CoversEnemy ? "covered" : "clear")}; " +
+              $"panels aligned {(command != null && enemy != null && Vector3.Distance(command.TransformPoint(command.rect.center), enemy.TransformPoint(enemy.rect.center)) < .05f)}; command placement {placement}";
+    }
+}

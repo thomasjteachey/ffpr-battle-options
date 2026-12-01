@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "id": "example.amber",
+  "name": "Amber Windows",
+  "frame": {
+    "top": "#674421",
+    "bottom": "#1B100A",
+    "highlight": "#FFE6AB",
+    "shadow": "#56422F",
+    "radius": 14,
+    "thickness": 12,
+    "bands": 12
+  },
+  "battle": {
+    "command": "LeftOverlay",
+    "enemyWidth": 0.42,
+    "height": 1.12
+  },
+  "field": {
+    "rosterWidth": 0.73,
+    "splitCounters": false
+  }
+}
