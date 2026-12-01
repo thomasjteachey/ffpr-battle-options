@@ -4,6 +4,13 @@ using Last.Battle;
 using Last.Data.Master;
 using Last.Management;
 using PrKit;
+#if FF1_BUILD
+using NewGameParty = Serial.FF1.UI.KeyInput.NewGameWindowController;
+#elif FF2_BUILD
+using NewGameParty = Serial.FF2.UI.KeyInput.NewGameWindowController;
+#elif FF3_BUILD
+using NewGameParty = Serial.FF3.UI.KeyInput.NewGameWindowController;
+#endif
 
 namespace BattleOptions
 {
@@ -121,6 +128,37 @@ namespace BattleOptions
                     title.SetCommand(Last.Defaine.TitleCommandId.Config, Last.UI.KeyInput.TitleWindowController.State.Select, false, true);
                     return "Config opened";
                 }
+                if (args.Length >= 1 && args[0] == "newgame")
+                {
+                    var title = UnityEngine.Object.FindObjectOfType<Last.UI.KeyInput.TitleWindowController>();
+                    if (title == null) return "no title screen";
+                    title.SetCommand(Last.Defaine.TitleCommandId.NewGame, Last.UI.KeyInput.TitleWindowController.State.Select, false, true);
+                    return "New Game selected";
+                }
+#if FF1_BUILD || FF2_BUILD || FF3_BUILD
+                if (args.Length >= 1 && args[0] == "newparty")
+                {
+                    var party = UnityEngine.Object.FindObjectOfType<NewGameParty>();
+                    var selected = party?.SelectedDataList;
+                    if (selected == null || selected.Count == 0) return "no new game party setup";
+                    if (args.Length > 1 && args[1] == "confirm")
+                    {
+                        var accept = party.popup?.OnPositiveAction;
+                        if (accept == null) return "waiting for new game confirmation";
+                        accept.Invoke();
+                        return "confirmed new game party";
+                    }
+                    for (int i = 0; i < selected.Count; i++)
+                    {
+                        var member = selected[i];
+                        if (member != null && string.IsNullOrWhiteSpace(member.CharacterName)) member.CharacterName = $"Probe{i + 1}";
+                    }
+                    if (!party.IsSelectedAllNames()) return "new game party names not ready";
+                    party.CharacterContentUpdate();
+                    party.SetNextState(NewGameParty.State.StartPopup);
+                    return "new game party ready to confirm";
+                }
+#endif
                 if (args.Length >= 1 && (args[0] == "camp" || args[0] == "campclose"))
                 {
                     var main = UnityEngine.Object.FindObjectOfType<global::MainGame>();
