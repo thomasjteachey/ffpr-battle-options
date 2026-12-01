@@ -28,7 +28,7 @@ namespace BattleOptions
     public class Plugin : BasePlugin
     {
         public const string Guid = "prmod.battleoptions";
-        public const string Version = "0.4.20";
+        public const string Version = "0.4.21";
         internal static FeatureHost Features;
 
         public override void Load()
@@ -73,6 +73,7 @@ namespace BattleOptions
             Features.Add(new EnemyInfo());   // after EnemyAtb: its panel goes in that root
             Features.Add(new EnemyGlow());   // Stop / Slow / Haste outlines on enemies
             Features.Add(new BattleWindowStyle());
+            Features.Add(new ClassicMenuInput());
             Features.Add(new SmoothWalk());  // a fix, not a setting: the field walk's stutter
             Features.Add(new SnesArt());     // each game's bundled original sprites (SnesArt.cs)
             Features.ApplyAll();

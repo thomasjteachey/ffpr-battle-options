@@ -37,7 +37,7 @@ namespace BattleOptions
             var field = active && battle == null ? ClassicMenuLayout.CampRoot() : null;
             ClassicMenuLayout.Refresh(battle, field, theme);
             var parent = battle ?? field;
-            if (refresh || !active) RetroMenuFonts.Refresh(parent, font);
+            RetroMenuFonts.Select(parent, font);
             if (!enabled || parent == null)
             {
                 if (changed.Count != 0) Restore();
