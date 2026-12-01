@@ -167,7 +167,7 @@ namespace BattleOptions
             {
                 int t = TypeOf(__0);
                 if (t == BattleMode) ModeChoices(__instance, __0);
-                else if (t == SnesBackgroundsType) BackgroundChoices(__0);
+                else if (t == SnesBackgroundsType) OnOff(__0, Settings.BackgroundMode == Settings.BackgroundOn);
                 else if (Ours(t)) OnOff(__0, OurRows[OurRow(t)].Entry().Value);
             }
             catch (Exception e) { Hooks.WarnOnce("config.names", e); }
@@ -181,18 +181,6 @@ namespace BattleOptions
             names.Add(Words.Off);   // the game's order for On/Off rows: Off 0, On 1
             names.Add(Words.On);
             r.targetIndex = on ? 1 : 0;
-            r.SetArrowChangeText(names[r.targetIndex]);
-        }
-
-        static void BackgroundChoices(Row r)
-        {
-            var names = r.NameList;
-            if (names == null) return;
-            names.Clear();
-            names.Add(Words.Off);
-            names.Add(Words.On);
-            names.Add(Words.Cropped);
-            r.targetIndex = Settings.BackgroundMode;
             r.SetArrowChangeText(names[r.targetIndex]);
         }
 
