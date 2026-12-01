@@ -19,9 +19,11 @@ namespace BattleOptions
         static readonly Dictionary<string, Texture2D> textures = new Dictionary<string, Texture2D>(StringComparer.OrdinalIgnoreCase);
         static SpriteRenderer renderer;
         static Sprite original, replacement;
+        static Texture2D expandedTexture;
         static int frames, activeWidth, activeMode;
         static bool formationHooked, formationReady;
         const float PartySpacing = 0.72f;
+        const int StagePixels = 288;
 
         // Stored once when the native formation is built. The game's animator and effects
         // then read the same transforms as the camera, gauges and targeting cursors.
@@ -44,7 +46,7 @@ namespace BattleOptions
         public static void FormationReady()
         {
             formationReady = true;
-            if (Mode != Settings.BackgroundOff) PrepareBackdrop(SnesArt.BattleArtFolder, StageWidth(), "formation setup");
+            if (Mode != Settings.BackgroundOff) PrepareBackdrop(SnesArt.BattleArtFolder, "formation setup");
         }
 
         public static void PlayerCreated(BattleSpriteEntity __0)
@@ -108,16 +110,18 @@ namespace BattleOptions
         // The battle camera shows 216 world units vertically. On a 16:10 screen
         // its target can still be 384px wide, while the compositor shows only
         // 346px. Fit the displayed width, not the wider camera target.
-        static int VisibleStageWidth()
+        static int VisibleStageWidth(SpriteRenderer target)
         {
             float aspect = Screen.height > 0 ? (float)Screen.width / Screen.height : 16f / 9f;
+            float scale = target != null ? Mathf.Abs(target.transform.lossyScale.x) : 1f;
+            if (scale < 0.001f) scale = 1f;
             foreach (var camera in Camera.allCameras)
                 if (camera != null && camera.name == "CameraBattle" && camera.orthographic)
                 {
                     float width = 2f * camera.orthographicSize * aspect;
-                    return Mathf.Max(1, Mathf.RoundToInt(camera.pixelWidth > 0 ? Mathf.Min(camera.pixelWidth, width) : width));
+                    return Mathf.Max(1, Mathf.RoundToInt((camera.pixelWidth > 0 ? Mathf.Min(camera.pixelWidth, width) : width) / scale));
                 }
-            return Mathf.RoundToInt(216f * aspect);
+            return Mathf.RoundToInt(216f * aspect / scale);
         }
 
         // The previous 4:3 framing trimmed more of the staged picture on wider displays.
@@ -127,13 +131,12 @@ namespace BattleOptions
             return Mathf.Clamp(Mathf.RoundToInt(288f - 35f * (aspect - 1.6f)), 260, 288);
         }
 
-        static int StageWidth() => Mode == Settings.BackgroundCropped ? CroppedStageWidth() : VisibleStageWidth();
+        static int StageWidth(SpriteRenderer target) => Mode == Settings.BackgroundCropped ? CroppedStageWidth() : VisibleStageWidth(target);
 
         internal static void Update(string folder)
         {
             if (Mode == Settings.BackgroundOff) { if (replacement != null) Off(); return; }
-            int visibleWidth = StageWidth();
-            if (renderer != null && renderer.sprite == replacement && activeWidth == visibleWidth && activeMode == Mode) return;
+            if (renderer != null && renderer.sprite == replacement && activeWidth == StageWidth(renderer) && activeMode == Mode) return;
             if (++frames % 10 != 1) return;
             if (BattlePlugManager.Instance()?.IsBattle() != true)
             {
@@ -142,18 +145,22 @@ namespace BattleOptions
                 return;
             }
             if (formationHooked && !formationReady) return;
-            PrepareBackdrop(folder, visibleWidth, "battle update");
+            PrepareBackdrop(folder, "battle update");
         }
 
-        static void PrepareBackdrop(string folder, int visibleWidth, string when)
+        static void PrepareBackdrop(string folder, string when)
         {
             try
             {
                 var bg = Object.FindObjectOfType<BattleBackgroundController>();
                 var next = bg?.GetSpriteObj()?.GetComponentInChildren<SpriteRenderer>(true);
                 if (next == null) { Off(); return; }
+                int visibleWidth = StageWidth(next);
                 if (next == renderer && next.sprite == replacement && activeWidth == visibleWidth && activeMode == Mode) return;
-                Off();
+                // A mode change keeps the same formation. Moving every actor out and
+                // back leaves stale enemy/status images in the battle target.
+                if (next == renderer) ClearSprite();
+                else Off();
                 var sprite = next.sprite;
                 if (sprite == null || !sprite.name.StartsWith($"BG_FF{(int)Game.Current}_", StringComparison.OrdinalIgnoreCase)) return;
                 var name = sprite.name.ToLowerInvariant();
@@ -169,19 +176,14 @@ namespace BattleOptions
                     textures[file] = tex;
                 }
                 var rect = sprite.rect;
-                // The PNG contains the entire SNES picture in a centered 288px strip.
-                // On scales the complete strip uniformly to the displayed battle width.
-                // Cropped keeps the previous narrow stage and trims its sides.
-                const int stageWidth = 288, stageTop = 20;
-                if (tex.width < stageWidth || tex.height <= stageTop) throw new InvalidDataException("bad background frame");
+                // The centered strip contains the entire picture. On reflects the
+                // side columns at the same pixel scale. Cropped draws an opaque
+                // black matte to cover every pixel outside the narrow picture.
+                if (tex.width < StagePixels || tex.height != 256) throw new InvalidDataException("bad background frame");
                 bool cropped = Mode == Settings.BackgroundCropped;
-                float pixelsPerUnit = cropped ? sprite.pixelsPerUnit : sprite.pixelsPerUnit * stageWidth / visibleWidth;
-                float pictureTop = (rect.height - sprite.pivot.y - stageTop) / sprite.pixelsPerUnit;
-                float pivotY = cropped ? sprite.pivot.y / rect.height :
-                    (tex.height - stageTop - pictureTop * pixelsPerUnit) / tex.height;
-                int sourceWidth = cropped ? visibleWidth : stageWidth;
-                var made = Sprite.Create(tex, new Rect((tex.width - sourceWidth) / 2f, 0, sourceWidth, tex.height),
-                    new Vector2(0.5f, pivotY), pixelsPerUnit, 0, SpriteMeshType.FullRect);
+                var picture = cropped && visibleWidth == StagePixels ? tex : MakePicture(tex, visibleWidth, cropped);
+                var made = Sprite.Create(picture, new Rect(0, 0, picture.width, picture.height),
+                    new Vector2(0.5f, sprite.pivot.y / rect.height), sprite.pixelsPerUnit, 0, SpriteMeshType.FullRect);
                 made.name = sprite.name;
                 made.hideFlags = HideFlags.HideAndDontSave;
                 renderer = next;
@@ -193,22 +195,82 @@ namespace BattleOptions
                 PlaceFormation();
                 Status = cropped
                     ? $"{sprite.name}: SNES picture cropped to {visibleWidth}px stage; {layout.Count} actors placed at {when}"
-                    : $"{sprite.name}: SNES picture fills {visibleWidth}px battle width at original aspect; {layout.Count} actors placed at {when}";
+                    : $"{sprite.name}: SNES picture covers {visibleWidth}px battle width without scaling; {layout.Count} actors placed at {when}";
                 Kit.Info($"[snes background] {Status}");
             }
             catch (Exception e) { Status = $"error: {e.Message}"; Kit.Warn($"[snes background] {e}"); Off(); }
+        }
+
+        static Texture2D MakePicture(Texture2D source, int visibleWidth, bool cropped)
+        {
+            int width = cropped ? source.width : Math.Max(visibleWidth, StagePixels);
+            // Even widths keep the texture and the centered picture on whole pixels.
+            width += width % 2;
+            int left = (width - StagePixels) / 2;
+            int stageLeft = (source.width - StagePixels) / 2;
+            int cropLeft = (width - visibleWidth) / 2;
+            int cropRight = cropLeft + visibleWidth;
+            var input = source.GetPixels32();
+            var output = new Color32[width * source.height];
+            var black = new Color32(0, 0, 0, 255);
+            for (int y = 0; y < source.height; y++)
+                for (int x = 0; x < width; x++)
+                {
+                    if (cropped && (x < cropLeft || x >= cropRight))
+                    {
+                        output[y * width + x] = black;
+                        continue;
+                    }
+                    int folded = ((x - left) % (StagePixels * 2) + StagePixels * 2) % (StagePixels * 2);
+                    int sx = stageLeft + (folded < StagePixels ? folded : StagePixels * 2 - 1 - folded);
+                    output[y * width + x] = input[y * source.width + sx];
+                }
+            expandedTexture = new Texture2D(width, source.height, TextureFormat.RGBA32, false)
+            { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.HideAndDontSave };
+            expandedTexture.SetPixels32(output);
+            expandedTexture.Apply(false, true);
+            return expandedTexture;
         }
 
         internal static void Off()
         {
             foreach (var (actor, offset) in layout) Translate(actor, -offset);
             layout.Clear();
+            ClearSprite();
+        }
+
+        static void ClearSprite()
+        {
             if (renderer != null && renderer.sprite == replacement) renderer.sprite = original;
+            if (replacement != null) ClearBattleTargets();
             if (replacement != null) Object.Destroy(replacement);
+            if (expandedTexture != null) Object.Destroy(expandedTexture);
             renderer = null;
             activeWidth = 0;
             activeMode = Settings.BackgroundOff;
             original = replacement = null;
+            expandedTexture = null;
+        }
+
+        static void ClearBattleTargets()
+        {
+            var was = RenderTexture.active;
+            int cleared = 0;
+            try
+            {
+                foreach (var camera in Camera.allCameras)
+                {
+                    if (camera == null || (camera.name != "CameraBattle" && camera.name != "CameraBattlebackGround")) continue;
+                    var target = camera.targetTexture;
+                    if (target == null || !target.IsCreated()) continue;
+                    RenderTexture.active = target;
+                    GL.Clear(true, true, Color.clear);
+                    cleared++;
+                }
+            }
+            catch (Exception e) { Kit.Warn($"[snes background] cannot clear battle target: {e.Message}"); }
+            finally { RenderTexture.active = was; }
+            Kit.Info($"[snes background] cleared {cleared} battle targets on mode change");
         }
 
         internal static string Describe() => $"SNES background: mode {Mode}, {Status}, fighter spacing {PartySpacing:0.00}, " +
