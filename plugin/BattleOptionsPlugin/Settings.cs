@@ -15,7 +15,7 @@ namespace BattleOptions
     {
         internal static ConfigFile File;
         internal static ConfigEntry<bool> Pause, CastBars, EnemyAtb, EnemyHp, EnemyMp, EnemyStatus, EnemyElements, EnemyItems, EnemyGlow, FreeRespec;
-        internal static ConfigEntry<bool> SnesArt, SnesParty, SnesEnemies, SnesTiles, ExternalSnesPacks, SnesBattleUi, LegacySnesBackgrounds;
+        internal static ConfigEntry<bool> SnesArt, SnesParty, SnesEnemies, SnesTiles, SnesBattleUi, LegacySnesBackgrounds;
         internal static ConfigEntry<int> SnesBackgroundMode;
         internal static ConfigEntry<MenuFont> RetroMenuFont;
         internal static ConfigEntry<string> InterfaceStyle;
@@ -56,8 +56,6 @@ namespace BattleOptions
                 "Original SNES enemy sprites. Config menu: SNES Enemy Sprites.");
             SnesTiles = cfg.Bind("Settings", "SnesTiles", false,
                 "Original SNES tile art for field maps and overworlds. Config menu: SNES Tiles.");
-            ExternalSnesPacks = cfg.Bind("Settings", "ExternalSnesPacks", true,
-                "Prefer imported graphics. Changes to Magicite sprite packs take effect after restarting the game.");
             SnesBattleUi = cfg.Bind("Settings", "SnesBattleUi", false,
                 "Legacy SNES Menus setting. It initializes InterfaceStyle on upgrade.");
             InterfaceStyle = cfg.Bind("Settings", "InterfaceStyle",
@@ -117,14 +115,12 @@ namespace BattleOptions
         internal const string SnesPartyName = "SNES Party Sprites";
         internal const string SnesEnemiesName = "SNES Enemy Sprites";
         internal const string SnesTilesName = "SNES Tiles";
-        internal const string ExternalSnesPacksName = "External SNES Packs";
         internal const string SnesBackgroundsName = "SNES Battle Backgrounds";
         internal const string InterfaceStyleName = "Interface Style";
         internal const string MenuFontName = "Menu Font";
         internal const string SnesPartyHelp = "Show original SNES party sprites in battle and on the field, plus portraits where available.";
         internal const string SnesEnemiesHelp = "Show original SNES enemy sprites in battle.";
         internal const string SnesTilesHelp = "Use original SNES tile art on field maps and the overworld.";
-        internal const string ExternalSnesPacksHelp = "Use imported packs with the enabled SNES graphics options. Restart the game to apply sprite pack changes.";
         internal const string SnesBackgroundsHelp = "Show the full SNES battle background as supplied.";
         internal const string InterfaceStyleHelp = "Choose the Pixel Remaster interface, a classic FFIV, FFV or FFVI style, or an installed interface pack.";
         internal const string MenuFontHelp = "Current uses the game's active font pack. The other choices use bundled SNES, NES, Advance, DS or modern pixel fonts.";
