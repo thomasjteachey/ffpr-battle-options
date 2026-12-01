@@ -54,6 +54,28 @@ namespace BattleOptions
                     return $"test freeze {args[1]}: time scale {UnityEngine.Time.timeScale}";
                 }
                 if (args.Length >= 2 && args[0] == "walkfix") { SmoothWalk.On = args[1] == "on"; return $"smooth walking {(SmoothWalk.On ? "on" : "off")}"; }
+#if FF4_BUILD
+                if (args.Length == 1 && args[0] == "testjoinrydia")
+                {
+                    Last.Interpreter.Instructions.SystemCall.Current.JoinCharacter(4, -1, (Last.Defaine.User.CorpsId)1, true, false);
+                    return "Rydia joined for isolated test";
+                }
+                if (args.Length == 1 && args[0] == "testkorydia")
+                {
+                    var units = BattlePlugManager.Instance()?.GetPlayerUnits();
+                    if (units == null) return "error: no battle";
+                    var names = new List<string>();
+                    foreach (var unit in units)
+                    {
+                        if (unit != null) names.Add(unit.GetOwnedCharacterData()?.Name ?? "?");
+                        if (unit == null || unit.GetOwnedCharacterData()?.Name != "Rydia") continue;
+                        unit.BattleUnitDataInfo.Parameter.CurrentHP = 0;
+                        BattlePlugManager.Instance().BattleConditionController.InterruptAddCondition(unit, Last.Defaine.ConditionType.UnableFight);
+                        return "Rydia KO in battle";
+                    }
+                    return "error: Rydia not in battle; players " + string.Join(", ", names);
+                }
+#endif
                 if (args.Length >= 1 && args[0] == "menu") return ConfigMenu.Describe();
                 if (args.Length >= 1 && args[0] == "snesmap")
                 {

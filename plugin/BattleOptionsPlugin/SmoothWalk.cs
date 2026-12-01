@@ -338,7 +338,7 @@ namespace BattleOptions
 
         // --- test: the player's position each frame ("bo walk <frames>", then "bo walk") ----------
 
-        struct Frame { public int F, N; public float Dt, X, Y, Timer, Time, CamX, CamY; public Vector3[] Cams; }
+        struct Frame { public int F, N; public float Dt, X, Y, Timer, Time, CamX, CamY; public Vector3[] Cams; public string Sprite, Texture; }
         static readonly List<Frame> log = new List<Frame>();
         static int logLeft;
         // every enabled camera, by name (the field draws through several: main, tile map, render texture);
@@ -361,6 +361,14 @@ namespace BattleOptions
             var cam = Camera.main;
             var c = cam != null ? cam.transform.position : Vector3.zero;
             var cams = new Vector3[8];
+            string sprite = "none", texture = "none";
+            foreach (var sr in p.GetComponentsInChildren<SpriteRenderer>(true))
+            {
+                if (sr == null || sr.sprite == null || sr.gameObject.name != "VisualInstanceBody") continue;
+                sprite = sr.sprite.name;
+                texture = sr.sprite.texture?.name ?? "none";
+                break;
+            }
             try
             {
                 if (camNames.Count == 0)
@@ -374,7 +382,7 @@ namespace BattleOptions
                 }
             }
             catch (Exception) { }
-            log.Add(new Frame { F = Time.frameCount, N = (int)Math.Round(Time.deltaTime * FrameRate()), Dt = Time.deltaTime, X = pos.x, Y = pos.y, Timer = p.moveTimer, Time = p.moveTime, CamX = c.x, CamY = c.y, Cams = cams });
+            log.Add(new Frame { F = Time.frameCount, N = (int)Math.Round(Time.deltaTime * FrameRate()), Dt = Time.deltaTime, X = pos.x, Y = pos.y, Timer = p.moveTimer, Time = p.moveTime, CamX = c.x, CamY = c.y, Cams = cams, Sprite = sprite, Texture = texture });
         }
 
         // each camera's move a frame on calm frames (px: frames), and its first moves
@@ -458,6 +466,15 @@ namespace BattleOptions
             float dtMin = float.MaxValue, dtMax = 0f;
             foreach (var f in log) { dtMin = Math.Min(dtMin, f.Dt); dtMax = Math.Max(dtMax, f.Dt); }
             if (log.Count > 0) sb.Append($"deltaTime {dtMin * 1000:0.00}-{dtMax * 1000:0.00} ms; first {log[0].X:0.##},{log[0].Y:0.##} last {log[log.Count - 1].X:0.##},{log[log.Count - 1].Y:0.##}\n");
+            var frames = new StringBuilder();
+            string previous = null;
+            foreach (var f in log)
+                if (f.Sprite != previous)
+                {
+                    frames.Append($"f{f.F}:{f.Sprite} ");
+                    previous = f.Sprite;
+                }
+            sb.Append($"sprite texture {(log.Count > 0 ? log[0].Texture : "none")}; sprite frames {frames}\n");
             DescribeCams(sb);
             for (int i = 0; i < Math.Min(log.Count, 24); i++)
             {
