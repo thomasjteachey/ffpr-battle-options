@@ -60,7 +60,7 @@ namespace BattleOptions
             catch (Exception) { return 0; }
         }
 
-        // Our On/Off rows, in menu order: type, setting, name, help, offered in this game
+        // Our rows, in menu order: type, boolean setting (null for the background mode), name, help, offered
         static (int Type, Func<BepInEx.Configuration.ConfigEntry<bool>> Entry, string Name, string Help, Func<bool> Offered)[] OurRows = new (int, Func<BepInEx.Configuration.ConfigEntry<bool>>, string, string, Func<bool>)[]
         {
             (CastBarsType, () => Settings.CastBars, Words.CastBarsName, Words.CastBarsHelp, () => CastBars.Offered),
@@ -75,7 +75,7 @@ namespace BattleOptions
             (SnesPartyType, () => Settings.SnesParty, Words.SnesPartyName, Words.SnesPartyHelp, () => SnesArt.Offered),
             (SnesEnemiesType, () => Settings.SnesEnemies, Words.SnesEnemiesName, Words.SnesEnemiesHelp, () => SnesArt.Offered),
             (SnesTilesType, () => Settings.SnesTiles, Words.SnesTilesName, Words.SnesTilesHelp, () => SnesArt.Offered && Game.Is(PrGame.FF6)),
-            (SnesBackgroundsType, () => Settings.SnesBackgrounds, Words.SnesBackgroundsName, Words.SnesBackgroundsHelp, () => SnesArt.BackgroundsOffered),
+            (SnesBackgroundsType, () => null, Words.SnesBackgroundsName, Words.SnesBackgroundsHelp, () => SnesArt.BackgroundsOffered),
         };
 
         static bool Ours(int type) => type >= CastBarsType && type <= SnesBackgroundsType;
@@ -121,7 +121,8 @@ namespace BattleOptions
             int sibling = anchor.transform.GetSiblingIndex(), at = anchorAt;
             var rows = new List<(int, string)>();
             foreach (var r in OurRows)
-                if (r.Offered()) rows.Add((r.Type, r.Entry().Definition.Key));
+                if (r.Offered()) rows.Add((r.Type, r.Type == SnesBackgroundsType
+                    ? Settings.SnesBackgroundMode.Definition.Key : r.Entry().Definition.Key));
             foreach (var (type, key) in rows)
             {
                 var go = UnityEngine.Object.Instantiate(source.gameObject, parent);
@@ -166,6 +167,7 @@ namespace BattleOptions
             {
                 int t = TypeOf(__0);
                 if (t == BattleMode) ModeChoices(__instance, __0);
+                else if (t == SnesBackgroundsType) BackgroundChoices(__0);
                 else if (Ours(t)) OnOff(__0, OurRows[OurRow(t)].Entry().Value);
             }
             catch (Exception e) { Hooks.WarnOnce("config.names", e); }
@@ -179,6 +181,18 @@ namespace BattleOptions
             names.Add(Words.Off);   // the game's order for On/Off rows: Off 0, On 1
             names.Add(Words.On);
             r.targetIndex = on ? 1 : 0;
+            r.SetArrowChangeText(names[r.targetIndex]);
+        }
+
+        static void BackgroundChoices(Row r)
+        {
+            var names = r.NameList;
+            if (names == null) return;
+            names.Clear();
+            names.Add(Words.Off);
+            names.Add(Words.On);
+            names.Add(Words.Cropped);
+            r.targetIndex = Settings.BackgroundMode;
             r.SetArrowChangeText(names[r.targetIndex]);
         }
 
@@ -221,6 +235,7 @@ namespace BattleOptions
                     if (pause || BnwNatb) KeepWait();
                     Settings.Set(Settings.Pause, pause);
                 }
+                else if (t == SnesBackgroundsType) Settings.Set(Settings.SnesBackgroundMode, __0.targetIndex);
                 else if (Ours(t)) Settings.Set(OurRows[OurRow(t)].Entry(), __0.targetIndex == 1);
             }
             catch (Exception e) { Hooks.WarnOnce("config.arrow", e); }

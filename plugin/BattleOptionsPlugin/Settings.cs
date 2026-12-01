@@ -13,7 +13,10 @@ namespace BattleOptions
     {
         internal static ConfigFile File;
         internal static ConfigEntry<bool> Pause, CastBars, EnemyAtb, EnemyHp, EnemyMp, EnemyStatus, EnemyElements, EnemyItems, EnemyGlow, FreeRespec;
-        internal static ConfigEntry<bool> SnesArt, SnesParty, SnesEnemies, SnesTiles, SnesBackgrounds;
+        internal static ConfigEntry<bool> SnesArt, SnesParty, SnesEnemies, SnesTiles, LegacySnesBackgrounds;
+        internal static ConfigEntry<int> SnesBackgroundMode;
+        internal const int BackgroundOff = 0, BackgroundOn = 1, BackgroundCropped = 2;
+        internal static int BackgroundMode => Math.Clamp(SnesBackgroundMode?.Value ?? BackgroundOff, BackgroundOff, BackgroundCropped);
 
         internal static void Bind(ConfigFile cfg)
         {
@@ -48,8 +51,11 @@ namespace BattleOptions
                 "Original SNES enemy sprites. Config menu: SNES Enemy Sprites.");
             SnesTiles = cfg.Bind("Settings", "SnesTiles", false,
                 "Original SNES field map tiles (FF VI preview). Config menu: SNES Tiles.");
-            SnesBackgrounds = cfg.Bind("Settings", "SnesBattleBackgrounds", false,
-                "Original SNES battle backgrounds (preview). Config menu: SNES Battle Backgrounds.");
+            LegacySnesBackgrounds = cfg.Bind("Settings", "SnesBattleBackgrounds", false,
+                "Legacy SNES battle background switch. The SNES Battle Backgrounds mode replaces this setting.");
+            SnesBackgroundMode = cfg.Bind("Settings", "SnesBattleBackgroundMode",
+                LegacySnesBackgrounds.Value ? BackgroundOn : BackgroundOff,
+                "SNES Battle Backgrounds: 0 Off, 1 On (full battle width), 2 Cropped (original narrow stage).");
             PublishFreeRespec();
             FreeRespec.SettingChanged += (_, __) => PublishFreeRespec();
         }
@@ -61,6 +67,15 @@ namespace BattleOptions
         {
             if (entry == null || entry.Value == value) return;
             if (TestRun.Running) File.SaveOnConfigSet = false;   // a test run writes nothing of the player's
+            entry.Value = value;
+            Kit.Info($"[settings] {entry.Definition.Key} = {value}{(TestRun.Running ? " (test run: not saved)" : "")}");
+        }
+
+        internal static void Set(ConfigEntry<int> entry, int value)
+        {
+            value = Math.Clamp(value, BackgroundOff, BackgroundCropped);
+            if (entry == null || entry.Value == value) return;
+            if (TestRun.Running) File.SaveOnConfigSet = false;
             entry.Value = value;
             Kit.Info($"[settings] {entry.Definition.Key} = {value}{(TestRun.Running ? " (test run: not saved)" : "")}");
         }
@@ -96,7 +111,8 @@ namespace BattleOptions
         internal const string SnesPartyHelp = "Show original SNES party sprites in battle and on the field, plus portraits where available.";
         internal const string SnesEnemiesHelp = "Show original SNES enemy sprites in battle.";
         internal const string SnesTilesHelp = "Preview original SNES field tiles where a matching map is available. World maps are still in development.";
-        internal const string SnesBackgroundsHelp = "Preview original SNES battle backdrops at their original proportions.";
+        internal const string SnesBackgroundsHelp = "On fills the battle width at the original proportions. Cropped keeps the narrower SNES stage.";
+        internal const string Cropped = "Cropped";
         internal const string FreeRespecHelp ="On an esper's EL row, press Shortcut twice to refund every EL that character has spent, for free, and spend them again.";
 
         internal static string On => Msg("MENU_CONFIG_ITEMS_DETAIL_OPTION_1", "On");

@@ -28,7 +28,7 @@ namespace BattleOptions
     public class Plugin : BasePlugin
     {
         public const string Guid = "prmod.battleoptions";
-        public const string Version = "0.4.10";
+        public const string Version = "0.4.11";
         internal static FeatureHost Features;
 
         public override void Load()
@@ -86,7 +86,7 @@ namespace BattleOptions
             Lap("hooks");
             AddComponent<BattleOptionsRunner>();
             Lap("runner");
-            Kit.Info($"[settings] Pause {Settings.Pause.Value}, Cast Bars {Settings.CastBars.Value}, Enemy ATB {Settings.EnemyAtb.Value}, Enemy HP {Settings.EnemyHp.Value}, Enemy MP {Settings.EnemyMp.Value}, Status {Settings.EnemyStatus.Value}, Weaknesses {Settings.EnemyElements.Value}, Steal/Drop {Settings.EnemyItems.Value}, Status Glow {Settings.EnemyGlow.Value}, Free EL Respec {Settings.FreeRespec.Value}, SNES Party {Settings.SnesParty.Value}, SNES Enemies {Settings.SnesEnemies.Value}, SNES Tiles {Settings.SnesTiles.Value}, SNES Backgrounds {Settings.SnesBackgrounds.Value}");
+            Kit.Info($"[settings] Pause {Settings.Pause.Value}, Cast Bars {Settings.CastBars.Value}, Enemy ATB {Settings.EnemyAtb.Value}, Enemy HP {Settings.EnemyHp.Value}, Enemy MP {Settings.EnemyMp.Value}, Status {Settings.EnemyStatus.Value}, Weaknesses {Settings.EnemyElements.Value}, Steal/Drop {Settings.EnemyItems.Value}, Status Glow {Settings.EnemyGlow.Value}, Free EL Respec {Settings.FreeRespec.Value}, SNES Party {Settings.SnesParty.Value}, SNES Enemies {Settings.SnesEnemies.Value}, SNES Tiles {Settings.SnesTiles.Value}, SNES Backgrounds {Settings.BackgroundMode}");
             Kit.Info($"[load] {clock.Elapsed.TotalSeconds:0.00} s (ms: {string.Join(", ", laps)})");
         }
     }

@@ -21,13 +21,14 @@ namespace BattleOptions
     //   bo find <name>         the monster parties with a monster of that name
     //   bo walk <frames>       record the field player's position for that many frames; bo walk: the record
     //   bo walkfix <on|off>    smooth walking off/on for this run (a before/after; players always have it)
+    //   bo snesbg <enable|cropped|disable>  choose the SNES background framing
     static class TestCommands
     {
         internal static void Register()
         {
             if (SnesArt.Offered) ArtHarness.Register("boart", "SNES Graphics'");   // the kit's ArtSwap inspector
             if (Game.Current == PrGame.FF6) Ff6Probes();   // units / unithp / cond / act (battle_options_test --hp --act)
-            Harness.Register("bo", Run, "bo [set <pause|cast|enemy|hp|mp|status|glow|weak|items|respec|snes> <on|off> | snes | snesmap [pr|snes|redo] | walk [frames] | walkfix <on|off> | menu | open | cfg | layout | enemies | info | elements | addstatus [id] | auto | where | battle <party> | find <name>]: Battle Options' state");
+            Harness.Register("bo", Run, "bo [set <pause|cast|enemy|hp|mp|status|glow|weak|items|respec|snes> <on|off> | set snesbackgrounds <off|on|cropped> | snesbg <enable|cropped|disable> | snes | snesmap [pr|snes|redo] | walk [frames] | walkfix <on|off> | menu | open | cfg | layout | enemies | info | elements | addstatus [id] | auto | where | battle <party> | find <name>]: Battle Options' state");
         }
 
         // the kit's FF VI battle probes; its own method, so FF IV / V never JIT the FF VI types
@@ -57,8 +58,9 @@ namespace BattleOptions
                 {
                     if (args.Length > 1 && args[1] == "bodies") return SnesBattleBg.DescribeBodies();
                     if (args.Length > 1 && args[1] == "cursors") return SnesBattleBg.DescribeCursors();
-                    if (args.Length > 1 && args[1] == "enable") Settings.Set(Settings.SnesBackgrounds, true);
-                    if (args.Length > 1 && args[1] == "disable") { Settings.Set(Settings.SnesBackgrounds, false); SnesBattleBg.Enabled = false; SnesBattleBg.Off(); }
+                    if (args.Length > 1 && args[1] == "enable") Settings.Set(Settings.SnesBackgroundMode, Settings.BackgroundOn);
+                    if (args.Length > 1 && args[1] == "cropped") Settings.Set(Settings.SnesBackgroundMode, Settings.BackgroundCropped);
+                    if (args.Length > 1 && args[1] == "disable") { Settings.Set(Settings.SnesBackgroundMode, Settings.BackgroundOff); SnesBattleBg.Mode = Settings.BackgroundOff; SnesBattleBg.Off(); }
                     return DescribeBattleBackground() + "; " + SnesBattleBg.Describe();
                 }
                 if (args.Length >= 1 && args[0] == "snes") return args.Length > 1 && args[1] == "bodies" ? SnesArt.DescribeBodies() : args.Length > 1 && args[1] == "screen" ? ArtSwap.DescribeScreen() : SnesArt.Describe();
@@ -161,7 +163,11 @@ namespace BattleOptions
                     else if (args[1] == "snesparty") Settings.Set(Settings.SnesParty, on);
                     else if (args[1] == "snesenemies") Settings.Set(Settings.SnesEnemies, on);
                     else if (args[1] == "snestiles") Settings.Set(Settings.SnesTiles, on);
-                    else if (args[1] == "snesbackgrounds") Settings.Set(Settings.SnesBackgrounds, on);
+                    else if (args[1] == "snesbackgrounds")
+                    {
+                        if (args[2] != "on" && args[2] != "off" && args[2] != "cropped") return "set snesbackgrounds on|off|cropped";
+                        Settings.Set(Settings.SnesBackgroundMode, args[2] == "cropped" ? Settings.BackgroundCropped : on ? Settings.BackgroundOn : Settings.BackgroundOff);
+                    }
                     else return "set what? pause, cast, enemy, hp, mp, status, weak, items, respec, snesparty, snesenemies, snestiles or snesbackgrounds";
                 }
                 return State();
