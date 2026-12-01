@@ -27,10 +27,10 @@ namespace BattleOptions
         static Dictionary<int, SnesMapBuild.Map> bundle;   // no ROM: snes_art/maps.bin (the zip's)
         static System.Threading.Tasks.Task loading;
         static Dictionary<int, int[]> table;
+        static readonly Dictionary<int, (int Width, int Height)> reviewed = new();
         static bool ready;
         internal static bool ShowPr;               // harness: the PR's tiles back for a before/after (bo snesmap pr|snes)
-        // off for players again since 0.4.6 (the user, after a Deck screenshot full of holes and wrong tiles: "undo the map tiles on the battle options snes graphics");
-        // 0.4.5 had them on. Tests: bo snesmap enable|disable
+        static bool previewUnreviewed;             // harness only, to capture a candidate before allowing it
         internal static bool Enabled = false;
 
         // placed state
@@ -84,14 +84,35 @@ namespace BattleOptions
                     Kit.Warn($"[snes maps] {Status}");
                     return;
                 }
+                ReadReviewedLayouts(t);
                 rom = unheadered;
                 bundle = packed;
                 table = t;
                 ready = true;
-                Status = $"{t.Count} PR maps ready ({(rom != null ? "ROM" : "bundled maps")} checked in {clock.ElapsedMilliseconds} ms)";
+                Status = $"{t.Count} PR maps catalogued, {reviewed.Count} field layouts reviewed ({(rom != null ? "ROM" : "bundled maps")} checked in {clock.ElapsedMilliseconds} ms)";
                 Kit.Info($"[snes maps] {Status}");
             }
             catch (Exception e) { Status = $"can't read the maps: {e.Message}"; Kit.Warn($"[snes maps] {e}"); }
+        }
+
+        // A layout match is also used for exit placement and may tolerate different tiles or layers.
+        // Whole-room replacement requires a separate review of that exact match and viewport size.
+        static void ReadReviewedLayouts(Dictionary<int, int[]> candidates)
+        {
+            using var stream = typeof(SnesMaps).Assembly.GetManifestResourceStream("snes_field_layouts.json");
+            using var doc = JsonDocument.Parse(stream);
+            foreach (var entry in doc.RootElement.EnumerateObject())
+            {
+                int id = int.Parse(entry.Name);
+                var source = entry.Value.GetProperty("source");
+                if (!candidates.TryGetValue(id, out var pair) || pair[0] != source[0].GetInt32() ||
+                    pair[1] != source[1].GetInt32() || pair[2] != source[2].GetInt32() || pair[3] != source[3].GetInt32())
+                {
+                    Kit.Warn($"[snes maps] map {id}: source changed since review");
+                    continue;
+                }
+                reviewed[id] = (entry.Value.GetProperty("width").GetInt32(), entry.Value.GetProperty("height").GetInt32());
+            }
         }
 
         // every frame while the SNES layer is on
@@ -169,6 +190,13 @@ namespace BattleOptions
         static void Place()
         {
             if (!table.TryGetValue(mapId, out var pair)) { placed = $"map {mapId}: no SNES map (the PR's tiles)"; tries = 9999; return; }
+            if (!previewUnreviewed && !reviewed.ContainsKey(mapId))
+            {
+                placed = $"map {mapId}: SNES field layout unverified (the PR's tiles)";
+                tries = 9999;
+                Kit.Info($"[snes maps] {placed}");
+                return;
+            }
             var fc = field.fieldController;
             var rd = Renderer();
             if (fc == null || rd == null) return;
@@ -201,6 +229,13 @@ namespace BattleOptions
             // the tile group's own size is often unset: the renderer's map size (cells)
             if (W <= 0 || H <= 0) { W = rd.mapWidth; H = rd.mapHeight; }
             if (lowRef == null || W <= 0 || H <= 0) { placed = $"map {mapId}: waiting for its layers ({(lowRef == null ? "no transparent tile layer" : $"size {W}x{H}")})"; return; }
+            if (!previewUnreviewed && reviewed[mapId] != (W, H))
+            {
+                placed = $"map {mapId}: tile grid changed to {W}x{H} (the PR's tiles)";
+                tries = 9999;
+                Kit.Info($"[snes maps] {placed}");
+                return;
+            }
             highRef ??= lowRef;
             var clock = System.Diagnostics.Stopwatch.StartNew();
             SnesMapBuild.Map map = null;
@@ -382,6 +417,8 @@ namespace BattleOptions
                 }
                 var rd = Renderer();
                 if (rd != null)
+                {
+                    sb.Append($"; native renderer grid {rd.mapWidth}x{rd.mapHeight}");
                     foreach (var m in rd.mainBGLayerMeshList)
                     {
                         if (m == null) continue;
@@ -392,6 +429,7 @@ namespace BattleOptions
                                   $"on {r?.enabled}/{r?.forceRenderingOff} q {mat?.renderQueue} sort {r?.sortingLayerID}/{r?.sortingOrder} layer {m.gameObject.layer} " +
                                   $"shader '{mat?.shader?.name}' tex {mat?.mainTexture?.name} {mat?.mainTexture?.width}x{mat?.mainTexture?.height}");
                     }
+                }
                 if (root != null)
                     foreach (var r in root.GetComponentsInChildren<MeshRenderer>())
                         sb.Append($" | ours {r.gameObject.name} bounds {r.bounds.min}-{r.bounds.max} q {r.sharedMaterial?.renderQueue}");
@@ -415,6 +453,7 @@ namespace BattleOptions
             else if (a.Length > 1 && a[1] == "snes") ShowPr = false;
             else if (a.Length > 2 && a[1] == "anchor" && float.TryParse(a[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var f)) { Anchor = f; Remove(null); tries = 0; }
             else if (a.Length > 1 && a[1] == "redo") { Remove(null); tries = 0; }
+            else if (a.Length > 2 && a[1] == "preview") { previewUnreviewed = a[2] == "on"; Remove(null); tries = 0; }
             else if (a.Length > 1 && a[1] == "enable") { Enabled = true; tries = 0; }
             else if (a.Length > 1 && a[1] == "disable") { Enabled = false; Remove("disabled"); }
             else if (a.Length > 1 && a[1] == "mat") return Materials();

@@ -34,7 +34,7 @@ so removing the mod leaves the game on Wait.
 Each game's archive includes `BepInEx/BattleOptions/snes_art*/source_map.json`: the PR asset
 and its SNES sprite, portrait, monster, field map or battle background source. Unverified
 matches are left as Pixel Remaster art. FF IV and V do not offer the field tile option;
-FF VI's field tiles remain a preview and world map tiles are still in development.
+In FF VI, SNES Tiles applies to reviewed field layouts, currently the Blackjack exterior. Other rooms and the overworld use Pixel Remaster tiles.
 The same manifests are in this repository's `visual_sources/` folder.
 
 ## Install
