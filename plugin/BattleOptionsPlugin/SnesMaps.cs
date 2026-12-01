@@ -4,6 +4,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Threading.Tasks;
 using HarmonyLib;
+using Il2CppInterop.Runtime.InteropTypes.Arrays;
 using PrKit;
 using UnityEngine;
 using Object = UnityEngine.Object;
@@ -18,6 +19,8 @@ namespace BattleOptions
         internal const string PackName = "tile_atlases.bin";
         sealed record Tile(int Index, byte[] Pixels);
         readonly record struct Redirect(int Cell, int NativeId, int SnesId);
+        sealed record WorldTile(MapTileUVData Tile, int NativeId, int SnesId,
+            Il2CppReferenceArray<TileMapTileAnimData> NativeFrames, Il2CppReferenceArray<TileMapTileAnimData> SnesFrames);
         sealed record Atlas(int Width, int Height, Tile[] Tiles, Redirect[] Bottom, Redirect[] Ground);
         sealed record Binding(Material Material, Texture Source, Texture2D Replacement, Atlas Patch);
 
@@ -34,7 +37,7 @@ namespace BattleOptions
         static readonly Dictionary<IntPtr, (MapTileUVData Tile, int ReplacementId)> caveTiles = new();
         static readonly HashSet<IntPtr> redirectedLayerData = new();
         static readonly HashSet<int> redirectedMeshes = new();
-        static readonly List<(MapTileUVData Tile, int NativeId, int SnesId)> worldTiles = new();
+        static readonly List<WorldTile> worldTiles = new();
         static Task<Dictionary<string, Atlas>> loading;
         static Dictionary<string, Atlas> atlases;
         static bool enabled, dirty, showPr;
@@ -158,7 +161,7 @@ namespace BattleOptions
         {
             if (source == null) return null;
             string name = source.name;
-            if (!Game.Is(PrGame.FF6) && atlases.TryGetValue($"{name}#{mapId}", out var local) &&
+            if (atlases.TryGetValue($"{name}#{mapId}", out var local) &&
                 source.width == local.Width && source.height == local.Height) return local;
             return atlases.TryGetValue(name, out var shared) &&
                 source.width == shared.Width && source.height == shared.Height ? shared : null;
@@ -209,17 +212,32 @@ namespace BattleOptions
             };
             if (edits == null || edits.Length == 0 || !redirectedMeshes.Add(layer.GetInstanceID())) return;
             var tiles = data.MapTileUvDatas;
-            if (tiles?.Length != 256 * 256) return;
+            if (tiles == null) return;
             if (redirectedLayerData.Add(tiles.Pointer))
             {
                 int previous = worldTiles.Count;
                 var clock = System.Diagnostics.Stopwatch.StartNew();
                 foreach (var edit in edits)
                 {
+                    if (edit.Cell >= tiles.Length) continue;
                     var tile = tiles[edit.Cell];
-                    if (tile == null || tile.TileId != edit.NativeId || tile.IsExistAnimation) continue;
+                    if (tile == null || tile.TileId != edit.NativeId) continue;
+                    Il2CppReferenceArray<TileMapTileAnimData> nativeFrames = null, snesFrames = null;
+                    if (tile.IsExistAnimation)
+                    {
+                        // Only the FFVI pack requests a base-frame edit on an animated cell.
+                        // The frame array can be shared, so clone it and leave its timing and alternate frame alone.
+                        if (!Game.Is(PrGame.FF6) || mapId != 1) continue;
+                        nativeFrames = tile.tileAnimDatas;
+                        if (nativeFrames?.Length != 2 || nativeFrames[0]?.tileid != edit.NativeId ||
+                            nativeFrames[1] == null || nativeFrames[1].tileid == edit.NativeId) continue;
+                        snesFrames = new Il2CppReferenceArray<TileMapTileAnimData>(2);
+                        snesFrames[0] = new TileMapTileAnimData { tileid = edit.SnesId, duration = nativeFrames[0].duration };
+                        snesFrames[1] = nativeFrames[1];
+                        tile.tileAnimDatas = snesFrames;
+                    }
                     tile.tileId = edit.SnesId;
-                    worldTiles.Add((tile, edit.NativeId, edit.SnesId));
+                    worldTiles.Add(new WorldTile(tile, edit.NativeId, edit.SnesId, nativeFrames, snesFrames));
                 }
                 Kit.Info($"[snes tiles] map {mapId} {data.LayerName}: {worldTiles.Count - previous} of {edits.Length} cells redirected in {clock.Elapsed.TotalMilliseconds:0.0} ms");
             }
@@ -237,8 +255,12 @@ namespace BattleOptions
         static void RestoreWorldTiles()
         {
             if (redirectedMeshes.Count == 0) return;
-            foreach (var (tile, nativeId, snesId) in worldTiles)
+            foreach (var (tile, nativeId, snesId, nativeFrames, snesFrames) in worldTiles)
+            {
                 if (tile.TileId == snesId) tile.tileId = nativeId;
+                if (snesFrames != null && tile.tileAnimDatas?.Pointer == snesFrames.Pointer)
+                    tile.tileAnimDatas = nativeFrames;
+            }
             worldTiles.Clear();
             foreach (int id in redirectedMeshes)
                 if (layers.TryGetValue(id, out var layer) && layer != null)
