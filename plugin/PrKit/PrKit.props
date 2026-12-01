@@ -17,6 +17,9 @@
   -->
   <PropertyGroup>
     <PrGame Condition="'$(PrGame)' == ''">ff6</PrGame>
+    <DefineConstants Condition="'$(PrGame)' == 'ff6'">$(DefineConstants);FF6_BUILD</DefineConstants>
+    <DefineConstants Condition="'$(PrGame)' == 'ff4'">$(DefineConstants);FF4_BUILD</DefineConstants>
+    <DefineConstants Condition="'$(PrGame)' == 'ff5'">$(DefineConstants);FF5_BUILD</DefineConstants>
     <TargetFramework>net6.0</TargetFramework>
     <LangVersion>latest</LangVersion>
     <Nullable>disable</Nullable>

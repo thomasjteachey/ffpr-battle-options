@@ -153,7 +153,7 @@ namespace PrKit.Ff6
                     {
                         f.HiddenByScript.Remove(s);
                         bool dormant = f.Dormant.Remove(s);
-                        if (alive && !f.Hidden.Contains(s))
+                        if (alive && !f.Hidden.Contains(s) && !OutByPr(unit))
                         {
                             if (mode == 0) Refill(f, unit);
                             did.Add($"{s}:here");
@@ -164,6 +164,15 @@ namespace PrKit.Ff6
                             SetVisible(unit.UniqueId, true);
                             if (mode == 0) Refill(f, unit);
                             f.Hidden.Remove(s);
+                            // Hiding ends the PR battle AI core. Lifting its out condition only shows the sprite:
+                            // CounterModule skips even final attacks while that core is inactive. Re-enter the
+                            // same monster's AI when its SNES script brings it back (Whelk's head, Number 128's arms).
+                            var integrator = Last.Interpreter.Integrator.Instance;
+                            if (integrator != null && !integrator.IsBattleAICoreAlive(unit.UniqueId))
+                            {
+                                bool entered = integrator.BattleAICoreEntry(unit.UniqueId);
+                                if (Verbose) Log($" entry/exit: unique {unit.UniqueId} AI core re-entered: {entered}");
+                            }
                             did.Add($"{s}:back");
                         }
                         else if (!dormant && HiddenLater(entries, i, s))
@@ -200,6 +209,14 @@ namespace PrKit.Ff6
                 LastEntry = $"monster {snesId} slot {self}: {a} -> {string.Join(" ", did)}";
                 if (Verbose) Log(" entry/exit: " + LastEntry);
             }
+        }
+
+        // kept out by one of the PR's own ways (a PR party's member it hides itself: Chadarnook's other form under
+        // NoSelectChad, batch bnw-hybrids): a script's show brings it in from there too
+        static bool OutByPr(BattleEnemyData unit)
+        {
+            foreach (int c in OutConditions) if (HasCondition(unit, c)) return true;
+            return false;
         }
 
         // a later entry of the same list hides slot s (F5 mode 3/4)

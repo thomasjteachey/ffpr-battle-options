@@ -91,9 +91,10 @@ jobs:
               path = pathlib.PurePosixPath(name)
               if path.is_absolute() or ".." in path.parts:
                   raise SystemExit(f"Unsafe archive path: {name}")
-              art = name.startswith("BepInEx/BattleOptions/snes_art/") and len(path.parts) == 4
-              if art and "${{ matrix.game }}" != "VI":
-                  raise SystemExit(f"SNES art outside the FF VI zip: {name}")
+              art_folder = {"IV": "snes_art_ff4", "V": "snes_art_ff5", "VI": "snes_art"}["${{ matrix.game }}"]
+              art = name.startswith(f"BepInEx/BattleOptions/{art_folder}/") and len(path.parts) == 4
+              if name.startswith("BepInEx/BattleOptions/") and not art:
+                  raise SystemExit(f"SNES art for another game or in an unexpected folder: {name}")
               if path.suffix.lower() not in (".dll", ".txt") and not (art and path.suffix.lower() in (".png", ".json", ".bin")):
                   raise SystemExit(f"Not the plugin, its README or SNES art: {name}")
           if "BepInEx/plugins/BattleOptions/BattleOptions.PR.dll" not in names:

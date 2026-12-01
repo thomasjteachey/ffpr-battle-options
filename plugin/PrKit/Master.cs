@@ -18,7 +18,7 @@ namespace PrKit
             get
             {
                 var mm = MasterManager.Instance;
-                if (mm == null || !mm.isInitialized || MessageManager.Instance == null) return false;
+                if (mm == null || MessageManager.Instance == null) return false;
                 try
                 {
                     var monsters = mm.GetList<Monster>();
@@ -32,7 +32,7 @@ namespace PrKit
         public static T Get<T>(int id) where T : MasterBase
         {
             var mm = MasterManager.Instance;
-            if (mm == null || !mm.isInitialized) return null;
+            if (mm == null) return null;
             try { return mm.GetData<T>(id); }
             catch (Exception) { return null; }
         }
@@ -40,7 +40,7 @@ namespace PrKit
         public static Il2CppSystem.Collections.Generic.Dictionary<int, T> All<T>() where T : MasterBase
         {
             var mm = MasterManager.Instance;
-            if (mm == null || !mm.isInitialized) return null;
+            if (mm == null) return null;
             try { return mm.GetList<T>(); }
             catch (Exception) { return null; }
         }

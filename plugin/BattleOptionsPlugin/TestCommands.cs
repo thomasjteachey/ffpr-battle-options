@@ -32,7 +32,12 @@ namespace BattleOptions
 
         // the kit's FF VI battle probes; its own method, so FF IV / V never JIT the FF VI types
         [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-        static void Ff6Probes() => PrKit.Ff6.HarnessBattle.Register();
+        static void Ff6Probes()
+        {
+#if FF6_BUILD
+            PrKit.Ff6.HarnessBattle.Register();
+#endif
+        }
 
         static string Run(string[] args)
         {
@@ -42,12 +47,25 @@ namespace BattleOptions
                     return args.Length > 1 && int.TryParse(args[1], out var wf) ? SmoothWalk.StartLog(wf) : SmoothWalk.Describe();
                 if (args.Length >= 2 && args[0] == "walkfix") { SmoothWalk.On = args[1] == "on"; return $"smooth walking {(SmoothWalk.On ? "on" : "off")}"; }
                 if (args.Length >= 1 && args[0] == "menu") return ConfigMenu.Describe();
-                if (args.Length >= 1 && args[0] == "snesmap") return SnesMaps.Harness(args);
-                if (args.Length >= 1 && args[0] == "snesbg") return SnesBattleBg.Describe(args);
+                if (args.Length >= 1 && args[0] == "snesmap")
+                {
+                    if (args.Length > 1 && args[1] == "enable") Settings.Set(Settings.SnesTiles, true);
+                    if (args.Length > 1 && args[1] == "disable") Settings.Set(Settings.SnesTiles, false);
+                    return SnesMaps.Harness(args);
+                }
+                if (args.Length >= 1 && args[0] == "snesbg")
+                {
+                    if (args.Length > 1 && args[1] == "bodies") return SnesBattleBg.DescribeBodies();
+                    if (args.Length > 1 && args[1] == "cursors") return SnesBattleBg.DescribeCursors();
+                    if (args.Length > 1 && args[1] == "enable") Settings.Set(Settings.SnesBackgrounds, true);
+                    if (args.Length > 1 && args[1] == "disable") { Settings.Set(Settings.SnesBackgrounds, false); SnesBattleBg.Enabled = false; SnesBattleBg.Off(); }
+                    return DescribeBattleBackground() + "; " + SnesBattleBg.Describe();
+                }
                 if (args.Length >= 1 && args[0] == "snes") return args.Length > 1 && args[1] == "bodies" ? SnesArt.DescribeBodies() : args.Length > 1 && args[1] == "screen" ? ArtSwap.DescribeScreen() : SnesArt.Describe();
                 if (args.Length >= 1 && args[0] == "enemies") return EnemyAtb.Describe();
                 if (args.Length >= 1 && args[0] == "bodies") return EnemyAtb.DescribeBodies();
                 if (args.Length >= 1 && args[0] == "info") return EnemyInfo.Describe();
+                if (args.Length >= 1 && args[0] == "fonts") return EnemyAtb.DescribeFonts();
                 if (args.Length >= 1 && args[0] == "elements") return EnemyInfo.DescribeNames();
                 if (args.Length >= 1 && args[0] == "addstatus") return EnemyInfo.AddStatus(args.Length > 1 && int.TryParse(args[1], out var sid) ? sid : 0);
                 if (args.Length >= 1 && args[0] == "auto")
@@ -80,6 +98,35 @@ namespace BattleOptions
                 // FF IV/V: the kit's state and encount commands use FF VI-only members (Integrator.IsMainCoreAlive,
                 // MasterManager.isInitialized), so these use only what every ATB PR has
                 if (args.Length >= 1 && args[0] == "where") return Where();
+                if (args.Length == 3 && args[0] == "resolution" && TestRun.Headless &&
+                    int.TryParse(args[1], out int width) && int.TryParse(args[2], out int height) &&
+                    width > 0 && height > 0)
+                {
+                    UnityEngine.Screen.SetResolution(width, height, UnityEngine.FullScreenMode.Windowed);
+                    return $"requested {width}x{height}";
+                }
+                if (args.Length >= 1 && args[0] == "confirmname")
+                {
+                    var popup = UnityEngine.Object.FindObjectOfType<Last.UI.KeyInput.ChangeNamePopup>();
+                    var input = popup?.inputField;
+                    if (input == null || string.IsNullOrWhiteSpace(input.text))
+                        return "error: no name prompt ready";
+                    var name = input.text;
+                    // In batch mode the Unity input field never receives a Submit event.
+                    if (popup.OnEndEdit != null) popup.OnEndEdit.Invoke(name);
+                    else input.onEndEdit.Invoke(name);
+                    return $"confirmed name {name}";
+                }
+                if (args.Length >= 1 && args[0] == "localbattle")
+                {
+                    var fc = UnityEngine.Object.FindObjectOfType<FieldMap>()?.fieldController;
+                    var set = fc?.Last_Map_IMapAccessor_GetCurrentEncountMonsterset();
+                    if (set == null || set.MonsterSet1 <= 0) return "error: no local encounter on this tile";
+                    var party = EnemyInfo.Row<Last.Data.Master.MonsterParty>(set.MonsterSet1);
+                    if (party == null) return "error: no local encounter formation";
+                    fc.Last_Map_IMapEncounter_ExcuteEncount(party, party.BattleBackgroundAssetId);
+                    return $"local encounter {party.Id} started";
+                }
                 if (args.Length >= 2 && args[0] == "battle" && int.TryParse(args[1], out var pid))
                 {
                     var fc = UnityEngine.Object.FindObjectOfType<FieldMap>()?.fieldController;
@@ -110,12 +157,35 @@ namespace BattleOptions
                     else if (args[1] == "status") Settings.Set(Settings.EnemyStatus, on);
                     else if (args[1] == "glow") Settings.Set(Settings.EnemyGlow, on);
                     else if (args[1] == "respec") Settings.Set(Settings.FreeRespec, on);
-                    else if (args[1] == "snes") Settings.Set(Settings.SnesArt, on);
-                    else return "set what? pause, cast, enemy, hp, mp, status, weak, items, respec or snes";
+                    else if (args[1] == "snes") { Settings.Set(Settings.SnesParty, on); Settings.Set(Settings.SnesEnemies, on); }
+                    else if (args[1] == "snesparty") Settings.Set(Settings.SnesParty, on);
+                    else if (args[1] == "snesenemies") Settings.Set(Settings.SnesEnemies, on);
+                    else if (args[1] == "snestiles") Settings.Set(Settings.SnesTiles, on);
+                    else if (args[1] == "snesbackgrounds") Settings.Set(Settings.SnesBackgrounds, on);
+                    else return "set what? pause, cast, enemy, hp, mp, status, weak, items, respec, snesparty, snesenemies, snestiles or snesbackgrounds";
                 }
                 return State();
             }
             catch (Exception e) { return "error: " + e; }
+        }
+
+        // Read the active background without changing it.
+        static string DescribeBattleBackground()
+        {
+            var bg = UnityEngine.Object.FindObjectOfType<BattleBackgroundController>();
+            var renderer = bg?.GetSpriteObj()?.GetComponentInChildren<UnityEngine.SpriteRenderer>(true);
+            var sprite = renderer?.sprite;
+            if (sprite == null) return "no battle background";
+            var name = sprite.name;
+            var address = $"Assets/GameAssets/Serial/Res/Battle/Background/{name}/{name}";
+            var t = renderer.transform;
+            var cameras = new System.Collections.Generic.List<string>();
+            foreach (var c in UnityEngine.Camera.allCameras)
+                if (c != null && c.name.IndexOf("Battle", StringComparison.OrdinalIgnoreCase) >= 0)
+                    cameras.Add($"{c.name} pos {c.transform.position} ortho {c.orthographicSize:0.##} pixel {c.pixelWidth}x{c.pixelHeight}");
+            return $"battle background {name}; texture {sprite.texture?.name}; ArtSwap override {ArtSwap.Serves(address)}; " +
+                   $"sprite {sprite.rect.width}x{sprite.rect.height} ppu {sprite.pixelsPerUnit:0.##} pivot {sprite.pivot}; " +
+                   $"renderer pos {t.position} local {t.localPosition} scale {t.lossyScale} bounds {renderer.bounds.min}-{renderer.bounds.max}; cameras [{string.Join(" | ", cameras)}]";
         }
 
         // bo where: the scene, the field, a script running, the menus there

@@ -158,8 +158,9 @@ namespace BattleOptions
                 var cam = CameraFor(body.gameObject.layer);
                 if (cam == null) continue;
                 var b = body.bounds;
-                Vector3 left = cam.WorldToScreenPoint(new Vector3(b.min.x, b.min.y, b.center.z));
-                Vector3 right = cam.WorldToScreenPoint(new Vector3(b.max.x, b.min.y, b.center.z));
+                var offset = SnesBattleBg.DisplayOffset(entity, cam);
+                Vector3 left = cam.WorldToScreenPoint(new Vector3(b.min.x, b.min.y, b.center.z) + offset);
+                Vector3 right = cam.WorldToScreenPoint(new Vector3(b.max.x, b.min.y, b.center.z) + offset);
                 if (left.z < 0f) continue;
                 float k = cam.targetTexture == null ? 1f : Screen.width / (float)Math.Max(1, cam.pixelWidth);
                 float cx = (left.x + right.x) / 2f * k;
@@ -243,7 +244,9 @@ namespace BattleOptions
                          $"forceOff {body.forceRenderingOff} layer {body.gameObject.layer} order {body.sortingOrder} " +
                          $"pos {body.transform.position} scale {body.transform.lossyScale} bounds {body.bounds.size} " +
                          $"sprite {(sr.Sprite != null ? sr.Sprite.name : "null")} mesh {body.GetComponent<MeshFilter>()?.sharedMesh?.vertexCount}");
+#if FF6_BUILD
                 try { s.Append($" fade {entity.fadeAlpha} {entity.currentFadeStatus}"); } catch (Exception x) { s.Append($" fade {x.GetType().Name}"); }
+#endif
                 var m = body.sharedMaterial;
                 if (m == null) s.Append(" material null");
                 else
@@ -398,6 +401,9 @@ namespace BattleOptions
         [MethodImpl(MethodImplOptions.NoInlining)]
         static Color? StatusTint(BattleUnitData unit)
         {
+#if !FF6_BUILD
+            return null;
+#else
             if (tintTypes == null)
             {
                 var found = new List<(Last.Defaine.ConditionType, Color)>();
@@ -415,6 +421,7 @@ namespace BattleOptions
             }
             catch (Exception e) { Hooks.WarnOnce("enemy-atb-tint", e); }
             return null;
+#endif
         }
         static float lastAction = -100f;
 
@@ -737,6 +744,28 @@ namespace BattleOptions
 
         static Font font;
         static bool fontSought;
+
+        internal static string DescribeFonts()
+        {
+            var ui = BattleUIManager.Instance;
+            if (ui == null) return "no battle UI";
+            var parts = new List<string>();
+            foreach (var parent in new[] { ui.keyMenuParent, ui.gameObject })
+            {
+                if (parent == null) continue;
+                foreach (var t in parent.GetComponentsInChildren<UiText>(true))
+                {
+                    if (t == null || !t.gameObject.activeInHierarchy || string.IsNullOrWhiteSpace(t.text)) continue;
+                    string value = t.text.Replace("\n", " ");
+                    if (value.Length > 22) value = value.Substring(0, 22);
+                    parts.Add($"{t.name} '{value}' font {t.font?.name} size {t.fontSize} style {t.fontStyle} " +
+                              $"material {t.material?.name} scale {t.transform.lossyScale}");
+                    if (parts.Count >= 28) return string.Join(" | ", parts);
+                }
+                if (parts.Count > 0) break;
+            }
+            return string.Join(" | ", parts);
+        }
 
         static Font FindFont(BattleUIManager ui)
         {

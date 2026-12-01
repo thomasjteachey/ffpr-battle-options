@@ -83,6 +83,7 @@ namespace BattleOptions
                 var img = Monster(rom, m.GetProperty("m").GetInt32());
                 if (img != null) outList.Add(($"monster/{m.GetProperty("address").GetString()}", img));
             }
+            // Background images are part of the existing ROM fingerprint.
             if (data.TryGetProperty("backgrounds", out var bgs))
                 foreach (var b in bgs.EnumerateArray())
                     outList.Add(($"background/{b.GetProperty("address").GetString()}", Background(rom, b.GetProperty("b").GetInt32())));
@@ -176,16 +177,18 @@ namespace BattleOptions
                 sprites[address] = Entry(png, 0, 0, img.W, img.H, pv[0].GetDouble(), pv[1].GetDouble(), true);
                 res.Monsters++;
             }
-            if (data.TryGetProperty("backgrounds", out var bgs))
-                foreach (var b in bgs.EnumerateArray())
+            // Keep the complete SNES picture as a separate asset. The older Background() output is
+            // still part of the ROM fingerprint, but it discards the top 30 lines to fill PR's frame.
+            if (data.TryGetProperty("backgrounds", out var backgrounds))
+                foreach (var b in backgrounds.EnumerateArray())
                 {
-                    var address = b.GetProperty("address").GetString();
-                    if (!byKey.TryGetValue($"background/{address}", out var img)) continue;
-                    var png = $"g_{address.Substring(address.LastIndexOf('/') + 1)}.png".ToLowerInvariant();
-                    WritePng(Path.Combine(folder, png), img);
-                    res.Pngs++;
-                    sprites[address] = Entry(png, 0, 0, img.W, img.H, 0.5, 0.5, true);
+                    int id = b.GetProperty("b").GetInt32();
+                    var name = b.GetProperty("address").GetString();
+                    name = name.Substring(name.LastIndexOf('/') + 1);
+                    var png = $"g_{name}.png".ToLowerInvariant();
+                    WritePng(Path.Combine(folder, png), StageBackground(BackgroundNative(rom, id)));
                     res.Backgrounds++;
+                    res.Pngs++;
                 }
             var art = new SortedDictionary<string, object>(StringComparer.Ordinal) { ["sprites"] = sprites, ["atlases"] = atlases };
             File.WriteAllText(Path.Combine(folder, "art.json"), JsonSerializer.Serialize(art));
@@ -408,11 +411,15 @@ namespace BattleOptions
             return d;
         }
 
-        internal static Image Background(byte[] rom, int b)
+        // All 152 rows of the SNES battle picture, before PR-specific framing.
+        internal static Image BackgroundNative(byte[] rom, int b)
         {
             int e = BgTable + 6 * b;
             var low = BgSet(rom, rom[e], 0x2000);
-            if (rom[e + 1] != 0xFF && (rom[e] & 0x80) == 0) Array.Copy(BgSet(rom, rom[e + 1], 0x1000), 0, low, 0x1000, 0x1000);
+            // 0xFF means no first set, but the second set still occupies chars 128-255.
+            // BG 09 (Narshe) uses exactly this layout; skipping it made most of the scene black.
+            if (rom[e + 1] != 0xFF && (rom[e] == 0xFF || (rom[e] & 0x80) == 0))
+                Array.Copy(BgSet(rom, rom[e + 1], 0x1000), 0, low, 0x1000, 0x1000);
             var top = BgSet(rom, rom[e + 2], 0x1000);
             int la = BgTable + (rom[BgLayouts + 2 * rom[e + 3]] | rom[BgLayouts + 2 * rom[e + 3] + 1] << 8);
             var lay = new byte[2048];
@@ -450,6 +457,38 @@ namespace BattleOptions
                     }
                 }
             }
+            return new Image { W = 256, H = BgLines, Rgba = snes };
+        }
+
+        // A centered 288x216 window inside PR's backdrop is 4:3. The native 256px
+        // picture fills its width with one scale factor, while the battle menu covers
+        // the bottom of that window. Keep the rest black rather than stretching art.
+        internal static Image StageBackground(Image native)
+        {
+            const int w = 512, h = 256;
+            const int stageW = 288, stageTop = 20;
+            int fittedW = stageW;
+            int fittedH = (int)Math.Round(native.H * (double)fittedW / native.W);
+            int x0 = (w - fittedW) / 2, y0 = stageTop;
+            var img = new Image { W = w, H = h, Rgba = new byte[w * h * 4] };
+            for (int p = 3; p < img.Rgba.Length; p += 4) img.Rgba[p] = 255;
+            for (int y = 0; y < fittedH; y++)
+            {
+                int sy = Math.Min(native.H - 1, (int)((y + 0.5) * native.H / fittedH));
+                for (int x = 0; x < fittedW; x++)
+                {
+                    int sx = Math.Min(native.W - 1, (int)((x + 0.5) * native.W / fittedW));
+                    Buffer.BlockCopy(native.Rgba, (sy * native.W + sx) * 4,
+                        img.Rgba, ((y + y0) * w + x + x0) * 4, 4);
+                }
+            }
+            return img;
+        }
+
+        // Legacy cropped preview retained for the ROM fingerprint in snes_art.json.
+        internal static Image Background(byte[] rom, int b)
+        {
+            var native = BackgroundNative(rom, b);
             var img = new Image { W = 512, H = 256, Rgba = new byte[512 * 256 * 4] };
             for (int Y = 0; Y < 256; Y++)
             {
@@ -458,7 +497,7 @@ namespace BattleOptions
                 {
                     int d = (Y * 512 + X) * 4;
                     if (sy >= BgLines) { img.Rgba[d + 3] = 255; continue; }
-                    Buffer.BlockCopy(snes, (sy * 256 + (X >> 1)) * 4, img.Rgba, d, 4);
+                    Buffer.BlockCopy(native.Rgba, (sy * 256 + (X >> 1)) * 4, img.Rgba, d, 4);
                 }
             }
             return img;

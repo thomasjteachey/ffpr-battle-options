@@ -134,8 +134,12 @@ namespace BattleOptions
         [MethodImpl(MethodImplOptions.NoInlining)]
         static bool HasClear(BattleUnitData e)
         {
+#if FF6_BUILD
             var have = e.BattleUnitDataInfo?.GetConfirmedConditionType();
             return have != null && have.Contains((Last.Defaine.ConditionType)604);
+#else
+            return false;
+#endif
         }
 
         static Outline Make(EntityMeshRenderer mesh, MeshRenderer src)

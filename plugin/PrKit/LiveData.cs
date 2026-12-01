@@ -40,7 +40,7 @@ namespace PrKit
             var r = new Result();
             var t0 = Time.realtimeSinceStartup;
             var mm = MasterManager.Instance;
-            if (mm == null || !mm.isInitialized) { r.Failed = -1; return r; }
+            if (mm == null || !Master.Ready) { r.Failed = -1; return r; }
             var getListOpen = typeof(MasterManager).GetMethod("GetList", BindingFlags.Public | BindingFlags.Instance);
             var master = Path.Combine(dir, MasterDir);
             if (Directory.Exists(master))

@@ -30,9 +30,10 @@ namespace BattleOptions
         internal const int CastBarsType = 7101, EnemyAtbType = 7102;   // ours: not one of the game's
         internal const int EnemyHpType = 7103, EnemyElementsType = 7104, EnemyItemsType = 7105, EnemyStatusType = 7106;
         internal const int FreeRespecType = 7107;   // Brave New World's ELs only
-        internal const int SnesArtType = 7108;      // FF6 with the player's SNES ROM only (SnesArt.cs)
+        internal const int SnesPartyType = 7108, SnesEnemiesType = 7111;
+        internal const int SnesTilesType = 7112, SnesBackgroundsType = 7113;
         internal const int EnemyMpType = 7109;
-        internal const int EnemyGlowType = 7110;    // the last of ours (Ours)
+        internal const int EnemyGlowType = 7110;
         internal const int Wait = 0, Active = 1, Pause = 2;            // Battle Mode's choices
         internal static int RowsAdded, MenusSeen;
         static bool BnwNatb => AppDomain.CurrentDomain.GetData("pr.bnw.natb") is bool on && on;
@@ -71,10 +72,13 @@ namespace BattleOptions
             (EnemyElementsType, () => Settings.EnemyElements, Words.EnemyElementsName, Words.EnemyElementsHelp, () => EnemyInfo.ElementsOffered),
             (EnemyItemsType, () => Settings.EnemyItems, Words.EnemyItemsName, Words.EnemyItemsHelp, () => true),
             (FreeRespecType, () => Settings.FreeRespec, Words.FreeRespecName, Words.FreeRespecHelp, () => BnwEspers),
-            (SnesArtType, () => Settings.SnesArt, Words.SnesArtName, Words.SnesArtHelp, () => SnesArt.Offered),
+            (SnesPartyType, () => Settings.SnesParty, Words.SnesPartyName, Words.SnesPartyHelp, () => SnesArt.Offered),
+            (SnesEnemiesType, () => Settings.SnesEnemies, Words.SnesEnemiesName, Words.SnesEnemiesHelp, () => SnesArt.Offered),
+            (SnesTilesType, () => Settings.SnesTiles, Words.SnesTilesName, Words.SnesTilesHelp, () => SnesArt.Offered && Game.Is(PrGame.FF6)),
+            (SnesBackgroundsType, () => Settings.SnesBackgrounds, Words.SnesBackgroundsName, Words.SnesBackgroundsHelp, () => SnesArt.BackgroundsOffered),
         };
 
-        static bool Ours(int type) => type >= CastBarsType && type <= EnemyGlowType;
+        static bool Ours(int type) => type >= CastBarsType && type <= SnesBackgroundsType;
 
         static int OurRow(int type)
         {

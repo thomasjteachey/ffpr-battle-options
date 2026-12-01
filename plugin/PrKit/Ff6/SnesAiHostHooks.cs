@@ -227,9 +227,14 @@ namespace PrKit.Ff6
             {
                 var me = __instance?.BattleUnitData;
                 if (me == null || !planned.TryGetValue(me.Pointer, out var queue) || queue.Count == 0) return;
-                if (queue.Peek().ability != __0) return;
+                if (queue.Peek().ability != __0)
+                {
+                    if (Verbose) Log($": CreateActData ability {__0}, plan waits for {queue.Peek().ability}: the PR's own targets");
+                    return;
+                }
                 __1 = queue.Dequeue().targets;
                 plannedTargets = __1;   // SnesAiTargets.cs: the act keeps these
+                if (Verbose) Log($": CreateActData ability {__0}: the plan's {__1?.Length ?? 0} target(s)");
             }
             catch (Exception e) { Hooks.WarnOnce("enemy-ai-targets", e); }
         }
@@ -560,6 +565,10 @@ namespace PrKit.Ff6
             if (Verbose) Log(" turn: " + LastTurn);
             if (q.Count == 1)
             {
+                // planned too, so the act keeps the script's targets (SnesAiTargets.cs): BNW's Chaser's Hyper Beam
+                // (status-only Berserk, aimed at a party member by FC 09 44) went at Chaser itself, the PR's own
+                // pick for a status ability (the user's Deck, 2026-11-29)
+                Plan(me, q);
                 c.SetActAbilityNormal(q[0].Item1, q[0].Item2, null);
                 FileLines(bc, q[0].Item1, lines);
                 return true;
@@ -596,7 +605,14 @@ namespace PrKit.Ff6
                     actsNoted++;
                     var ids = new List<int>();
                     if (battleActData.abilityList != null) foreach (var a in battleActData.abilityList) if (a != null) ids.Add(a.Id);
-                    Log($": act by monster {by.GetMonster()?.Id} (unique {by.UniqueId}): abilities [{string.Join(" ", ids)}]{(battleActData.isCounter ? ", a counter" : "")}");
+                    var tg = new List<string>();
+                    var tu = battleActData.TargetUnitDatas;
+                    if (tu != null) foreach (var u in tu)
+                        {
+                            var te = u?.TryCast<BattleEnemyData>();
+                            if (u != null) tg.Add(te != null ? $"monster {te.GetMonster()?.Id}" : "party");
+                        }
+                    Log($": act by monster {by.GetMonster()?.Id} (unique {by.UniqueId}): abilities [{string.Join(" ", ids)}] on [{string.Join(", ", tg)}]{(battleActData.isCounter ? ", a counter" : "")}");
                 }
                 mpBefore.Clear();
                 var bm = BattlePlugManager.Instance();

@@ -16,7 +16,7 @@ namespace BattleOptions
     //    its action (CastBars.cs; Brave New World's Wait Gauge, made a setting for every game)
     //  * Enemy ATB: each enemy's ATB gauge under it (EnemyAtb.cs)
     //  * Enemy Status Glow: a pulsing outline on an enemy under Stop, Slow or Haste (EnemyGlow.cs)
-    //  * SNES Graphics (FF6): the original SNES sprites, portraits and monsters from the player's own ROM (SnesArt.cs)
+    //  * SNES Graphics (FF4/5/6): the original SNES sprites and monsters (SnesArt.cs)
     //  * a fix, not a setting: the field walk's stutter (SmoothWalk.cs: whole pixels a frame, the step
     //    timer in whole frames, no time lost between tiles, vsync on 60/120 Hz screens)
     // The rows: ConfigMenu.cs. The choices live in BepInEx/config/prmod.battleoptions.cfg
@@ -28,7 +28,7 @@ namespace BattleOptions
     public class Plugin : BasePlugin
     {
         public const string Guid = "prmod.battleoptions";
-        public const string Version = "0.4.6";
+        public const string Version = "0.4.7";
         internal static FeatureHost Features;
 
         public override void Load()
@@ -49,7 +49,8 @@ namespace BattleOptions
             if (!Game.Require(PrGame.FF4, PrGame.FF5, PrGame.FF6)) return;   // the ATB games
             AppDomain.CurrentDomain.SetData("pr.battleoptions.present", true);
             Settings.Bind(Config);
-            Features = new FeatureHost(Config, new Harmony(Guid));
+            var harmony = new Harmony(Guid);
+            Features = new FeatureHost(Config, harmony);
             Lap("config");
             // Test runs of its own only (BepInEx/battleoptions_test.request, tools/battle_options_test.py):
             // beside another kit mod (Brave New World), that mod's runs keep the kit's own request.
@@ -71,13 +72,21 @@ namespace BattleOptions
             Features.Add(new EnemyInfo());   // after EnemyAtb: its panel goes in that root
             Features.Add(new EnemyGlow());   // Stop / Slow / Haste outlines on enemies
             Features.Add(new SmoothWalk());  // a fix, not a setting: the field walk's stutter
-            Features.Add(new SnesArt());     // FF6 with the player's SNES ROM: the original sprites (SnesArt.cs)
+            Features.Add(new SnesArt());     // each game's bundled original sprites (SnesArt.cs)
             Features.ApplyAll();
-            if (TestRun.Running) TestCommands.Register();
+            if (TestRun.Running)
+            {
+                if (TestRun.Settings.ContainsKey("savesandbox"))
+                {
+                    var savePath = AccessTools.Method(typeof(Last.Management.SaveSlotManager), "GetSavePath");
+                    harmony.Patch(savePath, postfix: new HarmonyMethod(typeof(ModSaves), nameof(ModSaves.GetSavePath_Postfix)));
+                }
+                TestCommands.Register();
+            }
             Lap("hooks");
             AddComponent<BattleOptionsRunner>();
             Lap("runner");
-            Kit.Info($"[settings] Pause {Settings.Pause.Value}, Cast Bars {Settings.CastBars.Value}, Enemy ATB {Settings.EnemyAtb.Value}, Enemy HP {Settings.EnemyHp.Value}, Enemy MP {Settings.EnemyMp.Value}, Status {Settings.EnemyStatus.Value}, Weaknesses {Settings.EnemyElements.Value}, Steal/Drop {Settings.EnemyItems.Value}, Status Glow {Settings.EnemyGlow.Value}, Free EL Respec {Settings.FreeRespec.Value}, SNES Graphics {Settings.SnesArt.Value}");
+            Kit.Info($"[settings] Pause {Settings.Pause.Value}, Cast Bars {Settings.CastBars.Value}, Enemy ATB {Settings.EnemyAtb.Value}, Enemy HP {Settings.EnemyHp.Value}, Enemy MP {Settings.EnemyMp.Value}, Status {Settings.EnemyStatus.Value}, Weaknesses {Settings.EnemyElements.Value}, Steal/Drop {Settings.EnemyItems.Value}, Status Glow {Settings.EnemyGlow.Value}, Free EL Respec {Settings.FreeRespec.Value}, SNES Party {Settings.SnesParty.Value}, SNES Enemies {Settings.SnesEnemies.Value}, SNES Tiles {Settings.SnesTiles.Value}, SNES Backgrounds {Settings.SnesBackgrounds.Value}");
             Kit.Info($"[load] {clock.Elapsed.TotalSeconds:0.00} s (ms: {string.Join(", ", laps)})");
         }
     }

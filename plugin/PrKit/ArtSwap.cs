@@ -109,7 +109,12 @@ namespace PrKit
         public static string Load(string folder) => SetLayer("", folder);
 
         // A named set of art over the base and the layers set before it (null or no art.json: that layer off).
-        public static string SetLayer(string name, string folder)
+        public static string SetLayer(string name, string folder) => SetLayer(name, folder, null);
+
+        public static string SetLayer(string name, string folder, Predicate<string> includeSprite)
+            => SetLayer(name, folder, includeSprite, null);
+
+        public static string SetLayer(string name, string folder, Predicate<string> includeSprite, Predicate<string> includeAtlas)
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();
             var layer = new Layer
@@ -127,7 +132,9 @@ namespace PrKit
                     using var doc = JsonDocument.Parse(File.ReadAllText(path));
                     var root = doc.RootElement;
                     if (root.TryGetProperty("sprites", out var s))
-                        foreach (var p in s.EnumerateObject()) layer.Sprites[p.Name] = Read(p.Value, folder);
+                        foreach (var p in s.EnumerateObject())
+                            if (includeSprite == null || includeSprite(p.Name))
+                                layer.Sprites[p.Name] = Read(p.Value, folder);
                     if (root.TryGetProperty("keys", out var k))
                         foreach (var g in k.EnumerateObject())
                             foreach (var p in g.Value.EnumerateObject())
@@ -148,6 +155,7 @@ namespace PrKit
                     if (root.TryGetProperty("atlases", out var a))
                         foreach (var at in a.EnumerateObject())
                         {
+                            if (includeAtlas != null && !includeAtlas(at.Name)) continue;
                             var m = new Dictionary<string, Entry>(StringComparer.Ordinal);
                             foreach (var p in at.Value.EnumerateObject()) m[p.Name] = Read(p.Value, folder);
                             layer.Atlases[at.Name] = m;

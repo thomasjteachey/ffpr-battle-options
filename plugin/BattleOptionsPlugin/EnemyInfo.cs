@@ -81,6 +81,20 @@ namespace BattleOptions
         static int shownFor = -1;
         static float shownAt;
 
+        internal static Selector ActiveSelector => selector != null && Time.frameCount - targetFrame <= 2 ? selector : null;
+
+        internal static string DescribeTargetCursors()
+        {
+            var s = ActiveSelector;
+            if (s == null) return "selector none";
+            var cursors = new List<string>();
+            if (s.enemyCursorList != null)
+                foreach (var c in s.enemyCursorList)
+                    if (c != null) cursors.Add($"{c.name} {c.Rect?.position} active {c.gameObject.activeInHierarchy}");
+            return $"selector {s.name} target {Targeted()?.UniqueId} selected {s.selectCursor?.name} " +
+                   $"enemy cursors [{string.Join(", ", cursors)}]";
+        }
+
         public override void Update()
         {
             var rootRect = EnemyAtb.Root;
@@ -90,7 +104,8 @@ namespace BattleOptions
             {
                 if (!Ready(rootRect)) { HidePanel(); return; }
                 // the text again on a new target, else four times a second (HP, a steal, Tools)
-                if (enemy.UniqueId != shownFor || Time.unscaledTime - shownAt > 0.25f || !panel.activeSelf)
+                bool fontChanged = MatchBattleFont();
+                if (enemy.UniqueId != shownFor || Time.unscaledTime - shownAt > 0.25f || !panel.activeSelf || fontChanged)
                 {
                     shownFor = enemy.UniqueId;
                     shownAt = Time.unscaledTime;
@@ -300,9 +315,13 @@ namespace BattleOptions
         [MethodImpl(MethodImplOptions.NoInlining)]
         static bool StolenByEnemy(BattleStealItemPlug plug, BattleEnemyData enemy, Monster monster)
         {
+#if FF4_BUILD
+            return StolenFF4(plug, monster);
+#else
             var dic = plug.stealedTargetsDic;
             int key = monster.Id * 100 + enemy.UniqueId;
             return dic != null && dic.ContainsKey(key) && dic[key] >= 1;
+#endif
         }
 
         static System.Reflection.MethodInfo stealMax;
@@ -321,6 +340,30 @@ namespace BattleOptions
         static GameObject panel;
         static RectTransform panelRect, textRect;
         static UiText text;
+
+        // The selected font pack changes the actual battle command labels. Use one of those
+        // live labels as the template instead of choosing the first Text in the UI hierarchy.
+        static bool MatchBattleFont()
+        {
+            var parent = BattleUIManager.Instance?.keyMenuParent;
+            if (parent == null || text == null) return false;
+            foreach (var label in parent.GetComponentsInChildren<UiText>(true))
+            {
+                if (label == null || !label.gameObject.activeInHierarchy || label.font == null ||
+                    label.fontSize < 24 || string.IsNullOrWhiteSpace(label.text)) continue;
+                bool changed = text.font != label.font || text.fontSize != label.fontSize ||
+                               text.fontStyle != label.fontStyle || text.material != label.material;
+                if (changed)
+                {
+                    text.font = label.font;
+                    text.fontSize = label.fontSize;
+                    text.fontStyle = label.fontStyle;
+                    text.material = label.material;
+                }
+                return changed;
+            }
+            return false;
+        }
 
         static void HidePanel()
         {
@@ -355,18 +398,25 @@ namespace BattleOptions
         static void Fill(string value, RectTransform root)
         {
             float line = EnemyAtb.LineHeight(0.03f);
-            float pad = line * 0.5f, margin = line * 0.6f;
-            float width = Mathf.Max(line * 12f, root.rect.width * 0.32f);
-            int size = Mathf.Max(8, Mathf.RoundToInt(line * 0.85f));
-            if (text.fontSize != size) text.fontSize = size;
+            float pad = line * 0.5f;
+            // The info panel is separate from the SNES battle picture.
+            float viewWidth = Mathf.Min(root.rect.width, root.rect.height * (16f / 9f));
+            float rightInset = (root.rect.width - viewWidth) * 0.5f + line * 1.5f;
+            int layoutSize = text.fontSize;
             textRect.offsetMin = new Vector2(pad, pad);
             textRect.offsetMax = new Vector2(-pad, -pad);
             if (text.text != value) text.text = value;
+            float maxWidth = Mathf.Min(viewWidth * 0.4f, line * 18f);
+            // Size the box at the original font size so smaller type doesn't narrow the panel.
+            var widthSettings = text.GetGenerationSettings(Vector2.zero);
+            widthSettings.fontSize = layoutSize;
+            float preferredWidth = text.cachedTextGeneratorForLayout.GetPreferredWidth(value, widthSettings) / text.pixelsPerUnit;
+            float width = Mathf.Clamp(preferredWidth + pad * 2f, Mathf.Min(line * 10f, maxWidth), maxWidth);
             panelRect.sizeDelta = new Vector2(width, 10f);
             int count = value.Split('\n').Length;
             float height = Mathf.Max(count * line * 1.1f, text.preferredHeight) + pad * 2f;
             panelRect.sizeDelta = new Vector2(width, height);
-            panelRect.anchoredPosition = new Vector2(-margin, -margin);
+            panelRect.anchoredPosition = new Vector2(-rightInset, -line * 0.6f);
             Shown = Tags.Replace(value, "").Replace("\n", " | ");
         }
 

@@ -402,14 +402,16 @@ namespace PrKit.Ff6
         // An attack the script gave no target ($FC empty): the SNES aims it by the attack's targeting byte, seen
         // from the caster's side, so "enemy by default" ($40) is the party for a monster and anything else its own
         // side; $08 (all of one side) takes everyone there who can be targeted, otherwise one of them at random;
-        // $00 is the caster itself. Whole field ($04), random ($80), Battle/Special (EE/EF) and a mod without the
-        // porter's table stay 0: the PR's own pick. The PR's pick is its ability range from its own side, which
-        // sent BNW's Number 128's HasteX ($2A) to a party member (the user's Deck, 2026-11-29).
+        // $00 is the caster itself. Battle and Special (EE/EF) aim as a Fight does: one opponent at random. Whole
+        // field ($04), random ($80) and a mod without the porter's table stay 0: the PR's own pick. The PR's pick is
+        // its ability range from its own side, which sent BNW's Number 128's HasteX ($2A) to a party member, and
+        // BNW's Chaser's Hyper Beam (a status-only Special: Berserk) at Chaser itself, its FC 09 44 0C ("a party
+        // member isn't Berserk") leaving no target when nobody is (the user's Deck, 2026-11-29).
         public static int DefaultTargets(ISnesAiBattle b, int self, int attack, SnesAiRules rules)
         {
             var table = rules?.AttackTargets;
-            if (table == null || attack < 0 || attack >= table.Length || attack >= 0xEE) return 0;
-            int t = table[attack];
+            if (table == null || attack < 0 || attack > 0xEF || attack < 0xEE && attack >= table.Length) return 0;
+            int t = attack >= 0xEE ? 0x41 : table[attack];
             if (t < 0 || (t & 0x84) != 0) return 0;
             if (t == 0) return MaskOf(self);
             int z = 0;

@@ -12,7 +12,8 @@ namespace BattleOptions
     static class Settings
     {
         internal static ConfigFile File;
-        internal static ConfigEntry<bool> Pause, CastBars, EnemyAtb, EnemyHp, EnemyMp, EnemyStatus, EnemyElements, EnemyItems, EnemyGlow, FreeRespec, SnesArt;
+        internal static ConfigEntry<bool> Pause, CastBars, EnemyAtb, EnemyHp, EnemyMp, EnemyStatus, EnemyElements, EnemyItems, EnemyGlow, FreeRespec;
+        internal static ConfigEntry<bool> SnesArt, SnesParty, SnesEnemies, SnesTiles, SnesBackgrounds;
 
         internal static void Bind(ConfigFile cfg)
         {
@@ -40,8 +41,15 @@ namespace BattleOptions
                 "Brave New World only: on the esper screen's EL row, Shortcut (Q) twice refunds every EL that character has spent, for free, to spend again. " +
                 "Config menu: Free EL Respec (shown only with Brave New World).");
             SnesArt = cfg.Bind("Settings", "SnesGraphics", false,
-                "FINAL FANTASY VI only: the original SNES sprites, portraits and monsters instead of the Pixel Remaster's (the art comes with the mod in " +
-                "BepInEx/BattleOptions/snes_art; a Final Fantasy III (USA) ROM there adds the field maps' tiles). Config menu: SNES Graphics.");
+                "Legacy SNES Graphics setting. Its saved value initializes the separate party and enemy sprite settings on upgrade.");
+            SnesParty = cfg.Bind("Settings", "SnesPartySprites", SnesArt.Value,
+                "Original SNES party battle sprites, field sprites, and portraits. Config menu: SNES Party Sprites.");
+            SnesEnemies = cfg.Bind("Settings", "SnesEnemySprites", SnesArt.Value,
+                "Original SNES enemy sprites. Config menu: SNES Enemy Sprites.");
+            SnesTiles = cfg.Bind("Settings", "SnesTiles", false,
+                "Original SNES field map tiles (FF VI preview). Config menu: SNES Tiles.");
+            SnesBackgrounds = cfg.Bind("Settings", "SnesBattleBackgrounds", false,
+                "Original SNES battle backgrounds (preview). Config menu: SNES Battle Backgrounds.");
             PublishFreeRespec();
             FreeRespec.SettingChanged += (_, __) => PublishFreeRespec();
         }
@@ -81,8 +89,14 @@ namespace BattleOptions
         internal const string EnemyGlowName = "Enemy Status Glow";
         internal const string EnemyGlowHelp = "Outline an enemy under Stop, Slow or Haste in red, yellow or green.";
         internal const string FreeRespecName = "Free EL Respec";
-        internal const string SnesArtName = "SNES Graphics";
-        internal const string SnesArtHelp = "Show the original SNES sprites, portraits and monsters. Changes at the next map or battle.";
+        internal const string SnesPartyName = "SNES Party Sprites";
+        internal const string SnesEnemiesName = "SNES Enemy Sprites";
+        internal const string SnesTilesName = "SNES Tiles";
+        internal const string SnesBackgroundsName = "SNES Battle Backgrounds";
+        internal const string SnesPartyHelp = "Show original SNES party sprites in battle and on the field, plus portraits where available.";
+        internal const string SnesEnemiesHelp = "Show original SNES enemy sprites in battle.";
+        internal const string SnesTilesHelp = "Preview original SNES field tiles where a matching map is available. World maps are still in development.";
+        internal const string SnesBackgroundsHelp = "Preview original SNES battle backdrops at their original proportions.";
         internal const string FreeRespecHelp ="On an esper's EL row, press Shortcut twice to refund every EL that character has spent, for free, and spend them again.";
 
         internal static string On => Msg("MENU_CONFIG_ITEMS_DETAIL_OPTION_1", "On");

@@ -31,7 +31,7 @@ namespace PrKit.Ff6
         {
             var cad = AccessTools.Method(typeof(ActSelectEnemy), "CreateActData") ?? throw new MissingMethodException("ActSelectEnemy.CreateActData");
             h.Patch(cad, postfix: new HarmonyMethod(typeof(SnesAiHost), nameof(CreateActData_Postfix)) { priority = Priority.Last });
-            foreach (var name in new[] { "ExtractTarget", "CommonExtractTarget" })
+            foreach (var name in new[] { "ExtractTarget", "CommonExtractTarget", "UniqueExtractTarget" })
             {
                 var m = AccessTools.Method(typeof(TargetFunction), name);
                 if (m != null) h.Patch(m, postfix: new HarmonyMethod(typeof(SnesAiHost), nameof(Extract_Postfix)));

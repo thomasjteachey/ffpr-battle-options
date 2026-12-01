@@ -523,17 +523,22 @@ namespace PrKit
 
         static string Slots()
         {
-            var list = SaveSlotManager.Instance()?.SaveSlotDataList;
+            var mgr = SaveSlotManager.Instance();
+            var list = mgr?.SaveSlotDataList;
             if (list == null) return "error: no slot list";
             var outs = new List<string>();
-            foreach (var sd in list)
+            foreach (var sd in list) AddSlot(sd);
+            AddSlot(mgr.AutoSlot);
+            AddSlot(mgr.SuspendedSlot);
+            return outs.Count == 0 ? "no saves" : string.Join(" | ", outs);
+
+            void AddSlot(SaveSlotData sd)
             {
-                if (sd == null || string.IsNullOrEmpty(sd.TimeStamp)) continue;
+                if (sd == null || string.IsNullOrEmpty(sd.TimeStamp)) return;
                 var who = new List<string>();
                 if (sd.PartyList != null) foreach (var pc in sd.PartyList) if (pc != null) who.Add($"{pc.Name} {pc.Parameter?.BaseLevel}");
                 outs.Add($"{sd.Id}: {sd.TimeStamp} {sd.CurrentArea}/{sd.CurrentLocation} [{string.Join(", ", who)}]");
             }
-            return outs.Count == 0 ? "no saves" : string.Join(" | ", outs);
         }
 
         static string Load(string[] a)
@@ -545,7 +550,12 @@ namespace PrKit
             var mgr = SaveSlotManager.Instance();
             if (mgr == null) return "error: no save manager";
             SaveSlotData slot = null;
-            if (a.Length > 0 && int.TryParse(a[0], out var sid)) slot = mgr.GetTargetSaveSlotData(sid);
+            if (a.Length > 0 && int.TryParse(a[0], out var sid))
+            {
+                if (mgr.AutoSlot?.Id == sid) slot = mgr.AutoSlot;
+                else if (mgr.SuspendedSlot?.Id == sid) slot = mgr.SuspendedSlot;
+                else slot = mgr.GetTargetSaveSlotData(sid);
+            }
             else if (a.Length > 0 && a[0] == "party")
             {
                 slot = ModSaves.NewestWithParty(3);
@@ -645,7 +655,7 @@ namespace PrKit
             if (Object.FindObjectOfType<FieldMap>()?.fieldController == null) return "error: not on the field";
             var integ = Last.Interpreter.Integrator.Instance;
             // a map's own script (sc_map_*) can live as long as the map (map 112's sc_map_20160): not an event in the way
-            if (integ != null && integ.IsMainCoreAlive() && !(integ.scriptName ?? "").StartsWith("sc_map_", StringComparison.Ordinal))
+            if (MapScripts.MainCoreAlive(integ) && !(integ.scriptName ?? "").StartsWith("sc_map_", StringComparison.Ordinal))
                 return $"error: a script runs ({integ.scriptName})";
             var mc = new Last.Interpreter.MainCore();
             var op = new Last.Interpreter.Instructions.Format.Operands();
@@ -686,7 +696,7 @@ namespace PrKit
                 return now - btStart > 30f ? $"error: battle {btPid} didn't start in 30 s" : null;
             if (btInBattle < 0f) btInBattle = now;
             var integ = Last.Interpreter.Integrator.Instance;
-            string script = integ != null && integ.IsMainCoreAlive() ? integ.scriptName ?? "" : "";
+            string script = MapScripts.MainCoreAlive(integ) ? integ.scriptName ?? "" : "";
             if (script.StartsWith("sc_b_", StringComparison.Ordinal))
                 return $"battle {btPid} started (script {script})";
             if (now - btInBattle > 5f)
@@ -713,7 +723,7 @@ namespace PrKit
                 var sv = __0?.currentInstruction?.operands?.sValues;
                 string call = sv != null && sv.Length > 0 ? sv[0] : "?";
                 var integ = Last.Interpreter.Integrator.Instance;
-                string script = integ != null && integ.IsMainCoreAlive() ? integ.scriptName : "?";
+                string script = MapScripts.MainCoreAlive(integ) ? integ.scriptName : "?";
                 if (sysCallsSeen.Count < 2000 && sysCallsSeen.Add(script + "|" + call))
                     Kit.Info($"[harness] system call {call} in {script}");
             }
@@ -1213,7 +1223,7 @@ namespace PrKit
                 catch (Exception) { }
             }
             var script = Last.Interpreter.Integrator.Instance;
-            if (script != null && script.IsMainCoreAlive()) sb.Append($"; script {script.scriptName}");
+            if (MapScripts.MainCoreAlive(script)) sb.Append($"; script {script.scriptName}");
             sb.Append($"; messages {(SkipMessages ? "skipped" : "shown")}");
             // the main game's sub-scene (Player: the player has the field); after "messages" so older patterns still match
             if (Scene() == "field") { var fs = FieldState(); if (fs != null) sb.Append($"; field state {fs}"); }
@@ -1242,6 +1252,7 @@ namespace PrKit
             var p = u?.BattleUnitDataInfo?.Parameter;
             if (p == null) return "?";
             var text = $"{p.CurrentHP}/{p.ConfirmedMaxHp()}";
+#if FF6_BUILD
             try
             {
                 var list = u.BattleUnitDataInfo.GetConfirmedConditionType();
@@ -1253,6 +1264,7 @@ namespace PrKit
                 }
             }
             catch (Exception) { }
+#endif
             return text;
         }
 
@@ -1322,19 +1334,27 @@ namespace PrKit
                 var targets = new List<string>();
                 if (battleActData.TargetUnitDatas != null)
                     foreach (var t in battleActData.TargetUnitDatas) if (t != null) targets.Add($"{Who(t)} {Hp(t)}");
-                Note($"{Who(battleActData.AttackUnitData)} {(battleActData.isCounter ? "counters with" : "uses")} ability [{string.Join(" ", ids)}] " +
+                Note($"{Who(battleActData.AttackUnitData)} uses ability [{string.Join(" ", ids)}] " +
                      $"(command {battleActData.Command?.Id}) on [{string.Join(", ", targets)}]");
             }
             catch (Exception e) { Note($"act: {e.GetType().Name}"); }
         }
 
+#if FF6_BUILD
         public static void ActEnd_Postfix(BattleUnitData battleUnitData, bool isCounter)
+#else
+        public static void ActEnd_Postfix(BattleUnitData battleUnitData)
+#endif
         {
             if (!Active) return;
             try
             {
                 var battle = BattlePlugManager.Instance();
+#if FF6_BUILD
                 Note($"  after {Who(battleUnitData)}'s {(isCounter ? "counter" : "act")}: players [" +
+#else
+                Note($"  after {Who(battleUnitData)}'s act: players [" +
+#endif
                      string.Join(", ", (battle?.GetPlayerUnits() ?? new BattlePlayerData[0]).Select(u => $"{Who(u)} {Hp(u)}")) + "]; enemies [" +
                      string.Join(", ", (battle?.GetEnemyUnits() ?? new BattleEnemyData[0]).Select(u => $"{Who(u)} {Hp(u)}")) + "]");
             }

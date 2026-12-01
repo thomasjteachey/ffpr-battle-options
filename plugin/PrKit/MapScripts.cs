@@ -24,10 +24,23 @@ namespace PrKit
                 try
                 {
                     var i = Integrator.Instance;
-                    return i != null && (i.IsMainCoreAlive() || i.ExistsReserveScript());
+                    return i != null && (MainCoreAlive(i) || i.ExistsReserveScript());
                 }
                 catch (Exception) { return true; }
             }
+        }
+
+        // FF4/FF5's Integrator predates IsMainCoreAlive. Resolve it only when present so the
+        // shared harness and field helpers can run against each game's own interop assemblies.
+        public static bool MainCoreAlive(Integrator i)
+        {
+            if (i == null) return false;
+            try
+            {
+                var method = HarmonyLib.AccessTools.Method(typeof(Integrator), "IsMainCoreAlive");
+                return method != null && method.Invoke(i, null) is bool alive && alive;
+            }
+            catch (System.Exception) { return false; }
         }
 
         public static int MapId => UserDataManager.Instance()?.CurrentMapId ?? -1;
