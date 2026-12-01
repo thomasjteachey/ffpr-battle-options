@@ -105,6 +105,17 @@ jobs:
                   continue
               art_folder = {"IV": "snes_art_ff4", "V": "snes_art_ff5", "VI": "snes_art"}["${{ matrix.game }}"]
               art = name.startswith(f"BepInEx/BattleOptions/{art_folder}/") and len(path.parts) == 4
+              if "${{ matrix.game }}" == "IV" and path.parts[:3] == ("BepInEx", "BattleOptions", "bundled_snes_ff4"):
+                  rel = path.parts[3:]
+                  valid_pack_file = rel in (("CREDITS.txt",), ("party-magicite", ".battle-options-external"))
+                  if rel[:1] == ("party-magicite",) and len(rel) >= 4:
+                      valid_pack_file = (rel[2:] == ("keys", "Export.json")) or (
+                          len(rel) == 10 and rel[2:7] == ("Assets", "GameAssets", "Serial", "Res", "Chara") and
+                          rel[7] in ("Battle", "Map") and
+                          (path.name == ".png" or path.suffix.lower() in (".atlas", ".json", ".png", ".spritedata")))
+                  if not valid_pack_file:
+                      raise SystemExit(f"Unexpected file in the bundled FFIV pack: {name}")
+                  continue
               if name.startswith("BepInEx/BattleOptions/") and not art:
                   raise SystemExit(f"SNES art for another game or in an unexpected folder: {name}")
               if path.suffix.lower() not in (".dll", ".txt") and not (art and path.suffix.lower() in (".png", ".json", ".bin")):

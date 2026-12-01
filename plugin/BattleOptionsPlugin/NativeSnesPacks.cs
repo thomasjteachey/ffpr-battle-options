@@ -17,18 +17,20 @@ namespace BattleOptions
         internal static bool Offered(string folder) => File.Exists(Path.Combine(folder, "party-magicite", Stamp)) ||
             File.Exists(Path.Combine(folder, "enemies-magicite", Stamp));
 
-        internal static void Apply(string folder, bool party, bool enemies)
+        internal static void Apply(string local, string shipped, bool party, bool enemies)
         {
             var import = MagiciteDir.ImportDir;
             var plugins = Path.Combine(Game.BepInExDir, "plugins");
             bool magicite = Directory.Exists(plugins) && Directory.EnumerateFiles(plugins, "Magicite.dll", SearchOption.AllDirectories).Any();
-            Party = Mount(folder, import, "party", magicite && party);
-            Enemies = Mount(folder, import, "enemies", magicite && enemies);
+            Party = Mount(local, shipped, import, "party", magicite && party);
+            Enemies = Mount(local, shipped, import, "enemies", magicite && enemies);
         }
 
-        static Coverage Mount(string folder, string import, string category, bool wanted)
+        static Coverage Mount(string local, string shipped, string import, string category, bool wanted)
         {
-            var source = Path.Combine(folder, category + "-magicite");
+            string pack = category + "-magicite";
+            var source = Path.Combine(local, pack);
+            if (!File.Exists(Path.Combine(source, Stamp))) source = Path.Combine(shipped, pack);
             var target = Path.Combine(import, "BattleOptions-SNES-" + category);
             var sourceStamp = Path.Combine(source, Stamp);
             var targetStamp = Path.Combine(target, Stamp);

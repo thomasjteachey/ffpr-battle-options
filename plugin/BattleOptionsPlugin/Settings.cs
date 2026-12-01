@@ -15,7 +15,7 @@ namespace BattleOptions
     {
         internal static ConfigFile File;
         internal static ConfigEntry<bool> Pause, CastBars, EnemyAtb, EnemyHp, EnemyMp, EnemyStatus, EnemyElements, EnemyItems, EnemyGlow, FreeRespec;
-        internal static ConfigEntry<bool> SnesArt, SnesParty, SnesEnemies, SnesTiles, ExternalSnesPacks, SnesBattleUi, LegacySnesBackgrounds;
+        internal static ConfigEntry<bool> SnesArt, SnesParty, SnesEnemies, SnesTiles, SnesBattleUi, LegacySnesBackgrounds;
         internal static ConfigEntry<int> SnesBackgroundMode;
         internal static ConfigEntry<MenuFont> RetroMenuFont;
         internal static ConfigEntry<string> InterfaceStyle;
@@ -63,8 +63,6 @@ namespace BattleOptions
             {
                 SnesArt = cfg.Bind("Settings", "SnesGraphics", false,
                     "Legacy SNES Graphics setting. Its saved value initializes the separate party and enemy sprite settings on upgrade.");
-                ExternalSnesPacks = cfg.Bind("Settings", "ExternalSnesPacks", true,
-                    "Prefer imported graphics. Changes to Magicite sprite packs take effect after restarting the game.");
                 SnesBattleUi = cfg.Bind("Settings", "SnesBattleUi", false,
                     "Legacy SNES Menus setting. It initializes InterfaceStyle on upgrade.");
                 LegacySnesBackgrounds = cfg.Bind("Settings", "SnesBattleBackgrounds", false,
@@ -137,7 +135,6 @@ namespace BattleOptions
         internal static string SnesPartyName => $"{GameFeatures.ArtSystem} Party Sprites";
         internal static string SnesEnemiesName => $"{GameFeatures.ArtSystem} Enemy Sprites";
         internal static string SnesTilesName => $"{GameFeatures.ArtSystem} Tiles";
-        internal const string ExternalSnesPacksName = "External SNES Packs";
         internal static string SnesBackgroundsName => $"{GameFeatures.ArtSystem} Battle Backgrounds";
         internal const string InterfaceStyleName = "Interface Style";
         internal const string MenuFontName = "Menu Font";
@@ -146,7 +143,6 @@ namespace BattleOptions
             : $"Show original {GameFeatures.ArtSystem} party sprites in battle and on the field, plus portraits where available.";
         internal static string SnesEnemiesHelp => $"Show original {GameFeatures.ArtSystem} enemy sprites in battle.";
         internal static string SnesTilesHelp => $"Use original {GameFeatures.ArtSystem} tile art on field maps and the overworld.";
-        internal const string ExternalSnesPacksHelp = "Use imported packs with the enabled SNES graphics options. Restart the game to apply sprite pack changes.";
         internal static string SnesBackgroundsHelp => $"Show the full {GameFeatures.ArtSystem} battle background as supplied.";
         internal const string InterfaceStyleHelp = "Choose the Pixel Remaster interface, a classic FFIV, FFV or FFVI style, or an installed interface pack.";
         internal const string MenuFontHelp = "Current uses the game's active font pack. The other choices use bundled SNES, NES, Advance, DS or modern pixel fonts.";
