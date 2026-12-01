@@ -101,6 +101,7 @@ namespace PrKit.Ff6
             public readonly HashSet<int> ZeroDropped = new HashSet<int>();   // its waiting act dropped since it got to 0 HP
             public readonly HashSet<int> Dying = new HashSet<int>();   // their script let them die
             public readonly HashSet<int> PendingKill = new HashSet<int>();   // FB 0B 07 this pass: dies next frame
+            public bool EndBattleRequested;    // FB 02/09: finish after the current AI pass
             public readonly HashSet<int> EraseOnDeath = new HashSet<int>();   // its death's final attack: the erase-all
             // "everyone dies like a boss": if the fight still has monsters standing at this Clock (the PR
             // raised no final attack for the erase-all), each dies the game's own way (0: none due)
@@ -410,7 +411,8 @@ namespace PrKit.Ff6
                 case 0x04: f.BattleTime = 0; return;          // reset the battle timer
                 case 0x02 when status:
                 case 0x09 when status:
-                    entries.Add(new SnesAiAction { Op = SnesAiOp.EntryExit, B1 = 0x0C, B2 = 5, B3 = 0xFF });
+                    // Keep this distinct from F5's animated erase-all, but let the same scene filters apply.
+                    entries.Add(new SnesAiAction { Op = SnesAiOp.Misc, B1 = a.B1, B2 = 5, B3 = 0xFF });
                     return;
                 case 0x0B when status && ed != null && a.B2 == 7:
                     f.PendingKill.Add(ed.UniqueId);            // after this pass (Update): the game's death
@@ -447,7 +449,13 @@ namespace PrKit.Ff6
                             var x = units[u]?.TryCast<BattleEnemyData>();
                             if ((mask & SnesAi.MaskOf(u)) == 0 || x == null || ec == null) continue;
                             if (a.B1 == 0x07) { if (!HasCondition(x, NotTargeting)) ec.AddConditionEnemy(x.UniqueId, NotTargeting); }
-                            else { Lift(ec, x, NotTargeting); Lift(ec, x, 625); }
+                            else
+                            {
+                                Lift(ec, x, NotTargeting);
+                                Lift(ec, x, 625);
+                                // Give the queued recovery time to land after the script re-enables the unit.
+                                if (f.AtZero.ContainsKey(x.UniqueId)) f.AtZero[x.UniqueId] = f.Clock;
+                            }
                             did.Add((u - 4).ToString());
                         }
                         if (Verbose) Log($": monster slots [{string.Join(" ", did)}] {(a.B1 == 0x06 ? "targetable" : "untargetable")} (FB {a.B1:x2} {a.B2:x2})");

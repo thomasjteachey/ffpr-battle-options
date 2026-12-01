@@ -24,6 +24,7 @@ namespace BattleOptions
     //   bo snesbg <enable|cropped|disable>  choose the SNES background framing
     static class TestCommands
     {
+        static float freezeScale = 1f;
         internal static void Register()
         {
             if (SnesArt.Offered) ArtHarness.Register("boart", "SNES Graphics'");   // the kit's ArtSwap inspector
@@ -46,6 +47,12 @@ namespace BattleOptions
             {
                 if (args.Length >= 1 && args[0] == "walk")
                     return args.Length > 1 && int.TryParse(args[1], out var wf) ? SmoothWalk.StartLog(wf) : SmoothWalk.Describe();
+                if (args.Length >= 2 && args[0] == "freeze")
+                {
+                    if (args[1] == "on") { freezeScale = UnityEngine.Time.timeScale; UnityEngine.Time.timeScale = 0f; }
+                    else if (args[1] == "off") UnityEngine.Time.timeScale = freezeScale;
+                    return $"test freeze {args[1]}: time scale {UnityEngine.Time.timeScale}";
+                }
                 if (args.Length >= 2 && args[0] == "walkfix") { SmoothWalk.On = args[1] == "on"; return $"smooth walking {(SmoothWalk.On ? "on" : "off")}"; }
                 if (args.Length >= 1 && args[0] == "menu") return ConfigMenu.Describe();
                 if (args.Length >= 1 && args[0] == "snesmap")

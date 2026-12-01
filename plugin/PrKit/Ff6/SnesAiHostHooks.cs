@@ -436,6 +436,12 @@ namespace PrKit.Ff6
                 }
                 if (Verbose && entries.Count != before) Log($": monster {snesId}: {before - entries.Count} entries/ends left to the PR's battle script");
             }
+            if (entries.RemoveAll(x => x.Op == SnesAiOp.Misc) > 0)
+            {
+                f.EndBattleRequested = true;
+                entries.Clear();
+                q.Clear();
+            }
             // ...and none of the turn's battle lines: the scene holds the message window, and the AI's ViewMes showing
             // a line then threw every frame (Last.Interpreter.ErrorFactorBase in Message.Msg: the Deck's log, 11-23)
             if (prScene && lines.Count > 0)
@@ -837,32 +843,47 @@ namespace PrKit.Ff6
                     var pi = __0.BattleUnitDataInfo?.Parameter;
                     if (pi != null && pi.CurrentHP < keep) pi.CurrentHP = keep;
                 }
-                if (!Active || d == null || !d.Rules.BossDeathByScript || d.BossDeath.Count == 0) return true;
-                var ed = __0?.TryCast<BattleEnemyData>();
-                var p = ed?.BattleUnitDataInfo?.Parameter;
-                if (p == null || p.CurrentHP > 0) return true;
-                var f = Current;
-                if (f == null || fightSerial != battleSerial) f = EnsureFight();
-                Join(f, ed);
-                int uid = ed.UniqueId;
-                if (f.Dying.Contains(uid) || !f.Monsters.ContainsKey(uid)) return true;
-                if (!f.SnesId.TryGetValue(uid, out int id) || !d.BossDeath.Contains(id) || !d.Plugin.Contains(id)) return true;
-                p.CurrentHP = 1;
-                // hidden by its own script (F5 hide at 0 HP: Number 128's arms): out of the fight until its script
-                // restores it, so no hold and no time limit (the PR's dying state took the hidden arm to 0 HP again,
-                // and the one-minute limit killed it before its timer brought it back; batch bnw-number128)
-                if (f.Slot.TryGetValue(uid, out int hs) && f.HiddenByScript.Contains(hs)) return false;
-                if (!f.AtZero.ContainsKey(uid))
-                {
-                    f.AtZero[uid] = f.Clock;
-                    f.ZeroCountered.Remove(uid);
-                    f.ZeroForced.Remove(uid);
-                    f.ZeroDropped.Remove(uid);
-                    if (Verbose) Log($": monster {id} (unique {uid}) at 0 HP: its script decides");
-                }
-                return false;
+                if (!Active || d == null || !d.Rules.BossDeathByScript || d.BossDeath.Count == 0 ||
+                    __0?.BattleUnitDataInfo?.Parameter?.CurrentHP > 0) return true;
+                return !HoldScriptedDeath(__0?.TryCast<BattleEnemyData>());
             }
             catch (Exception e) { Hooks.WarnOnce("enemy-ai-zero-hp", e); return true; }
+        }
+
+        // Poison and Sap can reach 0 HP before the native condition check. Route those losses through
+        // the same script state so a tick on the placeholder 1 HP cannot raise a second death.
+        internal static bool HoldScriptedDeath(BattleEnemyData ed)
+        {
+            var d = D;
+            var p = ed?.BattleUnitDataInfo?.Parameter;
+            if (!Active || d == null || !d.Rules.BossDeathByScript || p == null || p.CurrentHP > 0) return false;
+            var f = Current;
+            if (f == null || fightSerial != battleSerial) f = EnsureFight();
+            Join(f, ed);
+            int uid = ed.UniqueId;
+            if (f.Dying.Contains(uid) || !f.Monsters.ContainsKey(uid)) return false;
+            if (!f.SnesId.TryGetValue(uid, out int id) || !d.BossDeath.Contains(id) || !d.Plugin.Contains(id)) return false;
+            p.CurrentHP = 1;
+            // A script that hid its unit (F5) owns when it returns, including any timer while hidden.
+            if (f.Slot.TryGetValue(uid, out int hs) && f.HiddenByScript.Contains(hs)) return true;
+            if (!f.AtZero.ContainsKey(uid))
+            {
+                f.AtZero[uid] = f.Clock;
+                f.ZeroCountered.Remove(uid);
+                f.ZeroForced.Remove(uid);
+                f.ZeroDropped.Remove(uid);
+                if (Verbose) Log($": monster {id} (unique {uid}) at 0 HP: its script decides");
+            }
+            return true;
+        }
+
+        internal static bool RaiseFinalAttack(BattleEnemyData ed)
+        {
+            var c = ed?.BattleUnitDataInfo?.ActSelectController?.TryCast<ActSelectEnemyController>();
+            if (c == null) return false;
+            if (!c.IsReadyActFinalAttack())
+                c.ActSelectFinalAttack(new Il2CppReferenceArray<BattleUnitData>(0), ed, global::Last.Systems.HitType.Hit, null, null);
+            return c.IsReadyActFinalAttack();
         }
 
         // the game's own death for a monster its script killed (FB 0B 07), or one held at 0 HP for too long
@@ -990,9 +1011,27 @@ namespace PrKit.Ff6
 
         static void ZeroHpChecks(Fight f)
         {
-            if (f.AtZero.Count == 0 && f.PendingKill.Count == 0 && f.EraseAllAt <= 0) return;
+            if (!f.EndBattleRequested && f.AtZero.Count == 0 && f.PendingKill.Count == 0 && f.EraseAllAt <= 0) return;
             var bm = BattlePlugManager.Instance();
             if (bm == null) return;
+            if (f.EndBattleRequested)
+            {
+                // FB 02/09 end the encounter. Passing this through an animated F5 final attack can
+                // strand the battle if the native counter module never schedules that final attack.
+                f.EndBattleRequested = false;
+                f.EraseAllAt = 0;
+                Hold(f, bm, 0);
+                f.HoldUntil = f.Clock + 0.5;   // let the native deaths register before judging victory
+                foreach (var e in bm.GetEnemyUnits())
+                {
+                    var ed = e?.TryCast<BattleEnemyData>();
+                    if (ed == null || IsDead(f, ed)) continue;
+                    f.Erased.Add(ed.UniqueId);
+                    Kill(f, ed, "script ended the battle");
+                }
+                if (Verbose) Log(": script ended the battle (FB 02/09)");
+                return;
+            }
             // "everyone dies like a boss" whose erase-all never came: the boss's own death may raise no final
             // attack (the PR raised it at 0 HP already, while the boss was held: a party's killing hit), and
             // then the rest stood there for good (the user's Deck, 2026-11-20: BNW's Whelk, the head dead,
@@ -1056,7 +1095,9 @@ namespace PrKit.Ff6
                     catch (Exception ex) { Hooks.WarnOnce("enemy-ai-death-script", ex); }
                 }
                 bool waits = f.SnesId.TryGetValue(ed.UniqueId, out int zid) && D?.ZeroWait.Contains(zid) == true;
-                if (f.Clock - since > ZeroHpLimit && !waits) Kill(f, ed, "held at 0 HP for a minute");
+                // FB 07 can intentionally leave a unit at 0 HP until another unit re-enables it.
+                if (f.Clock - since > ZeroHpLimit && !waits && !HasCondition(ed, NotTargeting))
+                    Kill(f, ed, "held at 0 HP for a minute");
             }
         }
     }

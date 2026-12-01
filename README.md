@@ -16,8 +16,8 @@ Battle settings in the game's own **Config** menu, for FINAL FANTASY IV, V and V
 | **Free EL Respec** | Off / On | Brave New World only (the row shows only with it installed): on the esper screen's EL row ("Unspent EL"), press Shortcut (Q on a keyboard; the button that opens the magicite list) twice to refund every EL that character has spent, for free, and spend them again. EP, EL and banked SP stay; current HP/MP drop to the new maximums if needed. |
 | **SNES Party Sprites** | Off / On | Original SNES party battle and field sprites, plus portraits where available. |
 | **SNES Enemy Sprites** | Off / On | Original SNES enemy sprites where available. |
-| **SNES Tiles** | Off / On | Preview of matching FF VI field map tiles. World maps are still in development. |
-| **SNES Battle Backgrounds** | Off / On / Cropped | On fills the battle width at the art's original aspect ratio. Cropped keeps the older narrow stage with side trimming. Battle participants move closer together. Scripted scenes without a faithful static match keep the Pixel Remaster art. |
+| **SNES Tiles** | Off / On | Original tile art for matched fields and overworld tiles in FF IV, V and VI. |
+| **SNES Battle Backgrounds** | Off / On / Cropped | Original SNES battle backgrounds fill the battle width at their original aspect ratio in On mode; Cropped keeps the older narrow stage. Battle participants move closer together. Scripted scenes without a faithful static match keep the Pixel Remaster art. |
 
 **Smooth walking** (a fix, always on, no Config row): the Pixel Remasters move the party a little more
 than a pixel a frame, so every few frames a step jumps two pixels and walking stutters. With the mod every
@@ -33,8 +33,9 @@ so removing the mod leaves the game on Wait.
 
 Each game's archive includes `BepInEx/BattleOptions/snes_art*/source_map.json`: the PR asset
 and its SNES sprite, portrait, monster, field map or battle background source. Unverified
-matches are left as Pixel Remaster art. FF IV and V do not offer the field tile option;
-In FF VI, SNES Tiles applies to reviewed field layouts, currently the Blackjack exterior. Other rooms and the overworld use Pixel Remaster tiles.
+matches use the Pixel Remaster art. SNES Tiles applies original tile art to matched field and
+overworld atlas slots in all three games. The game keeps its room layouts, tile layers, and
+animation frames.
 The same manifests are in this repository's `visual_sources/` folder.
 
 ## Install

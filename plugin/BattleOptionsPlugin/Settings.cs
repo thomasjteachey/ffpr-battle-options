@@ -50,7 +50,7 @@ namespace BattleOptions
             SnesEnemies = cfg.Bind("Settings", "SnesEnemySprites", SnesArt.Value,
                 "Original SNES enemy sprites. Config menu: SNES Enemy Sprites.");
             SnesTiles = cfg.Bind("Settings", "SnesTiles", false,
-                "Original SNES field map tiles (FF VI preview). Config menu: SNES Tiles.");
+                "Original SNES tile art for field maps and overworlds. Config menu: SNES Tiles.");
             LegacySnesBackgrounds = cfg.Bind("Settings", "SnesBattleBackgrounds", false,
                 "Legacy SNES battle background switch. The SNES Battle Backgrounds mode replaces this setting.");
             SnesBackgroundMode = cfg.Bind("Settings", "SnesBattleBackgroundMode",
@@ -110,7 +110,7 @@ namespace BattleOptions
         internal const string SnesBackgroundsName = "SNES Battle Backgrounds";
         internal const string SnesPartyHelp = "Show original SNES party sprites in battle and on the field, plus portraits where available.";
         internal const string SnesEnemiesHelp = "Show original SNES enemy sprites in battle.";
-        internal const string SnesTilesHelp = "Preview original SNES field tiles where a matching map is available. World maps are still in development.";
+        internal const string SnesTilesHelp = "Use original SNES tile art on field maps and the overworld.";
         internal const string SnesBackgroundsHelp = "On fills the battle width at the original proportions. Cropped keeps the narrower SNES stage.";
         internal const string Cropped = "Cropped";
         internal const string FreeRespecHelp ="On an esper's EL row, press Shortcut twice to refund every EL that character has spent, for free, and spend them again.";

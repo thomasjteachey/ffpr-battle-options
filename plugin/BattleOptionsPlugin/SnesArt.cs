@@ -8,7 +8,7 @@ using PrKit;
 namespace BattleOptions
 {
     // SNES Graphics: game-specific art packs beside the plugin, served through ArtSwap.
-    // FF6 retains its optional ROM rebuild and map renderer. FF4/5 use bundled art only.
+    // FF6 retains its optional ROM rebuild. FF4/5 use bundled art only.
     // Switching takes effect on the next map or battle; no matching art pack means no row.
     class SnesArt : Feature
     {
@@ -16,6 +16,7 @@ namespace BattleOptions
         const int Format = 7;                  // rebuild ROM caches for Maduin's walking frames
         internal static bool Offered;          // a matching art pack, or an FF6 ROM: the Config row shows
         internal static bool BackgroundsOffered;
+        internal static bool TilesOffered;
         static bool bundled;                   // snes_art/art.json present at start (the zip's)
         internal static string RomPath, Status = "not started";
         static string folder;
@@ -43,7 +44,9 @@ namespace BattleOptions
             if (RomPath == null && !bundled) { Status = $"no SNES art in {folder}"; Kit.Info($"[snes art] {Status}: the SNES Graphics row is hidden"); return; }
             Offered = true;
             BackgroundsOffered = RomPath != null || Directory.GetFiles(folder, $"g_bg_ff{(int)Game.Current}_*.png").Length > 0;
+            TilesOffered = File.Exists(Path.Combine(folder, SnesMaps.PackName));
             ArtSwap.Install(h);
+            if (TilesOffered) SnesMaps.Install(h);
             if (BackgroundsOffered) SnesBattleBg.Install(h);
             Status = RomPath != null ? $"ROM {Path.GetFileName(RomPath)}" : "bundled art";
             Kit.Info($"[snes art] {Status}; party {Settings.SnesParty.Value}, enemies {Settings.SnesEnemies.Value}, tiles {Settings.SnesTiles.Value}, backgrounds {Settings.BackgroundMode}");
@@ -53,7 +56,7 @@ namespace BattleOptions
         {
             if (!Offered) return;
             bool party = Settings.SnesParty.Value, enemies = Settings.SnesEnemies.Value;
-            bool tiles = Game.Is(PrGame.FF6) && Settings.SnesTiles.Value;
+            bool tiles = TilesOffered && Settings.SnesTiles.Value;
             int backgroundMode = BackgroundsOffered ? Settings.BackgroundMode : Settings.BackgroundOff;
             bool backgrounds = backgroundMode != Settings.BackgroundOff;
             if (party || enemies || tiles || backgrounds)
@@ -81,11 +84,7 @@ namespace BattleOptions
                 Kit.Info($"[snes art] enemies: {ArtSwap.SetLayer(EnemyLayer, enemies ? folder : null, IncludeEnemy, _ => false)}");
                 enemyApplied = enemies;
             }
-            if (Game.Is(PrGame.FF6))
-            {
-                SnesMaps.Enabled = tiles;
-                if (tiles) SnesMaps.Update(); else SnesMaps.Off();
-            }
+            if (TilesOffered) SnesMaps.Update(tiles, folder);
             SnesBattleBg.Mode = backgroundMode;
             SnesBattleBg.Update(folder);
             ArtSwap.Tick();   // what's on screen put right for a while after a switch
@@ -111,7 +110,6 @@ namespace BattleOptions
                 using (var r = new StreamReader(s)) json = r.ReadToEnd();
                 using var doc = JsonDocument.Parse(json);
                 var info = new FileInfo(RomPath);
-                SnesMaps.Prepare(SnesArtBuild.Unheadered(File.ReadAllBytes(RomPath)), doc.RootElement);
                 var stamp = $"{Format} {doc.RootElement.GetProperty("fingerprint").GetString()} {info.Length} {info.LastWriteTimeUtc.Ticks}";
                 var stampFile = Path.Combine(folder, "stamp.txt");
                 if (File.Exists(stampFile) && File.Exists(Path.Combine(folder, "art.json")) && File.ReadAllText(stampFile) == stamp)
@@ -183,6 +181,6 @@ namespace BattleOptions
 
         internal static string Describe() =>
             $"SNES Graphics: party {Settings.SnesParty?.Value}, enemies {Settings.SnesEnemies?.Value}, tiles {Settings.SnesTiles?.Value}, backgrounds {Settings.BackgroundMode}, offered {Offered}, layer {(partyApplied || enemyApplied ? "applied" : "off")}, {Status}; " +
-            $"ArtSwap {ArtSwap.Count} entries, served {ArtSwap.Served} sprites / {ArtSwap.AtlasServed} atlas frames; maps: {SnesMaps.Status}";
+            $"ArtSwap {ArtSwap.Count} entries, served {ArtSwap.Served} sprites / {ArtSwap.AtlasServed} atlas frames";
     }
 }
