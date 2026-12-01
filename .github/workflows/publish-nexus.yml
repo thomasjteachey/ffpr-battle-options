@@ -72,7 +72,7 @@ jobs:
           gh release download "v$VERSION" --repo "$GITHUB_REPOSITORY" --pattern "$ZIP" --dir release
           test -f "release/$ZIP"
 
-      - name: Check the zip (the plugin, its README and FF VI's SNES art)
+      - name: Validate the release archive
         if: ${{ !inputs.only || inputs.only == matrix.game }}
         shell: python
         env:
@@ -84,13 +84,25 @@ jobs:
 
           with zipfile.ZipFile("release/" + os.environ["ZIP"]) as archive:
               names = [entry.filename for entry in archive.infolist() if not entry.is_dir()]
+          if len(names) != len(set(names)):
+              raise SystemExit("Duplicate entries in the release archive")
+          required_roots = {"BepInEx", "BattleOptions-README.txt"}
           roots = {pathlib.PurePosixPath(name).parts[0] for name in names}
-          if roots != {"BepInEx", "BattleOptions-README.txt"}:
+          if not required_roots <= roots <= required_roots | {"BattleOptions-Tools"}:
               raise SystemExit(f"Unexpected top-level entries: {sorted(roots)}")
+          importer = {"BattleOptions-Tools/" + name for name in (
+              "External-SNES-Packs.md", "bo_import_snes.py", "pr_atlas.py", "pr_bundle.py",
+              "pr_images.py", "prkit/__init__.py", "prkit/games.py",
+          )}
+          tools = {name for name in names if name.startswith("BattleOptions-Tools/")}
+          if "BattleOptions-Tools" in roots and tools != importer:
+              raise SystemExit(f"Unexpected importer files: {sorted(tools ^ importer)}")
           for name in names:
               path = pathlib.PurePosixPath(name)
               if path.is_absolute() or ".." in path.parts:
                   raise SystemExit(f"Unsafe archive path: {name}")
+              if name in importer:
+                  continue
               art_folder = {"IV": "snes_art_ff4", "V": "snes_art_ff5", "VI": "snes_art"}["${{ matrix.game }}"]
               art = name.startswith(f"BepInEx/BattleOptions/{art_folder}/") and len(path.parts) == 4
               if name.startswith("BepInEx/BattleOptions/") and not art:
