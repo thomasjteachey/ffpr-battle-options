@@ -32,6 +32,7 @@ namespace BattleOptions
         internal const int FreeRespecType = 7107;   // Brave New World's ELs only
         internal const int SnesPartyType = 7108, SnesEnemiesType = 7111;
         internal const int SnesTilesType = 7112, SnesBackgroundsType = 7113;
+        internal const int InterfaceStyleType = 7114, MenuFontType = 7115;
         internal const int EnemyMpType = 7109;
         internal const int EnemyGlowType = 7110;
         internal const int Wait = 0, Active = 1, Pause = 2;            // Battle Mode's choices
@@ -76,9 +77,11 @@ namespace BattleOptions
             (SnesEnemiesType, () => Settings.SnesEnemies, Words.SnesEnemiesName, Words.SnesEnemiesHelp, () => SnesArt.Offered),
             (SnesTilesType, () => Settings.SnesTiles, Words.SnesTilesName, Words.SnesTilesHelp, () => SnesArt.TilesOffered),
             (SnesBackgroundsType, () => null, Words.SnesBackgroundsName, Words.SnesBackgroundsHelp, () => SnesArt.BackgroundsOffered),
+            (InterfaceStyleType, () => null, Words.InterfaceStyleName, Words.InterfaceStyleHelp, () => true),
+            (MenuFontType, () => null, Words.MenuFontName, Words.MenuFontHelp, () => true),
         };
 
-        static bool Ours(int type) => type >= CastBarsType && type <= SnesBackgroundsType;
+        static bool Ours(int type) => type >= CastBarsType && type <= MenuFontType;
 
         static int OurRow(int type)
         {
@@ -121,8 +124,13 @@ namespace BattleOptions
             int sibling = anchor.transform.GetSiblingIndex(), at = anchorAt;
             var rows = new List<(int, string)>();
             foreach (var r in OurRows)
-                if (r.Offered()) rows.Add((r.Type, r.Type == SnesBackgroundsType
-                    ? Settings.SnesBackgroundMode.Definition.Key : r.Entry().Definition.Key));
+                if (r.Offered()) rows.Add((r.Type, r.Type switch
+                {
+                    SnesBackgroundsType => Settings.SnesBackgroundMode.Definition.Key,
+                    InterfaceStyleType => Settings.InterfaceStyle.Definition.Key,
+                    MenuFontType => Settings.RetroMenuFont.Definition.Key,
+                    _ => r.Entry().Definition.Key,
+                }));
             foreach (var (type, key) in rows)
             {
                 var go = UnityEngine.Object.Instantiate(source.gameObject, parent);
@@ -168,6 +176,25 @@ namespace BattleOptions
                 int t = TypeOf(__0);
                 if (t == BattleMode) ModeChoices(__instance, __0);
                 else if (t == SnesBackgroundsType) OnOff(__0, Settings.BackgroundMode == Settings.BackgroundOn);
+                else if (t == InterfaceStyleType)
+                {
+                    var names = __0.NameList;
+                    if (names == null) return;
+                    names.Clear();
+                    foreach (var theme in InterfaceThemes.All) names.Add(theme.Name);
+                    __0.targetIndex = InterfaceThemes.SelectedIndex;
+                    __0.SetArrowChangeText(names[__0.targetIndex]);
+                }
+                else if (t == MenuFontType)
+                {
+                    var names = __0.NameList;
+                    if (names == null) return;
+                    names.Clear();
+                    foreach (string name in RetroMenuFonts.Names) names.Add(name);
+                    int index = (int)Settings.RetroMenuFont.Value;
+                    __0.targetIndex = index >= 0 && index < names.Count ? index : 0;
+                    __0.SetArrowChangeText(names[__0.targetIndex]);
+                }
                 else if (Ours(t)) OnOff(__0, OurRows[OurRow(t)].Entry().Value);
             }
             catch (Exception e) { Hooks.WarnOnce("config.names", e); }
@@ -224,6 +251,18 @@ namespace BattleOptions
                     Settings.Set(Settings.Pause, pause);
                 }
                 else if (t == SnesBackgroundsType) Settings.Set(Settings.SnesBackgroundMode, __0.targetIndex);
+                else if (t == InterfaceStyleType)
+                {
+                    int index = __0.targetIndex;
+                    if (index >= 0 && index < InterfaceThemes.All.Count)
+                        Settings.Set(Settings.InterfaceStyle, InterfaceThemes.All[index].Id);
+                }
+                else if (t == MenuFontType)
+                {
+                    int index = __0.targetIndex;
+                    if (index >= 0 && index < RetroMenuFonts.Names.Count)
+                        Settings.Set(Settings.RetroMenuFont, (MenuFont)index);
+                }
                 else if (Ours(t)) Settings.Set(OurRows[OurRow(t)].Entry(), __0.targetIndex == 1);
             }
             catch (Exception e) { Hooks.WarnOnce("config.arrow", e); }

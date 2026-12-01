@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Last.Battle;
+using Last.Data.Master;
 using Last.Management;
 using PrKit;
 
@@ -29,7 +30,7 @@ namespace BattleOptions
         {
             if (SnesArt.Offered) ArtHarness.Register("boart", "SNES Graphics'");   // the kit's ArtSwap inspector
             if (Game.Current == PrGame.FF6) Ff6Probes();   // units / unithp / cond / act (battle_options_test --hp --act)
-            Harness.Register("bo", Run, "bo [set <pause|cast|enemy|hp|mp|status|glow|weak|items|respec|snes> <on|off> | set snesbackgrounds <off|on> | snesbg <enable|disable> | snes | snesmap [pr|snes|redo] | walk [frames] | walkfix <on|off> | menu | open | cfg | layout | enemies | info | elements | addstatus [id] | auto | where | battle <party> | find <name>]: Battle Options' state");
+            Harness.Register("bo", Run, "bo [set <pause|cast|enemy|hp|mp|status|glow|weak|items|respec|snes|snesui> <on|off> | set snesbackgrounds <off|on> | snesbg <enable|disable> | snes | snesmap [pr|snes|redo] | walk [frames] | walkfix <on|off> | menu | open | cfg | layout | ui | enemies | info | elements | addstatus [id] | auto | where | battle <party> | find <name>]: Battle Options' state");
         }
 
         // the kit's FF VI battle probes; its own method, so FF IV / V never JIT the FF VI types
@@ -77,6 +78,7 @@ namespace BattleOptions
                 }
 #endif
                 if (args.Length >= 1 && args[0] == "menu") return ConfigMenu.Describe();
+                if (args.Length >= 1 && args[0] == "ui") return BattleWindowStyle.Status();
                 if (args.Length >= 1 && args[0] == "snesmap")
                 {
                     if (args.Length > 1 && args[1] == "enable") Settings.Set(Settings.SnesTiles, true);
@@ -115,15 +117,49 @@ namespace BattleOptions
                     title.SetCommand(Last.Defaine.TitleCommandId.Config, Last.UI.KeyInput.TitleWindowController.State.Select, false, true);
                     return "Config opened";
                 }
-                if (args.Length >= 1 && args[0] == "cfg")
+                if (args.Length >= 1 && (args[0] == "camp" || args[0] == "campclose"))
+                {
+                    var main = UnityEngine.Object.FindObjectOfType<global::MainGame>();
+                    if (main == null) return "no field to open the main menu";
+                    if (args[0] == "campclose")
+                    {
+                        UnityEngine.Object.FindObjectOfType<Last.UI.KeyInput.MainMenuController>()?.Close();
+                        main.ChangeState(SubSceneManagerMainGame.State.Player);
+                        return "main menu camp closed";
+                    }
+                    main.ChangeState(SubSceneManagerMainGame.State.Menu);
+                    return "main menu camp opened";
+                }
+#if FF6_BUILD
+                if (args.Length >= 2 && args[0] == "give" && int.TryParse(args[1], out int item))
+                {
+                    var master = MasterManager.Instance;
+                    if (master == null) return "error: no item data";
+                    foreach (var content in master.GetList<Content>().Values)
+                        if (content != null && content.TypeId == 1 && content.TypeValue == item)
+                        {
+                            new OwnedItemClient().AddOwnedItem(content.Id, 3);
+                            return $"item {item} added to test inventory";
+                        }
+                    return $"error: item {item} not found";
+                }
+#endif
+                if (args.Length >= 1 && (args[0] == "cfg" || args[0] == "item"))
                 {
                     // the in-game menu's Config (the title's has only system settings)
                     Last.UI.KeyInput.MainMenuController menu = null;
                     foreach (var m in UnityEngine.Resources.FindObjectsOfTypeAll<Last.UI.KeyInput.MainMenuController>())
-                        if (m != null && m.gameObject.scene.IsValid()) { menu = m; break; }   // hidden until opened
+                    {
+                        if (m == null || !m.gameObject.scene.IsValid()) continue;
+                        menu ??= m;
+                        if (!m.IsOpne || !m.gameObject.activeInHierarchy) continue;
+                        menu = m;
+                        break;
+                    }
                     if (menu == null) return "no main menu";
-                    menu.ShowBySpecifiedCommandId(Last.Defaine.MenuCommandId.Config, null);
-                    return "main menu Config opened";
+                    bool itemPage = args[0] == "item";
+                    menu.ShowBySpecifiedCommandId(itemPage ? Last.Defaine.MenuCommandId.Item : Last.Defaine.MenuCommandId.Config, null);
+                    return itemPage ? "main menu Items opened" : "main menu Config opened";
                 }
                 // FF IV/V: the kit's state and encount commands use FF VI-only members (Integrator.IsMainCoreAlive,
                 // MasterManager.isInitialized), so these use only what every ATB PR has
@@ -176,6 +212,21 @@ namespace BattleOptions
                 }
                 if (args.Length >= 3 && args[0] == "set")
                 {
+                    if (args[1] == "interface")
+                    {
+                        int index = InterfaceThemes.IndexOf(args[2]);
+                        if (index < 0) return $"error: unknown interface '{args[2]}'";
+                        var id = InterfaceThemes.All[index].Id;
+                        Settings.Set(Settings.InterfaceStyle, id);
+                        return $"interface set to {id}";
+                    }
+                    if (args[1] == "font")
+                    {
+                        if (!Enum.TryParse<MenuFont>(args[2], true, out var font) || !Enum.IsDefined(typeof(MenuFont), font))
+                            return "menu font: " + string.Join(", ", Enum.GetNames<MenuFont>());
+                        Settings.Set(Settings.RetroMenuFont, font);
+                        return $"menu font set to {font}";
+                    }
                     bool on = args[2] == "on";
                     if (args[1] == "pause") { if (on) ConfigMenu.KeepWait(); Settings.Set(Settings.Pause, on); }
                     else if (args[1] == "cast") Settings.Set(Settings.CastBars, on);
@@ -191,12 +242,13 @@ namespace BattleOptions
                     else if (args[1] == "snesparty") Settings.Set(Settings.SnesParty, on);
                     else if (args[1] == "snesenemies") Settings.Set(Settings.SnesEnemies, on);
                     else if (args[1] == "snestiles") Settings.Set(Settings.SnesTiles, on);
+                    else if (args[1] == "snesui") Settings.Set(Settings.InterfaceStyle, on ? InterfaceThemes.LegacyId : InterfaceThemes.DefaultId);
                     else if (args[1] == "snesbackgrounds")
                     {
                         if (!on && args[2] != "off") return "set snesbackgrounds on|off";
                         Settings.Set(Settings.SnesBackgroundMode, on ? Settings.BackgroundOn : Settings.BackgroundOff);
                     }
-                    else return "set what? pause, cast, enemy, hp, mp, status, weak, items, respec, snesparty, snesenemies, snestiles or snesbackgrounds";
+                    else return "set what? pause, cast, enemy, hp, mp, status, weak, items, respec, snesparty, snesenemies, snestiles, snesui or snesbackgrounds";
                 }
                 return State();
             }

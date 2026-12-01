@@ -1,0 +1,235 @@
+using System;
+using System.Collections.Generic;
+using Last.UI;
+using PrKit;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace BattleOptions
+{
+    // The four classic menus share one palette and frame. The native controls keep input and values.
+    class BattleWindowStyle : Feature
+    {
+        static readonly List<(Image Image, Sprite Sprite, Image.Type Type, Color Color, bool FillCenter)> changed =
+            new List<(Image, Sprite, Image.Type, Color, bool)>();
+        static Sprite frame, outline, background, coveredBackground;
+        static InterfaceTheme theme;
+        static int frames;
+        static GameObject styled;
+
+        internal void Tick()
+        {
+            var selected = InterfaceThemes.Active;
+            bool enabled = selected != null;
+            var font = Settings.RetroMenuFont.Value;
+            bool refresh = ++frames % 12 == 1;
+            if (theme != selected)
+            {
+                ClassicMenuLayout.Reset();
+                Restore();
+                ReleaseSprites();
+                theme = selected;
+                refresh = true;
+            }
+            bool active = enabled || font != MenuFont.Current;
+            var battle = active && Last.Battle.BattlePlugManager.Instance()?.IsBattle() == true
+                ? BattleUIManager.Instance?.keyMenuParent : null;
+            var field = active && battle == null ? ClassicMenuLayout.CampRoot() : null;
+            ClassicMenuLayout.Refresh(battle, field, theme);
+            var parent = battle ?? field;
+            if (refresh || !active) RetroMenuFonts.Refresh(parent, font);
+            if (!enabled || parent == null)
+            {
+                if (changed.Count != 0) Restore();
+                return;
+            }
+            if (parent != styled) { Restore(); styled = parent; refresh = true; }
+            if (!refresh) return;
+            if (frame == null) MakeSprites();
+            var images = parent.GetComponentsInChildren<Image>(true);
+            var borders = new HashSet<Transform>();
+            var fills = new HashSet<Transform>();
+            foreach (var image in images)
+            {
+                if (image == null || image.sprite == null || !image.enabled) continue;
+                var sprite = image.sprite;
+                if (sprite == frame || sprite == outline || sprite.name == "UI_Common_WindowFrame01")
+                    borders.Add(image.transform.parent);
+                else if (sprite == background || sprite == coveredBackground || IsNativeFill(sprite))
+                    fills.Add(image.transform.parent);
+            }
+            foreach (var image in images)
+            {
+                if (image == null || image.sprite == null || !image.enabled) continue;
+                var sprite = image.sprite;
+                Sprite replacement;
+                if (sprite.name == "UI_Common_WindowFrame01")
+                    replacement = fills.Contains(image.transform.parent) ? frame : outline;
+                else if (IsNativeFill(sprite))
+                    replacement = borders.Contains(image.transform.parent) ? coveredBackground : background;
+                else continue;
+
+                changed.Add((image, sprite, image.type, image.color, image.fillCenter));
+                image.sprite = replacement;
+                image.type = replacement == frame || replacement == outline ? Image.Type.Sliced : Image.Type.Simple;
+                image.color = Color.white;
+                image.fillCenter = true;
+            }
+        }
+
+        static void Restore()
+        {
+            foreach (var item in changed)
+            {
+                if (item.Image == null) continue;
+                item.Image.sprite = item.Sprite;
+                item.Image.type = item.Type;
+                item.Image.color = item.Color;
+                item.Image.fillCenter = item.FillCenter;
+            }
+            changed.Clear();
+            styled = null;
+        }
+
+        static bool IsNativeFill(Sprite sprite) => sprite.name == "UI_Common_WindowFrame02" || sprite.name == "UI_Common_WindowFrame04";
+
+        internal static bool IsWindowSprite(Sprite sprite) => sprite != null &&
+            (sprite == frame || sprite == outline || sprite == background || sprite == coveredBackground ||
+             sprite.name == "UI_Common_WindowFrame01" || IsNativeFill(sprite));
+
+        internal static void DrawFrame(RectTransform parent)
+        {
+            if (frame == null) MakeSprites();
+            var go = new GameObject("Window frame");
+            go.layer = parent.gameObject.layer;
+            var rect = go.AddComponent<RectTransform>();
+            rect.SetParent(parent, false);
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.offsetMin = rect.offsetMax = Vector2.zero;
+            var image = go.AddComponent<Image>();
+            image.sprite = frame;
+            image.type = Image.Type.Sliced;
+            // The frame is decoration. Cursor and touch hit tests remain on the native panels.
+            image.raycastTarget = false;
+        }
+
+        static void MakeSprites()
+        {
+            const int width = 96, height = 160;
+            var style = theme.Frame;
+            bool pixelEdge = style.Edge == FrameEdge.Pixel;
+            int radius = style.Radius, rim = style.Thickness;
+            float pixel = rim / 3f;
+            int slice = pixelEdge ? rim + Mathf.CeilToInt(pixel) + 1 : Mathf.Max(radius, rim) + 1;
+            var top = FrameTheme.ColorOf(style.Top);
+            var bottom = FrameTheme.ColorOf(style.Bottom);
+            var highlight = FrameTheme.ColorOf(style.Highlight);
+            var shadow = FrameTheme.ColorOf(style.Shadow);
+            var allPixels = new Color[width * height];
+            var rimPixels = new Color[allPixels.Length];
+            var backgroundPixels = new Color[height];
+            for (int y = 0; y < height; y++)
+            {
+                float t = Mathf.Clamp01((y - rim) / (height - 2f * rim - 1));
+                t = style.Bands == 1 ? .65f : Mathf.Round(t * style.Bands) / style.Bands;
+                var fill = Color.Lerp(bottom, top, Mathf.Pow(t, 1.48f));
+                backgroundPixels[y] = fill;
+                for (int x = 0; x < width; x++)
+                {
+                    int index = y * width + x;
+                    if (pixelEdge)
+                    {
+                        int horizontal = Mathf.FloorToInt(Mathf.Min(x, width - x - 1) / pixel);
+                        int vertical = Mathf.FloorToInt(Mathf.Min(y, height - y - 1) / pixel);
+                        int band = Mathf.Min(horizontal, vertical);
+                        if (horizontal == 0 && vertical == 0) continue;
+                        if (band >= 3 && (horizontal != 3 || vertical != 3)) allPixels[index] = fill;
+                        else rimPixels[index] = allPixels[index] = band == 1 && horizontal != vertical ? highlight : shadow;
+                        continue;
+                    }
+                    float cx = x + .5f - width / 2f;
+                    float cy = y + .5f - height / 2f;
+                    float dx = Mathf.Abs(cx) - (width / 2f - radius);
+                    float dy = Mathf.Abs(cy) - (height / 2f - radius);
+                    var curve = new Vector2(Mathf.Max(0, dx), Mathf.Max(0, dy));
+                    float distance = radius - (curve.magnitude + Mathf.Min(0, Mathf.Max(dx, dy)));
+                    if (distance < 0) continue;
+                    if (distance >= rim)
+                    {
+                        allPixels[index] = fill;
+                        continue;
+                    }
+                    // Keep the highlight flowing around the corner instead of ending it at a diagonal seam.
+                    var normal = curve.sqrMagnitude > 0 ? curve.normalized : dx > dy ? Vector2.right : Vector2.up;
+                    float light = Mathf.Clamp01(.40f - .48f * normal.x * Mathf.Sign(cx) + .64f * normal.y * Mathf.Sign(cy));
+                    rimPixels[index] = allPixels[index] = Bevel(distance * 14f / rim, light, highlight, shadow);
+                }
+            }
+            // The fill and rim share a texture so the fill stays inside the corner profile.
+            var border = new Vector4(slice, slice, slice, slice);
+            frame = Create("Battle Options window", width, height, allPixels, border);
+            outline = Create("Battle Options window rim", width, height, rimPixels, border);
+            background = Create("Battle Options blue window fill", 1, height, backgroundPixels, Vector4.zero);
+            coveredBackground = Create("Battle Options covered window fill", 1, 1, new[] { Color.clear }, Vector4.zero);
+        }
+
+        static Color Bevel(float distance, float light, Color highlight, Color shadow)
+        {
+            return distance switch
+            {
+                < 1.5f => Color.Lerp(new Color32(16, 17, 34, 255), new Color32(149, 151, 175, 255), light),
+                < 5.0f => Color.Lerp(shadow, highlight, light),
+                < 8.0f => Color.Lerp(Color.Lerp(shadow, highlight, .13f), Color.Lerp(shadow, highlight, .75f), light),
+                < 11.0f => Color.Lerp(new Color32(112, 118, 127, 255), new Color32(115, 131, 153, 255), light),
+                _ => Color.Lerp(new Color32(40, 45, 64, 255), new Color32(63, 75, 112, 255), light),
+            };
+        }
+
+        static void ReleaseSprites()
+        {
+            if (frame == null) return;
+            foreach (var sprite in new[] { frame, outline, background, coveredBackground })
+            {
+                if (sprite == null) continue;
+                UnityEngine.Object.Destroy(sprite.texture);
+                UnityEngine.Object.Destroy(sprite);
+            }
+            frame = outline = background = coveredBackground = null;
+        }
+
+        static Sprite Create(string name, int width, int height, Color[] pixels, Vector4 border)
+        {
+            var texture = new Texture2D(width, height, TextureFormat.RGBA32, false)
+            { name = name, filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp,
+              hideFlags = HideFlags.HideAndDontSave };
+            texture.SetPixels(pixels);
+            texture.Apply(false, true);
+            var sprite = Sprite.Create(texture, new Rect(0, 0, width, height), new Vector2(0.5f, 0.5f),
+                                       100f, 0, SpriteMeshType.FullRect, border);
+            sprite.name = name;
+            sprite.hideFlags = HideFlags.HideAndDontSave;
+            return sprite;
+        }
+
+        internal static string Status()
+        {
+            var ui = BattleUIManager.Instance;
+            var labels = new List<string>();
+            bool commands = false;
+            if (ui?.keyMenuParent != null)
+                foreach (var text in ui.keyMenuParent.GetComponentsInChildren<Text>(true))
+                {
+                    if (text == null || !text.gameObject.activeInHierarchy || string.IsNullOrWhiteSpace(text.text)) continue;
+                    if (text.text.Trim() == "Attack" || text.text.Trim() == "Magitek") commands = true;
+                    var value = text.text.Replace("\n", " ");
+                    if (value.Length > 20) value = value.Substring(0, 20);
+                    if (labels.Count < 16) labels.Add(value);
+                }
+            return $"SNES battle UI {(theme != null ? "on" : "off")}; {changed.Count} window images styled; " +
+                   $"commands visible {commands}; {ClassicMenuLayout.Status()}; {RetroMenuFonts.Status()}; " +
+                   $"interface {theme?.Id ?? InterfaceThemes.DefaultId}; labels {string.Join(" / ", labels)}";
+        }
+
+    }
+}
