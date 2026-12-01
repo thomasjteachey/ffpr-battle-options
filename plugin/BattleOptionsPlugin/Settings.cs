@@ -83,12 +83,12 @@ namespace BattleOptions
             string prefix = GameFeatures.HasNesArt ? "Nes" : "Snes";
             bool legacy = SnesArt?.Value == true;
             SnesParty = cfg.Bind("Settings", prefix + "PartySprites", legacy,
-                $"Original {GameFeatures.ArtSystem} party battle sprites, field sprites, and portraits. Config menu: {Words.SnesPartyName}.");
+                Words.SnesPartyHelp);
             SnesEnemies = cfg.Bind("Settings", prefix + "EnemySprites", legacy,
                 $"Original {GameFeatures.ArtSystem} enemy sprites. Config menu: {Words.SnesEnemiesName}.");
-            if (!GameFeatures.HasSnesArt) return;
-            SnesTiles = cfg.Bind("Settings", prefix + "Tiles", false,
-                $"Original {GameFeatures.ArtSystem} tile art for field maps and overworlds. Config menu: {Words.SnesTilesName}.");
+            if (GameFeatures.HasSnesArt)
+                SnesTiles = cfg.Bind("Settings", prefix + "Tiles", false,
+                    $"Original {GameFeatures.ArtSystem} tile art for field maps and overworlds. Config menu: {Words.SnesTilesName}.");
             SnesBackgroundMode = cfg.Bind("Settings", prefix + "BattleBackgroundMode",
                 LegacySnesBackgrounds?.Value == true ? BackgroundOn : BackgroundOff,
                 $"{Words.SnesBackgroundsName} mode: 0 Off, 1 On (show the full image).");
@@ -141,7 +141,9 @@ namespace BattleOptions
         internal static string SnesBackgroundsName => $"{GameFeatures.ArtSystem} Battle Backgrounds";
         internal const string InterfaceStyleName = "Interface Style";
         internal const string MenuFontName = "Menu Font";
-        internal static string SnesPartyHelp => $"Show original {GameFeatures.ArtSystem} party sprites in battle and on the field, plus portraits where available.";
+        internal static string SnesPartyHelp => GameFeatures.HasNesArt
+            ? "Use the installed pack's party battle sprites, field character sprites and portraits where available."
+            : $"Show original {GameFeatures.ArtSystem} party sprites in battle and on the field, plus portraits where available.";
         internal static string SnesEnemiesHelp => $"Show original {GameFeatures.ArtSystem} enemy sprites in battle.";
         internal static string SnesTilesHelp => $"Use original {GameFeatures.ArtSystem} tile art on field maps and the overworld.";
         internal const string ExternalSnesPacksHelp = "Use imported packs with the enabled SNES graphics options. Restart the game to apply sprite pack changes.";

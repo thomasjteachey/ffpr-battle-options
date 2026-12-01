@@ -8,10 +8,10 @@ namespace BattleOptions
     // A local pack maps existing Pixel Remaster sprites or field atlas frames to supplied PNGs.
     internal static class NesArtPack
     {
-        internal static (bool Party, bool Enemies, string Status) Inspect(string folder, PrGame game)
+        internal static (bool Party, bool Enemies, bool Backgrounds, string Status) Inspect(string folder, PrGame game)
         {
             var manifest = Path.Combine(folder, "art.json");
-            if (!File.Exists(manifest)) return (false, false, $"no NES graphics pack in {folder}");
+            if (!File.Exists(manifest)) return (false, false, false, $"no NES graphics pack in {folder}");
             try
             {
                 using var doc = JsonDocument.Parse(File.ReadAllText(manifest));
@@ -36,12 +36,14 @@ namespace BattleOptions
                             CheckImage(folder, frame.Value);
                             party = true;
                         }
-                return (party, enemies, $"NES pack ff{(int)game} ready: party {party}, enemies {enemies}");
+                bool backgrounds = Directory.GetFiles(folder, $"g_bg_ff{(int)game}_*.png").Length > 0;
+                return (party, enemies, backgrounds,
+                    $"NES pack ff{(int)game} ready: party {party}, enemies {enemies}, backgrounds {backgrounds}");
             }
             catch (Exception e)
             {
                 Kit.Warn($"[nes art] {manifest}: {e.Message}");
-                return (false, false, "NES pack could not be loaded");
+                return (false, false, false, "NES pack could not be loaded");
             }
         }
 

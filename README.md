@@ -20,7 +20,7 @@ unmodded game or other mods and changes no game data.
 | **SNES Tiles** | Off / On | Original tile art for matched fields and overworld tiles in FF IV, V and VI. |
 | **External SNES Packs** | On / Off | Prefer locally imported Magicite sprites and overworld tiles. Sprite pack changes apply after restarting. [Supported packs and setup](docs/battle-options-external-snes.md). |
 | **SNES Battle Backgrounds** | Off / On | On draws the full SNES background as supplied. Battle participants move closer together. Scripted scenes without a faithful static match keep the Pixel Remaster art. |
-| **NES Party and Enemy Sprites** | Off / On | FF I, II and III offer a switch for each category covered by an installed NES graphics pack. |
+| **NES Graphics** | Off / On | FF I, II and III offer separate switches for party sprites, enemy sprites, and battle backgrounds when the installed pack covers them. |
 | **Interface Style** | Default / FF4 SNES / FF5 SNES / FF6 SNES | Changes the battle HUD, field roster, Items and Configuration. [Create an interface pack](plugin/BattleOptionsPlugin/Interfaces/README.md). |
 | **Menu Font** | Current / bundled SNES, NES, GBA, DS and modern pixel fonts | Choose the game's active font or one of the bundled faces. [Font credits and licenses](plugin/BattleOptionsPlugin/Fonts/README.md). |
 
@@ -56,6 +56,24 @@ Remove it by deleting `BepInEx/plugins/BattleOptions`.
 
 ### NES graphics packs for FF I, II and III
 
+Use `tools/bo_import_nes.py` to convert a local download into a Battle Options ZIP. Extract the
+result into the matching game's folder, alongside the game executable. The `--plugin` option
+adds the Battle Options DLL built for that game. Otherwise, install the matching Battle Options
+build separately. The converter reads the graphics from the archive and installs no Unity bundles.
+
+| Game | Source archive | Converted artwork |
+| --- | --- | --- |
+| FF I | [FFI Pixel DEmaster](https://www.nexusmods.com/finalfantasypixelremaster/mods/36) | Party battle and field sprites, enemies, and battle backgrounds |
+| FF II | [Classic Appearance Mod](https://www.nexusmods.com/finalfantasy2pixelremaster/mods/1) | Famicom-style party battle and field sprites and portraits from the main FFII variant |
+| FF III | [FFIII Pixel Demaster](https://www.nexusmods.com/finalfantasy3pixelremaster/mods/65) | Party battle and field character sprites, enemies, bestiary thumbnails, and battle backgrounds |
+
+    python -m pip install UnityPy
+    python tools/bo_import_nes.py ff1 "path/to/FFI Pixel DEmaster.zip" Battle-Options-NES-ff1.zip
+
+For FF III, Steam autodetection supplies the list of existing field sprite groups. Pass
+`--game-dir` if the converter cannot find the install. The source's map tilesets, added NPC
+groups, and optional interface art are available from the original mod.
+
 Inside `BepInEx/BattleOptions/`, put your pack's `art.json` and PNGs in `nes_art_ff1` for FF I,
 `nes_art_ff2` for FF II, or `nes_art_ff3` for FF III. The manifest's top level has a matching
 `"game"` value such as `"ff1"` and can include `"sprites"` keyed by game asset address and
@@ -63,14 +81,15 @@ Inside `BepInEx/BattleOptions/`, put your pack's `art.json` and PNGs in `nes_art
 `"png"` and a top-down pixel rectangle `"rect": [x, y, width, height]`. Its optional
 `"pivot": [x, y]` uses normalized Unity coordinates from the bottom left.
 
-Addresses containing `/Chara/` and named atlas frames count toward party art. Addresses
-containing `/Battle/Monster/` count toward enemy art. Restart the game to see the Config
-switches for the categories the pack supplies. Missing replacements use the game's sprites.
+Addresses containing `/Chara/` and named atlas frames count toward party art. Monster addresses
+and bestiary thumbnails count toward enemy art. Name battle backgrounds after their game sprite,
+such as `g_bg_ff1_02.png`, and place them beside `art.json`. Restart to see the Config switches
+for the categories the pack supplies. The game uses its own art for any missing replacement.
 
 ## Compatibility
 
 - **FINAL FANTASY I, II and III PR** use turn based battles. Their game profiles omit Battle Mode,
-  Cast Bars, Enemy ATB, and the SNES graphics controls. The NES sprite switches appear with
+  Cast Bars, Enemy ATB, and the SNES graphics controls. The NES graphics switches appear with
   a matching art pack. The SNES Interface Style presets and bundled Menu Fonts are available as
   optional presentation choices, independent of sprite packs. Shared enemy HP, MP, and status
   settings depend on the game. Use a build for the specific title.

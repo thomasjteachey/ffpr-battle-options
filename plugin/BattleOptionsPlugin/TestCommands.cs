@@ -94,9 +94,11 @@ namespace BattleOptions
                     if (args.Length > 1 && args[1] == "disable") Settings.Set(Settings.SnesTiles, false);
                     return SnesMaps.Harness(args);
                 }
-                if (args.Length >= 1 && args[0] == "snesbg")
+                if (args.Length >= 1 && args[0] is "snesbg" or "nesbg")
                 {
-                    if (!GameFeatures.HasSnesArt) return $"SNES backgrounds are unavailable in {Game.Describe()}";
+                    bool nes = args[0] == "nesbg";
+                    if (nes ? !GameFeatures.HasNesArt || !SnesArt.BackgroundsOffered : !GameFeatures.HasSnesArt)
+                        return $"{(nes ? "NES" : "SNES")} backgrounds are unavailable in {Game.Describe()}";
                     if (args.Length > 1 && args[1] == "bodies") return SnesBattleBg.DescribeBodies();
                     if (args.Length > 1 && args[1] == "cursors") return SnesBattleBg.DescribeCursors();
                     if (args.Length > 1 && args[1] == "enable") Settings.Set(Settings.SnesBackgroundMode, Settings.BackgroundOn);

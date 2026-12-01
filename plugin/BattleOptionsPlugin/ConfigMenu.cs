@@ -77,7 +77,7 @@ namespace BattleOptions
             (SnesPartyType, () => Settings.SnesParty, Words.SnesPartyName, Words.SnesPartyHelp, () => (GameFeatures.HasSnesArt || GameFeatures.HasNesArt) && SnesArt.PartyOffered),
             (SnesEnemiesType, () => Settings.SnesEnemies, Words.SnesEnemiesName, Words.SnesEnemiesHelp, () => (GameFeatures.HasSnesArt || GameFeatures.HasNesArt) && SnesArt.EnemiesOffered),
             (SnesTilesType, () => Settings.SnesTiles, Words.SnesTilesName, Words.SnesTilesHelp, () => GameFeatures.HasSnesArt && SnesArt.TilesOffered),
-            (SnesBackgroundsType, () => null, Words.SnesBackgroundsName, Words.SnesBackgroundsHelp, () => GameFeatures.HasSnesArt && SnesArt.BackgroundsOffered),
+            (SnesBackgroundsType, () => null, Words.SnesBackgroundsName, Words.SnesBackgroundsHelp, () => SnesArt.BackgroundsOffered),
             (ExternalSnesPacksType, () => Settings.ExternalSnesPacks, Words.ExternalSnesPacksName, Words.ExternalSnesPacksHelp, () => GameFeatures.HasSnesArt && SnesArt.ExternalOffered),
             (InterfaceStyleType, () => null, Words.InterfaceStyleName, Words.InterfaceStyleHelp, () => true),
             (MenuFontType, () => null, Words.MenuFontName, Words.MenuFontHelp, () => true),

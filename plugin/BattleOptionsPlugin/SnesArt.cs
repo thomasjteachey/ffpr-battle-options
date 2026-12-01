@@ -40,9 +40,10 @@ namespace BattleOptions
             if (GameFeatures.HasNesArt)
             {
                 folder = ArtFolder(Game.Current);
-                (PartyOffered, EnemiesOffered, Status) = NesArtPack.Inspect(folder, Game.Current);
-                Offered = PartyOffered || EnemiesOffered;
-                if (Offered) ArtSwap.Install(h);
+                (PartyOffered, EnemiesOffered, BackgroundsOffered, Status) = NesArtPack.Inspect(folder, Game.Current);
+                Offered = PartyOffered || EnemiesOffered || BackgroundsOffered;
+                if (PartyOffered || EnemiesOffered) ArtSwap.Install(h);
+                if (BackgroundsOffered) SnesBattleBg.Install(h);
                 Kit.Info($"[nes art] {Status}");
                 return;
             }
@@ -81,6 +82,11 @@ namespace BattleOptions
             if (GameFeatures.HasNesArt)
             {
                 UpdateSpriteLayers(PartyOffered && party, EnemiesOffered && enemies);
+                if (BackgroundsOffered)
+                {
+                    SnesBattleBg.Mode = Settings.BackgroundMode;
+                    SnesBattleBg.Update(folder);
+                }
                 ArtSwap.Tick();
                 return;
             }
@@ -128,7 +134,8 @@ namespace BattleOptions
         }
 
         internal static bool PartyAddress(string address) => address.Contains("/Chara/", StringComparison.OrdinalIgnoreCase);
-        internal static bool EnemyAddress(string address) => address.Contains("/Battle/Monster/", StringComparison.OrdinalIgnoreCase);
+        internal static bool EnemyAddress(string address) => address.Contains("/Battle/Monster/", StringComparison.OrdinalIgnoreCase) ||
+            (GameFeatures.HasNesArt && address.Contains("/UI/Common/Library/Thumbnail/MT_", StringComparison.OrdinalIgnoreCase));
         static bool IncludeParty(string address) => PartyAddress(address) &&
             NativeSnesPacks.Party?.Sprites.Contains(address) != true;
         static bool IncludeEnemy(string address) => EnemyAddress(address) &&
