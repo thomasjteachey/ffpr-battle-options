@@ -111,7 +111,7 @@ namespace BattleOptions
         internal const string SnesPartyHelp = "Show original SNES party sprites in battle and on the field, plus portraits where available.";
         internal const string SnesEnemiesHelp = "Show original SNES enemy sprites in battle.";
         internal const string SnesTilesHelp = "Use original SNES tile art on field maps and the overworld.";
-        internal const string SnesBackgroundsHelp = "On fills the battle width at the original proportions. Cropped keeps the narrower SNES stage.";
+        internal const string SnesBackgroundsHelp = "On extends the SNES picture to the screen edges without enlarging it. Cropped keeps the narrower stage.";
         internal const string Cropped = "Cropped";
         internal const string FreeRespecHelp ="On an esper's EL row, press Shortcut twice to refund every EL that character has spent, for free, and spend them again.";
 

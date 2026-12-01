@@ -461,7 +461,7 @@ namespace BattleOptions
         }
 
         // Keep the complete native picture in a centered 288px strip. The renderer
-        // selects that strip and scales both axes equally to the battle camera width.
+        // uses that strip at its prepared pixel size and reflects its sides as needed.
         // Black margins in this cached image preserve the ROM builder's output format.
         internal static Image StageBackground(Image native)
         {
