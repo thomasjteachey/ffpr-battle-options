@@ -484,7 +484,9 @@ namespace BattleOptions
             switch (theme.ConfigurationHeader)
             {
                 case ConfigHeader.Centered:
-                    AddTitle(frame, new Vector2(0, frame.rect.yMax - 6), new Vector2(width * .55f, 92), "Configuration", source, Color.white);
+                    // The sheet background sits behind the native controls. Give the title its own top layer.
+                    Vector2 center = sheet.InverseTransformPoint(frame.TransformPoint(new Vector2(0, frame.rect.yMax)));
+                    AddTitle(sheet, center, new Vector2(width * .55f, 84), "Configuration", source, Color.white);
                     AlignConfigUpArrow(panel);
                     break;
                 case ConfigHeader.Corner:
