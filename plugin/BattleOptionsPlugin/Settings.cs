@@ -55,7 +55,7 @@ namespace BattleOptions
                 "Legacy SNES battle background switch. The SNES Battle Backgrounds mode replaces this setting.");
             SnesBackgroundMode = cfg.Bind("Settings", "SnesBattleBackgroundMode",
                 LegacySnesBackgrounds.Value ? BackgroundOn : BackgroundOff,
-                "SNES Battle Backgrounds: 0 Off, 1 On (full battle width), 2 Cropped (original narrow stage).");
+                "SNES Battle Backgrounds: 0 Off, 1 On (show the full image), 2 Cropped (4:3 framing).");
             PublishFreeRespec();
             FreeRespec.SettingChanged += (_, __) => PublishFreeRespec();
         }
@@ -111,7 +111,7 @@ namespace BattleOptions
         internal const string SnesPartyHelp = "Show original SNES party sprites in battle and on the field, plus portraits where available.";
         internal const string SnesEnemiesHelp = "Show original SNES enemy sprites in battle.";
         internal const string SnesTilesHelp = "Use original SNES tile art on field maps and the overworld.";
-        internal const string SnesBackgroundsHelp = "On extends the SNES picture to the screen edges without enlarging it. Cropped keeps the narrower stage.";
+        internal const string SnesBackgroundsHelp = "On draws the full SNES picture as supplied. Cropped masks the sides to 4:3.";
         internal const string Cropped = "Cropped";
         internal const string FreeRespecHelp ="On an esper's EL row, press Shortcut twice to refund every EL that character has spent, for free, and spend them again.";
 

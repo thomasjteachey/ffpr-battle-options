@@ -19,11 +19,12 @@ namespace BattleOptions
         static readonly Dictionary<string, Texture2D> textures = new Dictionary<string, Texture2D>(StringComparer.OrdinalIgnoreCase);
         static SpriteRenderer renderer;
         static Sprite original, replacement;
-        static Texture2D expandedTexture;
-        static int frames, activeWidth, activeMode;
+        static Texture2D croppedTexture;
+        static int frames, activeMode;
         static bool formationHooked, formationReady;
         const float PartySpacing = 0.72f;
-        const int StagePixels = 288;
+        // The battle viewport is 216 world units high, at one texture pixel per unit.
+        const int CropWidth = 216 * 4 / 3;
 
         // Stored once when the native formation is built. The game's animator and effects
         // then read the same transforms as the camera, gauges and targeting cursors.
@@ -107,36 +108,10 @@ namespace BattleOptions
             if (animator.basePos != Vector3.zero) animator.basePos += offset;
         }
 
-        // The battle camera shows 216 world units vertically. On a 16:10 screen
-        // its target can still be 384px wide, while the compositor shows only
-        // 346px. Fit the displayed width, not the wider camera target.
-        static int VisibleStageWidth(SpriteRenderer target)
-        {
-            float aspect = Screen.height > 0 ? (float)Screen.width / Screen.height : 16f / 9f;
-            float scale = target != null ? Mathf.Abs(target.transform.lossyScale.x) : 1f;
-            if (scale < 0.001f) scale = 1f;
-            foreach (var camera in Camera.allCameras)
-                if (camera != null && camera.name == "CameraBattle" && camera.orthographic)
-                {
-                    float width = 2f * camera.orthographicSize * aspect;
-                    return Mathf.Max(1, Mathf.RoundToInt((camera.pixelWidth > 0 ? Mathf.Min(camera.pixelWidth, width) : width) / scale));
-                }
-            return Mathf.RoundToInt(216f * aspect / scale);
-        }
-
-        // The previous 4:3 framing trimmed more of the staged picture on wider displays.
-        static int CroppedStageWidth()
-        {
-            float aspect = Screen.height > 0 ? (float)Screen.width / Screen.height : 1.6f;
-            return Mathf.Clamp(Mathf.RoundToInt(288f - 35f * (aspect - 1.6f)), 260, 288);
-        }
-
-        static int StageWidth(SpriteRenderer target) => Mode == Settings.BackgroundCropped ? CroppedStageWidth() : VisibleStageWidth(target);
-
         internal static void Update(string folder)
         {
             if (Mode == Settings.BackgroundOff) { if (replacement != null) Off(); return; }
-            if (renderer != null && renderer.sprite == replacement && activeWidth == StageWidth(renderer) && activeMode == Mode) return;
+            if (renderer != null && renderer.sprite == replacement && activeMode == Mode) return;
             if (++frames % 10 != 1) return;
             if (BattlePlugManager.Instance()?.IsBattle() != true)
             {
@@ -155,8 +130,7 @@ namespace BattleOptions
                 var bg = Object.FindObjectOfType<BattleBackgroundController>();
                 var next = bg?.GetSpriteObj()?.GetComponentInChildren<SpriteRenderer>(true);
                 if (next == null) { Off(); return; }
-                int visibleWidth = StageWidth(next);
-                if (next == renderer && next.sprite == replacement && activeWidth == visibleWidth && activeMode == Mode) return;
+                if (next == renderer && next.sprite == replacement && activeMode == Mode) return;
                 // A mode change keeps the same formation. Moving every actor out and
                 // back leaves stale enemy/status images in the battle target.
                 if (next == renderer) ClearSprite();
@@ -176,60 +150,45 @@ namespace BattleOptions
                     textures[file] = tex;
                 }
                 var rect = sprite.rect;
-                // The centered strip contains the entire picture. On reflects the
-                // side columns at the same pixel scale. Cropped draws an opaque
-                // black matte to cover every pixel outside the narrow picture.
-                if (tex.width < StagePixels || tex.height != 256) throw new InvalidDataException("bad background frame");
+                if (tex.height != 256) throw new InvalidDataException("bad background frame");
                 bool cropped = Mode == Settings.BackgroundCropped;
-                var picture = cropped && visibleWidth == StagePixels ? tex : MakePicture(tex, visibleWidth, cropped);
+                var picture = cropped && tex.width > CropWidth ? MaskSides(tex) : tex;
                 var made = Sprite.Create(picture, new Rect(0, 0, picture.width, picture.height),
                     new Vector2(0.5f, sprite.pivot.y / rect.height), sprite.pixelsPerUnit, 0, SpriteMeshType.FullRect);
                 made.name = sprite.name;
                 made.hideFlags = HideFlags.HideAndDontSave;
                 renderer = next;
-                activeWidth = visibleWidth;
                 activeMode = Mode;
                 original = sprite;
                 replacement = made;
                 next.sprite = made;
                 PlaceFormation();
                 Status = cropped
-                    ? $"{sprite.name}: SNES picture cropped to {visibleWidth}px stage; {layout.Count} actors placed at {when}"
-                    : $"{sprite.name}: SNES picture covers {visibleWidth}px battle width without scaling; {layout.Count} actors placed at {when}";
+                    ? $"{sprite.name}: SNES picture masked to 4:3 ({CropWidth}px); {layout.Count} actors placed at {when}"
+                    : $"{sprite.name}: SNES picture as supplied ({tex.width}x{tex.height}); {layout.Count} actors placed at {when}";
                 Kit.Info($"[snes background] {Status}");
             }
             catch (Exception e) { Status = $"error: {e.Message}"; Kit.Warn($"[snes background] {e}"); Off(); }
         }
 
-        static Texture2D MakePicture(Texture2D source, int visibleWidth, bool cropped)
+        static Texture2D MaskSides(Texture2D source)
         {
-            int width = cropped ? source.width : Math.Max(visibleWidth, StagePixels);
-            // Even widths keep the texture and the centered picture on whole pixels.
-            width += width % 2;
-            int left = (width - StagePixels) / 2;
-            int stageLeft = (source.width - StagePixels) / 2;
-            int cropLeft = (width - visibleWidth) / 2;
-            int cropRight = cropLeft + visibleWidth;
-            var input = source.GetPixels32();
-            var output = new Color32[width * source.height];
+            int width = source.width;
+            int left = (width - CropWidth) / 2;
+            int right = left + CropWidth;
+            var pixels = source.GetPixels32();
             var black = new Color32(0, 0, 0, 255);
             for (int y = 0; y < source.height; y++)
-                for (int x = 0; x < width; x++)
-                {
-                    if (cropped && (x < cropLeft || x >= cropRight))
-                    {
-                        output[y * width + x] = black;
-                        continue;
-                    }
-                    int folded = ((x - left) % (StagePixels * 2) + StagePixels * 2) % (StagePixels * 2);
-                    int sx = stageLeft + (folded < StagePixels ? folded : StagePixels * 2 - 1 - folded);
-                    output[y * width + x] = input[y * source.width + sx];
-                }
-            expandedTexture = new Texture2D(width, source.height, TextureFormat.RGBA32, false)
-            { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.HideAndDontSave };
-            expandedTexture.SetPixels32(output);
-            expandedTexture.Apply(false, true);
-            return expandedTexture;
+            {
+                int row = y * width;
+                for (int x = 0; x < left; x++) pixels[row + x] = black;
+                for (int x = right; x < width; x++) pixels[row + x] = black;
+            }
+            croppedTexture = new Texture2D(width, source.height, TextureFormat.RGBA32, false)
+            { name = source.name + " (4:3)", filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.HideAndDontSave };
+            croppedTexture.SetPixels32(pixels);
+            croppedTexture.Apply(false, true);
+            return croppedTexture;
         }
 
         internal static void Off()
@@ -244,12 +203,11 @@ namespace BattleOptions
             if (renderer != null && renderer.sprite == replacement) renderer.sprite = original;
             if (replacement != null) ClearBattleTargets();
             if (replacement != null) Object.Destroy(replacement);
-            if (expandedTexture != null) Object.Destroy(expandedTexture);
+            if (croppedTexture != null) Object.Destroy(croppedTexture);
             renderer = null;
-            activeWidth = 0;
             activeMode = Settings.BackgroundOff;
             original = replacement = null;
-            expandedTexture = null;
+            croppedTexture = null;
         }
 
         static void ClearBattleTargets()
