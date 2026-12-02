@@ -5,6 +5,7 @@ using Last.Management;
 using Last.UI;
 using PrKit;
 using UnityEngine;
+using MenuKey = Il2CppSystem.Input.Key;
 using Menu = Last.UI.KeyInput.ConfigActualDetailsControllerBase;
 using Row = Last.UI.KeyInput.ConfigCommandController;
 
@@ -32,15 +33,17 @@ namespace BattleOptions
         internal const int FreeRespecType = 7107;   // Brave New World's ELs only
         internal const int SnesPartyType = 7108, SnesEnemiesType = 7111;
         internal const int SnesTilesType = 7112, SnesBackgroundsType = 7113;
-        internal const int InterfaceStyleType = 7114, MenuFontType = 7115;
+        internal const int InterfaceStyleType = 7114;
+        internal const int FontStyleType = (int)ConfigCommandType.SwitchFont;
         internal const int EnemyMpType = 7109;
         internal const int EnemyGlowType = 7110;
         internal const int Wait = 0, Active = 1, Pause = 2;            // Battle Mode's choices
         internal static int RowsAdded, MenusSeen;
+        static readonly Dictionary<IntPtr, int> nativeFontCounts = new Dictionary<IntPtr, int>();
         static bool BnwNatb => AppDomain.CurrentDomain.GetData("pr.bnw.natb") is bool on && on;
         static int PauseChoice => BnwNatb ? Active : Pause;
         // Brave New World with its Esper Levels on (BnwPlugin/EsperMenu.cs sets it at load)
-        static bool BnwEspers => AppDomain.CurrentDomain.GetData("pr.bnw.espers") is bool on && on;
+        static bool BnwEspers => GameFeatures.HasEsperRespec && AppDomain.CurrentDomain.GetData("pr.bnw.espers") is bool on && on;
 
         public override void Apply(Harmony h)
         {
@@ -49,10 +52,10 @@ namespace BattleOptions
             if (Patching.Patch(h, AccessTools.Method(typeof(Menu), "InitializeCommandList"), typeof(ConfigMenu), prefix: nameof(InitList_Prefix))) n++;
             if (Patching.Patch(h, Patching.Find(game, "SetCommandUseType", 1), typeof(ConfigMenu), postfix: nameof(UseType_Postfix))) n++;
             if (Patching.Patch(h, Patching.Find(game, "SetCommandNameList", 1), typeof(ConfigMenu), postfix: nameof(Names_Postfix))) n++;
-            if (Patching.Patch(h, Patching.Find(game, "SwitchArrowSelectTypeProcess", 2), typeof(ConfigMenu), postfix: nameof(Arrow_Postfix))) n++;
-            if (Patching.Patch(h, Patching.Find(game, "SetDescriptionText", 2), typeof(ConfigMenu), postfix: nameof(ModeText_Postfix))) n++;
+            if (Patching.Patch(h, Patching.Find(game, "SwitchArrowSelectTypeProcess", 2), typeof(ConfigMenu), prefix: nameof(Arrow_Prefix), postfix: nameof(Arrow_Postfix))) n++;
+            if (GameFeatures.HasAtb && Patching.Patch(h, Patching.Find(game, "SetDescriptionText", 2), typeof(ConfigMenu), postfix: nameof(ModeText_Postfix))) n++;
             if (Patching.Patch(h, Patching.Find(game, "SwitchDescriptionText", 2), typeof(ConfigMenu), postfix: nameof(Describe_Postfix))) n++;
-            Kit.Info($"[config] {n} of 6 Config menu hooks on {game.FullName}");
+            Kit.Info($"[config] {n} of {(GameFeatures.HasAtb ? 6 : 5)} Config menu hooks on {game.FullName}");
         }
 
         internal static int TypeOf(Row r)
@@ -64,24 +67,23 @@ namespace BattleOptions
         // Our rows, in menu order: type, boolean setting (null for the background mode), name, help, offered
         static (int Type, Func<BepInEx.Configuration.ConfigEntry<bool>> Entry, string Name, string Help, Func<bool> Offered)[] OurRows = new (int, Func<BepInEx.Configuration.ConfigEntry<bool>>, string, string, Func<bool>)[]
         {
-            (CastBarsType, () => Settings.CastBars, Words.CastBarsName, Words.CastBarsHelp, () => CastBars.Offered),
-            (EnemyAtbType, () => Settings.EnemyAtb, Words.EnemyAtbName, Words.EnemyAtbHelp, () => true),
+            (CastBarsType, () => Settings.CastBars, Words.CastBarsName, Words.CastBarsHelp, () => GameFeatures.HasCastBars),
+            (EnemyAtbType, () => Settings.EnemyAtb, Words.EnemyAtbName, Words.EnemyAtbHelp, () => GameFeatures.HasAtb),
             (EnemyHpType, () => Settings.EnemyHp, Words.EnemyHpName, Words.EnemyHpHelp, () => true),
             (EnemyMpType, () => Settings.EnemyMp, Words.EnemyMpName, Words.EnemyMpHelp, () => true),
             (EnemyStatusType, () => Settings.EnemyStatus, Words.EnemyStatusName, Words.EnemyStatusHelp, () => true),
-            (EnemyGlowType, () => Settings.EnemyGlow, Words.EnemyGlowName, Words.EnemyGlowHelp, () => true),
+            (EnemyGlowType, () => Settings.EnemyGlow, Words.EnemyGlowName, Words.EnemyGlowHelp, () => GameFeatures.HasEnemyGlow),
             (EnemyElementsType, () => Settings.EnemyElements, Words.EnemyElementsName, Words.EnemyElementsHelp, () => EnemyInfo.ElementsOffered),
-            (EnemyItemsType, () => Settings.EnemyItems, Words.EnemyItemsName, Words.EnemyItemsHelp, () => true),
+            (EnemyItemsType, () => Settings.EnemyItems, Words.EnemyItemsName, Words.EnemyItemsHelp, () => GameFeatures.HasEnemyItems),
             (FreeRespecType, () => Settings.FreeRespec, Words.FreeRespecName, Words.FreeRespecHelp, () => BnwEspers),
-            (SnesPartyType, () => Settings.SnesParty, Words.SnesPartyName, Words.SnesPartyHelp, () => SnesArt.Offered),
-            (SnesEnemiesType, () => Settings.SnesEnemies, Words.SnesEnemiesName, Words.SnesEnemiesHelp, () => SnesArt.Offered),
-            (SnesTilesType, () => Settings.SnesTiles, Words.SnesTilesName, Words.SnesTilesHelp, () => SnesArt.TilesOffered),
+            (SnesPartyType, () => Settings.SnesParty, Words.SnesPartyName, Words.SnesPartyHelp, () => (GameFeatures.HasSnesArt || GameFeatures.HasNesArt) && SnesArt.PartyOffered),
+            (SnesEnemiesType, () => Settings.SnesEnemies, Words.SnesEnemiesName, Words.SnesEnemiesHelp, () => (GameFeatures.HasSnesArt || GameFeatures.HasNesArt) && SnesArt.EnemiesOffered),
+            (SnesTilesType, () => Settings.SnesTiles, Words.SnesTilesName, Words.SnesTilesHelp, () => GameFeatures.HasSnesArt && SnesArt.TilesOffered),
             (SnesBackgroundsType, () => null, Words.SnesBackgroundsName, Words.SnesBackgroundsHelp, () => SnesArt.BackgroundsOffered),
             (InterfaceStyleType, () => null, Words.InterfaceStyleName, Words.InterfaceStyleHelp, () => true),
-            (MenuFontType, () => null, Words.MenuFontName, Words.MenuFontHelp, () => true),
         };
 
-        static bool Ours(int type) => type >= CastBarsType && type <= MenuFontType;
+        static bool Ours(int type) => type >= CastBarsType && type <= InterfaceStyleType;
 
         static int OurRow(int type)
         {
@@ -105,15 +107,21 @@ namespace BattleOptions
             if (list == null || list.Count == 0) return;
             MenusSeen++;
             Row anchor = null, source = null;
-            int anchorAt = -1;
+            int anchorAt = -1, sourceAt = -1;
             for (int i = 0; i < list.Count; i++)
             {
                 var r = list[i];
                 int t = TypeOf(r);
                 if (Ours(t)) return;                                         // this menu has them already
-                if (t >= BattleMode && t <= BattleMessage) { anchor = r; anchorAt = i; }   // after the last battle row
-                if ((t == 5 || t == 4) && source == null) source = r;      // an On/Off row to copy
+                if (t == BattleMessage || GameFeatures.HasAtb && t >= BattleMode && t < BattleMessage)
+                {
+                    anchor = r;
+                    anchorAt = i;
+                }
+                if ((t == 5 || t == 4) && source == null) { source = r; sourceAt = i; }      // an On/Off row to copy
             }
+            // Turn-based titles can omit the battle rows. Use their gameplay toggle as the anchor.
+            if (anchor == null && !GameFeatures.HasAtb) { anchor = source; anchorAt = sourceAt; }
             if (anchor == null)
             {
                 Hooks.NoteOnce("config-no-battle-rows", () => "[config] a Config menu without battle rows: no rows added");
@@ -128,7 +136,6 @@ namespace BattleOptions
                 {
                     SnesBackgroundsType => Settings.SnesBackgroundMode.Definition.Key,
                     InterfaceStyleType => Settings.InterfaceStyle.Definition.Key,
-                    MenuFontType => Settings.RetroMenuFont.Definition.Key,
                     _ => r.Entry().Definition.Key,
                 }));
             foreach (var (type, key) in rows)
@@ -174,7 +181,7 @@ namespace BattleOptions
             try
             {
                 int t = TypeOf(__0);
-                if (t == BattleMode) ModeChoices(__instance, __0);
+                if (t == BattleMode && GameFeatures.HasAtb) ModeChoices(__instance, __0);
                 else if (t == SnesBackgroundsType) OnOff(__0, Settings.BackgroundMode == Settings.BackgroundOn);
                 else if (t == InterfaceStyleType)
                 {
@@ -185,14 +192,17 @@ namespace BattleOptions
                     __0.targetIndex = InterfaceThemes.SelectedIndex;
                     __0.SetArrowChangeText(names[__0.targetIndex]);
                 }
-                else if (t == MenuFontType)
+                else if (t == FontStyleType)
                 {
                     var names = __0.NameList;
                     if (names == null) return;
-                    names.Clear();
-                    foreach (string name in RetroMenuFonts.Names) names.Add(name);
-                    int index = (int)Settings.RetroMenuFont.Value;
-                    __0.targetIndex = index >= 0 && index < names.Count ? index : 0;
+                    int native = names.Count;
+                    if (native == 0) return;
+                    nativeFontCounts[__0.Pointer] = native;
+                    for (int i = 1; i < RetroMenuFonts.Names.Count; i++) names.Add(RetroMenuFonts.Names[i]);
+                    int selected = (int)Settings.RetroMenuFont.Value;
+                    if (selected > 0 && selected < RetroMenuFonts.Names.Count)
+                        __0.targetIndex = native + selected - 1;
                     __0.SetArrowChangeText(names[__0.targetIndex]);
                 }
                 else if (Ours(t)) OnOff(__0, OurRows[OurRow(t)].Entry().Value);
@@ -238,13 +248,35 @@ namespace BattleOptions
             else if (r.targetIndex == Active) Settings.Set(Settings.Pause, false);   // Active was chosen another way
         }
 
+        // The game's font switch only understands its native choices. It handles moves that
+        // land on those choices; bundled choices update Battle Options without passing an
+        // out-of-range font index into the game.
+        public static bool Arrow_Prefix(Menu __instance, Row __0, MenuKey __1)
+        {
+            try
+            {
+                if (TypeOf(__0) != FontStyleType || !nativeFontCounts.TryGetValue(__0.Pointer, out int native)) return true;
+                var names = __0.NameList;
+                if (names == null || names.Count <= native || __1 == null) return true;
+                int direction = __1.Pointer == MenuKey.Left.Pointer ? -1 :
+                    __1.Pointer == MenuKey.Right.Pointer ? 1 : 0;
+                if (direction == 0) return __0.targetIndex < native;
+                int next = (__0.targetIndex + direction + names.Count) % names.Count;
+                if (next < native) return true;
+                __0.targetIndex = next;
+                __0.SetArrowChangeText(names[next]);
+                return false;
+            }
+            catch (Exception e) { Hooks.WarnOnce("config.fontarrow", e); return false; }
+        }
+
         // Left/Right on a row: the game has stepped the choice and applied its own
         public static void Arrow_Postfix(Menu __instance, Row __0)
         {
             try
             {
                 int t = TypeOf(__0);
-                if (t == BattleMode)
+                if (t == BattleMode && GameFeatures.HasAtb)
                 {
                     bool pause = __0.targetIndex == PauseChoice;
                     if (pause || BnwNatb) KeepWait();
@@ -257,11 +289,14 @@ namespace BattleOptions
                     if (index >= 0 && index < InterfaceThemes.All.Count)
                         Settings.Set(Settings.InterfaceStyle, InterfaceThemes.All[index].Id);
                 }
-                else if (t == MenuFontType)
+                else if (t == FontStyleType && nativeFontCounts.TryGetValue(__0.Pointer, out int native))
                 {
                     int index = __0.targetIndex;
-                    if (index >= 0 && index < RetroMenuFonts.Names.Count)
-                        Settings.Set(Settings.RetroMenuFont, (MenuFont)index);
+                    int font = index < native ? 0 : index - native + 1;
+                    if (font >= 0 && font < RetroMenuFonts.Names.Count)
+                        Settings.Set(Settings.RetroMenuFont, (MenuFont)font);
+                    if (__instance.SelectedCommand != null && __instance.SelectedCommand.Pointer == __0.Pointer)
+                        __instance.SetDescriptionText(__instance.SwitchDescriptionText((ConfigCommandType)FontStyleType));
                 }
                 else if (Ours(t)) Settings.Set(OurRows[OurRow(t)].Entry(), __0.targetIndex == 1);
             }
@@ -271,6 +306,7 @@ namespace BattleOptions
         // Pause is Wait in the game's own config (saved as Wait, and Wait's menus stop time)
         internal static void KeepWait()
         {
+            if (!GameFeatures.HasAtb) return;
             ConfigClient.Instance()?.SetBattleMode(Wait);
             var sys = SystemConfig.Instance();
             if (sys != null) sys._ATBBattleType_k__BackingField = ATBBattleType.Wait;
@@ -299,18 +335,36 @@ namespace BattleOptions
             {
                 int t = (int)__0;
                 if (Ours(t)) __result = OurRows[OurRow(t)].Help;
-                else if (t == BattleMode && ModeRow(__instance)?.targetIndex == PauseChoice) __result = PauseText;
+                else if (t == FontStyleType && nativeFontCounts.TryGetValue(ModeRow(__instance, FontStyleType)?.Pointer ?? IntPtr.Zero, out int native)
+                         && ModeRow(__instance, FontStyleType)?.targetIndex >= native) __result = Words.MenuFontHelp;
+                else if (GameFeatures.HasAtb && t == BattleMode && ModeRow(__instance)?.targetIndex == PauseChoice) __result = PauseText;
             }
             catch (Exception e) { Hooks.WarnOnce("config.describe", e); }
         }
 
         static Row ModeRow(Menu menu)
+            => ModeRow(menu, BattleMode);
+
+        static Row ModeRow(Menu menu, int type)
         {
             var list = menu.commandList;
             if (list == null) return null;
             for (int i = 0; i < list.Count; i++)
-                if (TypeOf(list[i]) == BattleMode) return list[i];
+                if (TypeOf(list[i]) == type) return list[i];
             return null;
+        }
+
+        internal static string StepFont(bool right)
+        {
+            foreach (var menu in Resources.FindObjectsOfTypeAll<Menu>())
+            {
+                if (menu == null || !menu.gameObject.scene.IsValid() || !menu.gameObject.activeInHierarchy) continue;
+                var row = ModeRow(menu, FontStyleType);
+                if (row == null) continue;
+                menu.SwitchArrowSelectTypeProcess(row, right ? MenuKey.Right : MenuKey.Left);
+                return $"font style '{row.GetArrowChangeText()?.text}' index {row.targetIndex} of {row.NameList?.Count ?? 0}; bundled {Settings.RetroMenuFont.Value}";
+            }
+            return "error: no active Font Style row";
         }
 
         public override string Check() => "";
@@ -331,12 +385,12 @@ namespace BattleOptions
                 if (list != null) for (int i = 0; i < list.Count; i++) types.Add(TypeOf(list[i]).ToString());
                 lines.Add($"menu '{m.name}' active {m.gameObject.activeInHierarchy}: {list?.Count ?? 0} rows, types [{string.Join(" ", types)}], " +
                           $"selected {TypeOf(m.SelectedCommand)}");
-                if (list == null || !types.Contains(BattleMode.ToString())) continue;
+                if (list == null || GameFeatures.HasAtb && !types.Contains(BattleMode.ToString())) continue;
                 for (int i = 0; i < list.Count; i++)
                 {
                     var r = list[i];
                     int t = TypeOf(r);
-                    if (t > BattleMessage + 2 && !Ours(t)) continue;   // the battle rows, their neighbours, ours
+                    if (t > BattleMessage + 2 && !Ours(t) && t != FontStyleType) continue;
                     var rt = r.GetComponent<RectTransform>();
                     var names = r.NameList;
                     lines.Add($"  [{i}] type {t} '{r.NameText?.text}' = '{r.GetArrowChangeText()?.text}' index {r.targetIndex} of " +

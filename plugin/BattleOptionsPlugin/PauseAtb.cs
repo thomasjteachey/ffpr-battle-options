@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using HarmonyLib;
 using Last.Battle;
 using Last.Management;
@@ -37,22 +36,9 @@ namespace BattleOptions
 
         public override void Apply(Harmony h)
         {
-            int n = 0;
-            var seen = new HashSet<IntPtr>();
-            // the game's ATB: FF6's own, FF0's (the one FF4/FF5 may use), the shared base
-            foreach (var t in new[] { Hooks.TypeByName("Last.Battle.BattleProgressATBFF6"),
-                                      Hooks.TypeByName("Last.Battle.BattleProgressATBFF0"), typeof(BattleProgressATB) })
-            {
-                var m = t == null ? null : AccessTools.DeclaredMethod(t, "ATBCalc");
-                if (m == null) continue;
-                if (Patching.Patch(h, m, typeof(PauseAtb), postfix: nameof(Calc_Postfix), priority: Priority.Last)) n++;
-            }
-            bool chants = Patching.Patch(h, AccessTools.Method(typeof(BattleProgressATB), "UpdateChantTime"), typeof(PauseAtb),
-                                         prefix: nameof(Chant_Prefix));
-            bool status = Patching.Patch(h, AccessTools.Method(typeof(Last.Battle.BattleConditionController), "Update"), typeof(PauseAtb),
-                                         prefix: nameof(Conditions_Prefix), priority: Priority.First);
-            Kit.Info($"[pause] {n} ATB gauge calculations hooked, cast countdown {(chants ? "hooked" : "NOT hooked")}, " +
-                     $"status timers {(status ? "hooked" : "NOT hooked")}");
+            var hooks = BattleTimeHooks.Apply(h, Hold, Count, sharedProgress: true, chantPriority: Priority.Normal);
+            Kit.Info($"[pause] {hooks.Gauges} ATB gauge calculations hooked, cast countdown {(hooks.Chants ? "hooked" : "NOT hooked")}, " +
+                     $"status timers {(hooks.Conditions ? "hooked" : "NOT hooked")}");
         }
 
         // Status timers (the user, 2026-11-18: "ticking effects (regen/etc) are still ticking with atb
@@ -63,50 +49,16 @@ namespace BattleOptions
         // prefix), so the frame is also written to AppDomain data "pr.battle.timeHeldFrame": a mod
         // that keeps its own battle clock can skip that frame (Worlds Collide's SNES status clock does).
         // No mod needs the other; without this one the key is never set.
-        internal const string HeldKey = "pr.battle.timeHeldFrame";
         internal static int ConditionsHeld;   // status updates held (test)
 
-        public static bool Conditions_Prefix()
+        static void Count(BattleTimePart part)
         {
-            try
+            switch (part)
             {
-                if (!Hold()) return true;
-                AppDomain.CurrentDomain.SetData(HeldKey, Time.frameCount);
-                ConditionsHeld++;
-                return false;
+                case BattleTimePart.Gauge: Frozen++; break;
+                case BattleTimePart.Chant: ChantsHeld++; break;
+                case BattleTimePart.Conditions: ConditionsHeld++; break;
             }
-            catch (Exception e)
-            {
-                Hooks.WarnOnce("pause.status", e);
-                return true;
-            }
-        }
-
-        // false = this frame's cast countdown is skipped (Pause: a command being chosen or an action playing)
-        public static bool Chant_Prefix()
-        {
-            try
-            {
-                if (!Hold()) return true;
-                ChantsHeld++;
-                return false;
-            }
-            catch (Exception e)
-            {
-                Hooks.WarnOnce("pause.chant", e);
-                return true;
-            }
-        }
-
-        public static void Calc_Postfix(BattleUnitData __0, ref float __result)
-        {
-            try
-            {
-                if (__result <= 0f || __0 == null || !Hold()) return;
-                __result = 0f;
-                Frozen++;
-            }
-            catch (Exception e) { Hooks.WarnOnce("pause.atb", e); }
         }
 
         static int frame = -1;

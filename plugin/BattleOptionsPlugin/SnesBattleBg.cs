@@ -34,6 +34,7 @@ namespace BattleOptions
         {
             formationHooked = Patching.Patch(harmony, Patching.Find(typeof(BattleController), "InitBattleFormation", 0), typeof(SnesBattleBg),
                 postfix: nameof(FormationReady));
+            if (!GameFeatures.HasSnesArt) return;
             var status = typeof(BattleStatusControl);
             Patching.Patch(harmony, Patching.Find(status, "CreateBattlePlayerData", 4), typeof(SnesBattleBg),
                 postfix: nameof(PlayerCreated));
@@ -144,7 +145,7 @@ namespace BattleOptions
                     textures[file] = tex;
                 }
                 var rect = sprite.rect;
-                if (tex.height != 256) throw new InvalidDataException("bad background frame");
+                if (GameFeatures.HasSnesArt && tex.height != 256) throw new InvalidDataException("bad background frame");
                 var made = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height),
                     new Vector2(0.5f, sprite.pivot.y / rect.height), sprite.pixelsPerUnit, 0, SpriteMeshType.FullRect);
                 made.name = sprite.name;
@@ -153,11 +154,11 @@ namespace BattleOptions
                 original = sprite;
                 replacement = made;
                 next.sprite = made;
-                PlaceFormation();
-                Status = $"{sprite.name}: SNES picture as supplied ({tex.width}x{tex.height}); {layout.Count} actors placed at {when}";
-                Kit.Info($"[snes background] {Status}");
+                if (GameFeatures.HasSnesArt) PlaceFormation();
+                Status = $"{sprite.name}: {GameFeatures.ArtSystem} picture as supplied ({tex.width}x{tex.height}); {layout.Count} actors placed at {when}";
+                Kit.Info($"[{GameFeatures.ArtSystem.ToLowerInvariant()} background] {Status}");
             }
-            catch (Exception e) { Status = $"error: {e.Message}"; Kit.Warn($"[snes background] {e}"); Off(); }
+            catch (Exception e) { Status = $"error: {e.Message}"; Kit.Warn($"[{GameFeatures.ArtSystem.ToLowerInvariant()} background] {e}"); Off(); }
         }
 
         internal static void Off()
@@ -192,7 +193,7 @@ namespace BattleOptions
             Kit.Info($"[snes background] cleared {cleared} battle targets on mode change");
         }
 
-        internal static string Describe() => $"SNES background: mode {Mode}, {Status}, fighter spacing {PartySpacing:0.00}, " +
+        internal static string Describe() => $"{GameFeatures.ArtSystem} background: mode {Mode}, {Status}, fighter spacing {(GameFeatures.HasSnesArt ? PartySpacing : 1f):0.00}, " +
             (Showing ? "shown" : "not shown") + $", native formation actors {layout.Count}";
 
         internal static string DescribeBodies()

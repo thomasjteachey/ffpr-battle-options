@@ -40,7 +40,8 @@ namespace BattleOptions
     class EnemyInfo : Feature
     {
         internal static bool ElementsOffered => Game.Current == PrGame.FF4 || Game.Current == PrGame.FF5 || Game.Current == PrGame.FF6;
-        internal static bool Wanted => (ElementsOffered && Settings.EnemyElements.Value) || Settings.EnemyItems.Value || Settings.EnemyStatus.Value;
+        internal static bool Wanted => (ElementsOffered && Settings.EnemyElements?.Value == true) ||
+            (GameFeatures.HasEnemyItems && Settings.EnemyItems?.Value == true) || Settings.EnemyStatus.Value;
 
         internal static int Hooked;              // target hooks in place (test)
         internal static string Shown = "";       // the panel's text, if shown (test)
@@ -198,7 +199,7 @@ namespace BattleOptions
                 var statuses = Statuses(p);
                 lines.Add(Line("Status immune", statuses.Count > 0 ? string.Join(", ", statuses) : "none"));
             }
-            if (Settings.EnemyItems.Value && monster != null)
+            if (GameFeatures.HasEnemyItems && Settings.EnemyItems?.Value == true && monster != null)
             {
                 var steals = Items(new[] { monster.StealContentId1, monster.StealContentId2, monster.StealContentId3, monster.StealContentId4 });
                 lines.Add(Line("Steal", steals.Count == 0 ? "nothing" : Stolen(enemy, monster) ? "nothing left (stolen)" : string.Join(", ", steals)));

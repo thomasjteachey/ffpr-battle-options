@@ -274,6 +274,11 @@ namespace BattleOptions
                 var shift = new Vector2(-extraRail - gap, 0);
                 Move(Rect(row.fixedNextText?.transform), shift);
                 Move(Rect(row.nextExpText?.transform), shift);
+#if FF3_BUILD
+                // FF III adds Job Level to the roster row. Its native right-aligned
+                // labels remain under the command rail when the classic frame narrows.
+                FitFf3RosterRow(frame, row);
+#endif
                 var line = Rect(row.lineImage?.transform);
                 if (line != null)
                 {
@@ -290,6 +295,9 @@ namespace BattleOptions
 
             var summary = Find(play, "player_info(Clone)/PlayInfo");
             if (summary == null) return;
+#if FF3_BUILD
+            DisableFf3SummaryLayouts(summary);
+#endif
             var layout = summary.GetComponent<LayoutGroup>();
             if (layout != null && layout.enabled)
             {
@@ -324,9 +332,84 @@ namespace BattleOptions
             AlignSummaryRow(summary, "Time", timeY, right, timeWidth);
             AlignSummaryRow(summary, "hosu", statsY + statsHeight * 0.21f, right, statsWidth);
             AlignSummaryRow(summary, "Gil", statsY - statsHeight * 0.21f, right, statsWidth);
+#if FF3_BUILD
+            // FF III's value fields draw past their RectTransform bounds. Leave
+            // room inside the narrow classic counters for the visible glyphs.
+            ShiftFf3CounterValue(summary, "Time");
+            ShiftFf3CounterValue(summary, "hosu");
+            ShiftFf3CounterValue(summary, "Gil");
+#endif
             foreach (var image in summary.GetComponentsInChildren<Image>(true))
                 if (image.sprite?.name == "UI_Common_WhiteLine01") HideImage(image);
         }
+
+#if FF3_BUILD
+        static void DisableFf3SummaryLayouts(RectTransform summary)
+        {
+            foreach (var name in new[] { "Time", "hosu", "Gil" })
+            {
+                var group = Find(summary, name)?.GetComponent<LayoutGroup>();
+                if (group == null || !group.enabled) continue;
+                undo.Add(() => { if (group != null) group.enabled = true; });
+                group.enabled = false;
+            }
+        }
+
+        static void ShiftFf3CounterValue(RectTransform summary, string name)
+        {
+            var row = Find(summary, name);
+            if (row == null) return;
+            foreach (var text in row.GetComponentsInChildren<Text>(true))
+                if (text.name.StartsWith("UserTimeText", StringComparison.Ordinal))
+                    MoveSummaryText(summary, text.rectTransform, -48f);
+        }
+
+        static bool Shown(Text text) => text != null && text.isActiveAndEnabled && !string.IsNullOrWhiteSpace(text.text);
+
+        static Vector2 TextSpan(RectTransform frame, Text text)
+        {
+            var rect = text.rectTransform;
+            var bounds = rect.rect;
+            float width = text.preferredWidth;
+            if (text.horizontalOverflow == HorizontalWrapMode.Wrap) width = Mathf.Min(width, bounds.width);
+            float left = text.alignment switch
+            {
+                TextAnchor.UpperRight or TextAnchor.MiddleRight or TextAnchor.LowerRight => bounds.xMax - width,
+                TextAnchor.UpperCenter or TextAnchor.MiddleCenter or TextAnchor.LowerCenter => bounds.center.x - width / 2f,
+                _ => bounds.xMin,
+            };
+            return new Vector2(
+                frame.InverseTransformPoint(rect.TransformPoint(new Vector3(left, 0f))).x,
+                frame.InverseTransformPoint(rect.TransformPoint(new Vector3(left + width, 0f))).x);
+        }
+
+        static void FitFf3RosterRow(RectTransform frame, StatusWindowContentViewBase row)
+        {
+            // The staggered Gil panel sits slightly in front of the roster's right edge.
+            // Reserve its overlap plus a little breathing room for both right-hand values.
+            float safeRight = frame.rect.xMax - 70f;
+            var job = new[] { row.fixedJobLevel, row.jobLevelText, row.fiexdJobLevelText, row.currentJobLevelText };
+            float jobRight = float.NegativeInfinity;
+            foreach (var text in job) if (Shown(text)) jobRight = Mathf.Max(jobRight, TextSpan(frame, text).y);
+            float jobShift = Mathf.Max(0f, jobRight - safeRight);
+            if (jobShift > 0f)
+                foreach (var text in job) if (Shown(text)) Move(text.rectTransform, new Vector2(-jobShift, 0f));
+
+            var value = row.nextExpText;
+            if (!Shown(value)) return;
+            var valueSpan = TextSpan(frame, value);
+            // FF III's Gil frame projects farther left than the roster frame's
+            // measured edge. Keep the value clear of that frame in every row.
+            float valueShift = Mathf.Max(40f, valueSpan.y - safeRight);
+            if (valueShift > 0f) Move(value.rectTransform, new Vector2(-valueShift, 0f));
+            var label = row.fixedNextText;
+            if (Shown(label))
+            {
+                float overlap = TextSpan(frame, label).y + 12f - (valueSpan.x - valueShift);
+                if (overlap > 0f) Move(label.rectTransform, new Vector2(-overlap, 0f));
+            }
+        }
+#endif
 
         sealed class CommandRail
         {

@@ -10,6 +10,15 @@ namespace PrKit
     // list_in_map adds a mod's own).
     public static class MapScripts
     {
+        static readonly Func<Integrator, bool> isMainCoreAlive = InterpreterCheck("IsMainCoreAlive");
+        static readonly Func<Integrator, bool> existsReserveScript = InterpreterCheck("ExistsReserveScript");
+
+        static Func<Integrator, bool> InterpreterCheck(string name)
+        {
+            var method = HarmonyLib.AccessTools.Method(typeof(Integrator), name, Type.EmptyTypes);
+            return method != null && method.ReturnType == typeof(bool) ? method.CreateDelegate<Func<Integrator, bool>>() : null;
+        }
+
         // the script the interpreter runs or last ran (a script's name stays after it ends)
         public static string Current
         {
@@ -24,22 +33,17 @@ namespace PrKit
                 try
                 {
                     var i = Integrator.Instance;
-                    return i != null && (MainCoreAlive(i) || i.ExistsReserveScript());
+                    return i != null && (MainCoreAlive(i) || existsReserveScript?.Invoke(i) == true);
                 }
                 catch (Exception) { return true; }
             }
         }
 
-        // FF4/FF5's Integrator predates IsMainCoreAlive. Resolve it only when present so the
-        // shared harness and field helpers can run against each game's own interop assemblies.
+        // Some games omit one or both interpreter checks.
         public static bool MainCoreAlive(Integrator i)
         {
             if (i == null) return false;
-            try
-            {
-                var method = HarmonyLib.AccessTools.Method(typeof(Integrator), "IsMainCoreAlive");
-                return method != null && method.Invoke(i, null) is bool alive && alive;
-            }
+            try { return isMainCoreAlive?.Invoke(i) == true; }
             catch (System.Exception) { return false; }
         }
 
@@ -54,7 +58,7 @@ namespace PrKit
             var ep = Object.FindObjectOfType<MainGame>()?.eventProcedure;
             if (ep == null) return "no event procedure (not on the field?)";
             var integ = Integrator.Instance;
-            if (cancelReserved && integ != null && integ.ExistsReserveScript()) integ.CancelReservedScript();
+            if (cancelReserved && integ != null && existsReserveScript?.Invoke(integ) == true) integ.CancelReservedScript();
             ICallbacks cb = null;
             try { cb = new Last.Battle.EventCallBacks().Cast<ICallbacks>(); }
             catch (Exception) { }
