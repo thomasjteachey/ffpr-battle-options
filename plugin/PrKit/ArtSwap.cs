@@ -32,8 +32,7 @@ namespace PrKit
     //   completeAssetDic. Entries the game already holds are replaced on Load (the originals kept and
     //   put back when a later Load no longer serves them).
     // - atlases: a field character's frames are one SpriteAtlas ("MO_FF6_P001"); GetSprite, GetSprites
-    //   and spriteCount answer from ours (as Magicite does for its own .atlas files). Characters already
-    //   on the map keep their frames until the map reloads.
+    //   answer with our available frames. Live atlases also update sprites cached by field animations.
     // - keys: {group: {key: address}} the game doesn't have (a monster image of its own: a master row
     //   points at group + key); added to AssetBundlePathMatch (as Magicite adds its new keys), and the
     //   address is in completeAssetDic from Load on, so the game never asks its bundles for it.
@@ -73,7 +72,10 @@ namespace PrKit
         // showing a sprite made here for an address no longer served gets the game's (or, switched on, ours) (SwapOnScreen).
         static readonly Dictionary<IntPtr, string> madeFor = new Dictionary<IntPtr, string>();       // a made sprite -> its address
         static readonly Dictionary<IntPtr, string> gameFor = new Dictionary<IntPtr, string>();       // the game's sprite -> its address
-        static readonly Dictionary<IntPtr, (SpriteAtlas Atlas, string Frame)> copies = new Dictionary<IntPtr, (SpriteAtlas, string)>();   // atlas frames handed out
+        // Art is null for the game's atlas frames. Both kinds can be cached by the animation.
+        static readonly Dictionary<IntPtr, (SpriteAtlas Atlas, string Frame, Entry Art, Sprite Original)> atlasFrames =
+            new Dictionary<IntPtr, (SpriteAtlas, string, Entry, Sprite)>();
+        static Predicate<string> liveAtlas;
         static readonly HashSet<string> reloading = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         static readonly Dictionary<IntPtr, (UnityEngine.UI.Image Image, string Address)> watched = new Dictionary<IntPtr, (UnityEngine.UI.Image, string)>();
         static float swapUntil = -1f;
@@ -92,13 +94,17 @@ namespace PrKit
 
         static Harmony harmony;
 
-        public static void Install(Harmony h)
+        public static void Install(Harmony h) => Install(h, null);
+
+        public static void Install(Harmony h, Predicate<string> trackLiveAtlas)
         {
             if (installed) return;
             installed = true;
             harmony = h;
+            liveAtlas = trackLiveAtlas;
             Hooks.Patch(h, typeof(ResourceManager), "CheckCompleteAsset", typeof(ArtSwap), postfix: nameof(CheckCompletePost));
-            Hooks.Patch(h, typeof(SpriteAtlas), "GetSprite", typeof(ArtSwap), prefix: nameof(GetSpritePre), args: new[] { typeof(string) });
+            Hooks.Patch(h, typeof(SpriteAtlas), "GetSprite", typeof(ArtSwap), prefix: nameof(GetSpritePre),
+                postfix: liveAtlas == null ? null : nameof(GetSpritePost), args: new[] { typeof(string) });
             Hooks.Patch(h, typeof(SpriteAtlas), "GetSprites", typeof(ArtSwap), postfix: nameof(GetSpritesPost),
                 args: new[] { typeof(Il2CppReferenceArray<Sprite>) });
             Hooks.Patch(h, AccessTools.PropertySetter(typeof(SpriteRenderer), nameof(SpriteRenderer.sprite)),
@@ -252,7 +258,7 @@ namespace PrKit
                        $"{atlases.Count} atlases; {replaced} loaded assets replaced, {restored} restored ({asked} asked of the game again); {clock.ElapsedMilliseconds} ms";
                 swapUntil = Time.realtimeSinceStartup + 20f;
             }
-            SwapOnScreen();
+            SwapOnScreen(includeInactive: liveAtlas != null);
             RefreshUiImages();
             Kit.Info($"{Tag} {Last}");
             return Last;
@@ -301,11 +307,11 @@ namespace PrKit
             try { var s = o?.TryCast<Sprite>(); if (s != null) gameFor[s.Pointer] = address; } catch (Exception) { }
         }
 
-        static void NoteCopy(Sprite copy, SpriteAtlas atlas, string frame)
+        static void NoteAtlasFrame(Sprite sprite, SpriteAtlas atlas, string frame, Entry art = null, Sprite original = null)
         {
-            if (copy == null) return;
-            if (copies.Count > 50000) copies.Clear();
-            copies[copy.Pointer] = (atlas, frame);
+            if (sprite is null) return;
+            if (atlasFrames.Count > 50000) atlasFrames.Clear();
+            atlasFrames[sprite.Pointer] = (atlas, frame, art, original);
         }
 
         // UI Images showing a sprite made here for an address about to go: the game may empty them (GetAssetData while
@@ -359,25 +365,59 @@ namespace PrKit
 
         // what a sprite on screen should be now: the game's for an address no longer served (once it's back in
         // completeAssetDic), ours for one served now, the game's atlas frame for a frame no longer served; null: keep it
-        static Sprite Replacement(Sprite s, Il2CppSystem.Collections.Generic.Dictionary<string, Il2CppSystem.Object> dic)
+        static Sprite Replacement(Sprite s)
         {
-            if (s == null) return null;
+            if (s is null) return null;
             var p = s.Pointer;
+            if (atlasFrames.TryGetValue(p, out var frame))
+            {
+                if (frame.Art == null && atlases.Count == 0) return null;
+                var atlas = frame.Atlas;
+                if (atlas is null || atlas.WasCollected || !atlas) return null;
+                var frames = AtlasOf(atlas);
+                if (frames != null && frames.TryGetValue(frame.Frame, out var art))
+                    return art == frame.Art || liveAtlas == null ? null
+                        : RenderAtlasFrame(atlas, frame.Frame, art, frame.Art == null ? s : frame.Original);
+                if (frame.Art == null) return null;
+                if (frame.Original is not null && !frame.Original.WasCollected && frame.Original) return frame.Original;
+                var original = atlas.GetSprite(frame.Frame);
+                if (original != null && liveAtlas != null)
+                    NoteAtlasFrame(s, atlas, frame.Frame, frame.Art, original);
+                return original;
+            }
             if (madeFor.TryGetValue(p, out var addr))
             {
                 if (sprites.TryGetValue(addr, out var e)) { var mine = Make(addr, e); return mine != null && mine.Pointer != p ? mine : null; }
                 if (addr.IndexOf("Assets/", StringComparison.Ordinal) != 0) return null;   // an atlas frame's master sprite
-                return GameSprite(addr, dic);
+                return GameSprite(addr, ResourceManager.Instance?.completeAssetDic);
             }
             if (gameFor.TryGetValue(p, out var addr2) && sprites.TryGetValue(addr2, out var e2)) return Make(addr2, e2);
-            if (copies.TryGetValue(p, out var c))
-            {
-                var atlas = c.Atlas;
-                if (atlas == null || atlas.WasCollected || !atlas) return null;
-                if (atlases.TryGetValue(atlas.name ?? "", out var m) && m.ContainsKey(c.Frame)) return null;
-                return atlas.GetSprite(c.Frame);   // (GetSpritePre lets the game answer: not served now)
-            }
             return null;
+        }
+
+        // Field animators keep the frames they loaded and assign them again on every pose change.
+        static void SpriteRendererSetPre(ref Sprite __0)
+        {
+            if (__0 is null) return;
+            try
+            {
+                lock (gate)
+                {
+                    var replacement = Replacement(__0);
+                    if (replacement is null) return;
+                    __0 = replacement;
+                    CorrectedAssignments++;
+                }
+            }
+            catch (Exception ex) { Hooks.WarnOnce("art sprite assignment", ex); }
+        }
+
+        // The renderer borrows the master sprite; only atlas callers receive a disposable copy.
+        static Sprite RenderAtlasFrame(SpriteAtlas atlas, string frame, Entry art, Sprite original)
+        {
+            var replacement = Make(atlas.name + "/" + frame, art);
+            NoteAtlasFrame(replacement, atlas, frame, art, original);
+            return replacement;
         }
 
         static Sprite GameSprite(string addr, Il2CppSystem.Collections.Generic.Dictionary<string, Il2CppSystem.Object> dic)
@@ -390,26 +430,7 @@ namespace PrKit
             return cur;
         }
 
-        // Field animation retains the atlas frames it received before a setting changed. It can
-        // assign an old SNES frame on every animation step, after SwapOnScreen has restored PR art.
-        // Correct the assignment itself so the renderer never alternates between the two packs.
-        static void SpriteRendererSetPre(ref Sprite __0)
-        {
-            if (__0 == null) return;
-            try
-            {
-                lock (gate)
-                {
-                    var pointer = __0.Pointer;
-                    if (!madeFor.ContainsKey(pointer) && !copies.ContainsKey(pointer)) return;
-                    var replacement = Replacement(__0, ResourceManager.Instance?.completeAssetDic);
-                    if (replacement != null) { __0 = replacement; CorrectedAssignments++; }
-                }
-            }
-            catch (Exception ex) { Hooks.WarnOnce("art field sprite assignment", ex); }
-        }
-
-        static void SwapOnScreen()
+        static void SwapOnScreen(bool includeInactive = false)
         {
             var dic = ResourceManager.Instance?.completeAssetDic;
             if (dic == null) return;
@@ -417,17 +438,21 @@ namespace PrKit
             {
                 lock (gate)
                 {
-                    if (madeFor.Count == 0 && copies.Count == 0) return;
-                    foreach (var image in UnityEngine.Object.FindObjectsOfType<UnityEngine.UI.Image>())
+                    if (madeFor.Count == 0 && atlasFrames.Count == 0) return;
+                    var images = includeInactive ? Resources.FindObjectsOfTypeAll<UnityEngine.UI.Image>()
+                        : UnityEngine.Object.FindObjectsOfType<UnityEngine.UI.Image>();
+                    foreach (var image in images)
                     {
                         var s = image.sprite;
-                        var r = s == null && watched.TryGetValue(image.Pointer, out var w) ? GameSprite(w.Address, dic) : Replacement(s, dic);
-                        if (r != null) { image.sprite = r; Swapped++; }
+                        var r = s == null && watched.TryGetValue(image.Pointer, out var w) ? GameSprite(w.Address, dic) : Replacement(s);
+                        if (r != null && (!includeInactive || image.gameObject.scene.IsValid())) { image.sprite = r; Swapped++; }
                     }
-                    foreach (var sr in UnityEngine.Object.FindObjectsOfType<SpriteRenderer>())
+                    var renderers = includeInactive ? Resources.FindObjectsOfTypeAll<SpriteRenderer>()
+                        : UnityEngine.Object.FindObjectsOfType<SpriteRenderer>();
+                    foreach (var sr in renderers)
                     {
-                        var r = Replacement(sr.sprite, dic);
-                        if (r != null) { sr.sprite = r; Swapped++; }
+                        var r = Replacement(sr.sprite);
+                        if (r != null && (!includeInactive || sr.gameObject.scene.IsValid())) { sr.sprite = r; Swapped++; }
                     }
                 }
             }
@@ -455,8 +480,8 @@ namespace PrKit
                     renderers++;
                     var s = sr.sprite;
                     if (s == null) continue;
-                    if (madeFor.ContainsKey(s.Pointer)) renderersOurs++;
-                    else if (copies.ContainsKey(s.Pointer)) copied++;
+                    if (atlasFrames.TryGetValue(s.Pointer, out var frame) && frame.Art != null) copied++;
+                    else if (madeFor.ContainsKey(s.Pointer)) renderersOurs++;
                 }
                 return $"screen: {images} images ({imagesOurs} made here, {empty} empty; watched empty [{string.Join(", ", emptyNames)}]), " +
                        $"{renderers} sprite renderers ({renderersOurs} made here, {copied} atlas copies); {reloading.Count} addresses loading again, " +
@@ -768,8 +793,9 @@ namespace PrKit
             return n != null && atlases.TryGetValue(n, out var m) ? m : null;
         }
 
-        static bool GetSpritePre(SpriteAtlas __instance, string name, ref Sprite __result)
+        static bool GetSpritePre(SpriteAtlas __instance, string name, ref Sprite __result, out bool __state)
         {
+            __state = false;
             try
             {
                 lock (gate)
@@ -780,12 +806,23 @@ namespace PrKit
                     var spr = Make(__instance.name + "/" + name, e);
                     if (spr == null) return true;
                     __result = UnityEngine.Object.Instantiate(spr);
-                    NoteCopy(__result, __instance, name);
+                    NoteAtlasFrame(__result, __instance, name, e);
+                    __state = true;
                     AtlasServed++;
                     return false;
                 }
             }
             catch (Exception ex) { Hooks.WarnOnce("art GetSprite", ex); return true; }
+        }
+
+        static void GetSpritePost(SpriteAtlas __instance, string name, Sprite __result, bool __state)
+        {
+            try
+            {
+                if (__state || name == null || __result == null || !liveAtlas(__instance.name ?? "")) return;
+                lock (gate) NoteAtlasFrame(__result, __instance, name);
+            }
+            catch (Exception ex) { Hooks.WarnOnce("art track atlas frame", ex); }
         }
 
         // Keep the atlas's own count and order. Art packs often omit blank poses; changing spriteCount to
@@ -797,7 +834,9 @@ namespace PrKit
                 lock (gate)
                 {
                     var m = AtlasOf(__instance);
-                    if (m == null || sprites == null) return;
+                    if (sprites == null) return;
+                    bool live = liveAtlas?.Invoke(__instance.name ?? "") == true;
+                    if (m == null && !live) return;
                     int changed = 0;
                     for (int i = 0; i < Math.Min(__result, sprites.Length); i++)
                     {
@@ -806,11 +845,12 @@ namespace PrKit
                         if (name == null) continue;
                         if (name.EndsWith("(Clone)", StringComparison.Ordinal))
                             name = name.Substring(0, name.Length - "(Clone)".Length);
-                        if (!m.TryGetValue(name, out var entry)) continue;
+                        if (live) NoteAtlasFrame(original, __instance, name);
+                        if (m == null || !m.TryGetValue(name, out var entry)) continue;
                         var spr = Make(__instance.name + "/" + name, entry);
                         if (spr == null) continue;
                         var copy = UnityEngine.Object.Instantiate(spr);
-                        NoteCopy(copy, __instance, name);
+                        NoteAtlasFrame(copy, __instance, name, entry, live ? original : null);
                         sprites[i] = copy;
                         changed++;
                     }
