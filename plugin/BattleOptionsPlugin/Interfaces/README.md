@@ -1,4 +1,4 @@
-# Interface packs for Battle Options
+# Interface packs for Extra Options
 
 FFI–VI Pixel Remaster offer the same **Configuration → Interface Style** choices. **Default** uses the game's own layout and windows. **FF4 SNES**, **FF5 SNES** and **FF6 SNES** adapt the window frames and panel arrangements to the current game's own commands and statistics. Bundled fonts appear in the game's **Font Style** setting alongside its original choices.
 

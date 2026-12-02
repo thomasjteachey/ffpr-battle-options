@@ -1,8 +1,12 @@
-# Battle Options for the FINAL FANTASY Pixel Remaster
+# Extra Options for the FINAL FANTASY Pixel Remaster
 
 Battle and interface settings in the game's own **Config** menu for the FINAL FANTASY Pixel
-Remasters on Steam. The available options depend on the game. Battle Options installs beside the
+Remasters on Steam. The available options depend on the game. Extra Options installs beside the
 unmodded game or other mods and changes no game data.
+
+Extra Options was called **Battle Options** before 0.4.36. Its files keep their old names
+(`BepInEx/plugins/BattleOptions`, `prmod.battleoptions.cfg`), so updating over an older install
+keeps your settings.
 
 | Setting | Choices | What it does |
 |---|---|---|
@@ -58,12 +62,12 @@ Remove it by deleting `BepInEx/plugins/BattleOptions`.
 ### NES graphics packs for FF I, II and III
 
 The GitHub release includes a separate plugin ZIP for each of FF I–III and the local art
-converter under `BattleOptions-Tools/`. Download your game's source archive from its original
+converter under `ExtraOptions-Tools/`. Download your game's source archive from its original
 Nexus page to build and install a graphics pack.
 
-Use `tools/bo_import_nes.py` to convert a local download into a Battle Options ZIP. Extract the
+Use `tools/bo_import_nes.py` to convert a local download into a Extra Options ZIP. Extract the
 result into the matching game's folder, alongside the game executable. The `--plugin` option
-adds the Battle Options DLL built for that game. Otherwise, install the matching Battle Options
+adds the Extra Options DLL built for that game. Otherwise, install the matching Extra Options
 build separately. The converter reads the graphics from the archive and installs no Unity bundles.
 
 | Game | Source archive | Converted artwork |
@@ -73,7 +77,7 @@ build separately. The converter reads the graphics from the archive and installs
 | FF III | [FFIII Pixel Demaster](https://www.nexusmods.com/finalfantasy3pixelremaster/mods/65) | Party battle and field character sprites, enemies, bestiary thumbnails, and battle backgrounds |
 
     python -m pip install UnityPy
-    python tools/bo_import_nes.py ff1 "path/to/FFI Pixel DEmaster.zip" Battle-Options-NES-ff1.zip
+    python tools/bo_import_nes.py ff1 "path/to/FFI Pixel DEmaster.zip" Extra-Options-NES-ff1.zip
 
 For FF III, Steam autodetection supplies the list of existing field sprite groups. Pass
 `--game-dir` if the converter cannot find the install. The source's map tilesets, added NPC

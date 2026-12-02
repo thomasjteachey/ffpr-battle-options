@@ -38,9 +38,9 @@ jobs:
       max-parallel: 1
       matrix:
         include:
-          - { game: VI, game_id: 4335, mod_id: 166, zip: BattleOptions-PR }
-          - { game: IV, game_id: 4022, mod_id: 115, zip: BattleOptions-FF4-PR }
-          - { game: V, game_id: 4137, mod_id: 100, zip: BattleOptions-FF5-PR }
+          - { game: VI, game_id: 4335, mod_id: 166, zip: ExtraOptions-PR }
+          - { game: IV, game_id: 4022, mod_id: 115, zip: ExtraOptions-FF4-PR }
+          - { game: V, game_id: 4137, mod_id: 100, zip: ExtraOptions-FF5-PR }
 
     steps:
       - name: Resolve release version
@@ -86,16 +86,16 @@ jobs:
               names = [entry.filename for entry in archive.infolist() if not entry.is_dir()]
           if len(names) != len(set(names)):
               raise SystemExit("Duplicate entries in the release archive")
-          required_roots = {"BepInEx", "BattleOptions-README.txt"}
+          required_roots = {"BepInEx", "ExtraOptions-README.txt"}
           roots = {pathlib.PurePosixPath(name).parts[0] for name in names}
-          if not required_roots <= roots <= required_roots | {"BattleOptions-Tools"}:
+          if not required_roots <= roots <= required_roots | {"ExtraOptions-Tools"}:
               raise SystemExit(f"Unexpected top-level entries: {sorted(roots)}")
-          importer = {"BattleOptions-Tools/" + name for name in (
+          importer = {"ExtraOptions-Tools/" + name for name in (
               "External-SNES-Packs.md", "bo_import_snes.py", "pr_atlas.py", "pr_bundle.py",
               "pr_images.py", "prkit/__init__.py", "prkit/games.py",
           )}
-          tools = {name for name in names if name.startswith("BattleOptions-Tools/")}
-          if "BattleOptions-Tools" in roots and tools != importer:
+          tools = {name for name in names if name.startswith("ExtraOptions-Tools/")}
+          if "ExtraOptions-Tools" in roots and tools != importer:
               raise SystemExit(f"Unexpected importer files: {sorted(tools ^ importer)}")
           for name in names:
               path = pathlib.PurePosixPath(name)
@@ -121,7 +121,7 @@ jobs:
               if path.suffix.lower() not in (".dll", ".txt") and not (art and path.suffix.lower() in (".png", ".json", ".bin")):
                   raise SystemExit(f"Not the plugin, its README or SNES art: {name}")
           if "BepInEx/plugins/BattleOptions/BattleOptions.PR.dll" not in names:
-              raise SystemExit("The zip has no Battle Options plugin")
+              raise SystemExit("The zip has no Extra Options plugin")
           print(f"{len(names)} files ok")
 
       - name: Read the release notes for the Nexus changelog
@@ -174,7 +174,7 @@ jobs:
               --header "User-Agent: ffpr-battle-options/release-workflow" \
               --data @- "https://api.nexusmods.com/v3/mods/$MOD_UID/changelogs"
 
-      - name: Upload Battle Options to Nexus Mods
+      - name: Upload Extra Options to Nexus Mods
         if: ${{ inputs.changelog_only != true && (!inputs.only || inputs.only == matrix.game) }}
         uses: Nexus-Mods/upload-action@98532f7670c27cbecc78fae03fa3e278147827e2 # v1.0.0-beta.11
         with:
@@ -182,8 +182,8 @@ jobs:
           file_id: ${{ steps.nexus_file.outputs.file_id }}
           filename: release/${{ steps.version.outputs.zip }}
           version: ${{ steps.version.outputs.version }}
-          display_name: Battle Options ${{ steps.version.outputs.version }}
-          description: Battle Options for FINAL FANTASY ${{ matrix.game }} Pixel Remaster (Pause battle mode, Enemy ATB and more in the Config menu). The install steps are on the mod page.
+          display_name: Extra Options ${{ steps.version.outputs.version }}
+          description: Extra Options (formerly Battle Options) for FINAL FANTASY ${{ matrix.game }} Pixel Remaster (Pause battle mode, Enemy ATB and more in the Config menu). The install steps are on the mod page.
           category: main
           archive_existing_version: "true"
           primary_mod_manager_download: "true"

@@ -1,4 +1,4 @@
-# Battle Options menu fonts
+# Extra Options menu fonts
 
 - **FF6 SNES** uses [Tritoch Sans](https://fontstruct.com/fontstructions/show/2980901) by Yosituna, based on the U.S. FFVI SNES menus.
 - **FF6 GBA** uses [Finest Fantasy Facelift Euro Pixel](https://fontstruct.com/fontstructions/show/2670088) by Yosituna, based on FlamePurge's work on the European FFIV, FFV, and FFVI Advance menus.

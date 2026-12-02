@@ -8,7 +8,7 @@ using UnityEngine;
 
 namespace BattleOptions
 {
-    // Battle Options: three battle settings in the game's own Config menu. An add-on: it installs
+    // Extra Options (Battle Options before 0.4.36; files, GUID and cfg keep the old name): settings in the game's own Config menu. An add-on: it installs
     // beside the unmodded game, Brave New World, Worlds Collide or HD-2D, and changes no game data.
     //  * Battle Mode gets a third choice, Pause: Wait, and every ATB gauge, cast time and status timer
     //    also stops while a command is being chosen or an action plays out (PauseAtb.cs)
@@ -22,11 +22,11 @@ namespace BattleOptions
     // The rows: ConfigMenu.cs. The choices live in BepInEx/config/prmod.battleoptions.cfg
     // [Settings]; under Pause the game's own config keeps Wait, so removing the mod leaves Wait.
     // GameFeatures selects the options supported by each Pixel Remaster.
-    [BepInPlugin(Guid, "Battle Options", Version)]
+    [BepInPlugin(Guid, "Extra Options", Version)]
     public class Plugin : BasePlugin
     {
         public const string Guid = "prmod.battleoptions";
-        public const string Version = "0.4.35";
+        public const string Version = "0.4.36";
         internal static FeatureHost Features;
 
         public override void Load()
