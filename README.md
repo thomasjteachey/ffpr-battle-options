@@ -21,7 +21,7 @@ unmodded game or other mods and changes no game data.
 | **SNES Battle Backgrounds** | Off / On | On draws the full SNES background as supplied. Battle participants move closer together. Scripted scenes without a faithful static match keep the Pixel Remaster art. |
 | **NES Graphics** | Off / On | FF I, II and III offer separate switches for party sprites, enemy sprites, and battle backgrounds when the installed pack covers them. |
 | **Interface Style** | Default / FF4 SNES / FF5 SNES / FF6 SNES | Changes the battle HUD, field roster, Items and Configuration. [Create an interface pack](plugin/BattleOptionsPlugin/Interfaces/README.md). |
-| **Menu Font** | Current / bundled SNES, NES, GBA, DS and modern pixel fonts | Choose the game's active font or one of the bundled faces. [Font credits and licenses](plugin/BattleOptionsPlugin/Fonts/README.md). |
+| **Font Style** | The game's own choices / bundled SNES, NES, GBA, DS and modern pixel fonts | Adds the bundled faces to the game's existing Font Style setting. [Font credits and licenses](plugin/BattleOptionsPlugin/Fonts/README.md). |
 
 SNES options automatically use available packs for their categories. FFIV ships Yoshitsune's party sprite pack for Magicite. [Other supported packs and installation](docs/battle-options-external-snes.md).
 
@@ -95,7 +95,7 @@ for the categories the pack supplies. The game uses its own art for any missing 
 
 - **FINAL FANTASY I, II and III PR** use turn based battles. Their game profiles omit Battle Mode,
   Cast Bars, Enemy ATB, and the SNES graphics controls. The NES graphics switches appear with
-  a matching art pack. The SNES Interface Style presets and bundled Menu Fonts are available as
+  a matching art pack. The SNES Interface Style presets and bundled Font Style choices are available as
   optional presentation choices, independent of sprite packs. Shared enemy HP, MP, and status
   settings depend on the game. Use a build for the specific title.
 - **FINAL FANTASY VI PR**: checked headless with Worlds Collide installed (the rows in the in-game

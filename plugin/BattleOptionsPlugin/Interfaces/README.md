@@ -1,6 +1,6 @@
 # Interface packs for Battle Options
 
-FFIV, FFV and FFVI Pixel Remaster offer the same **Configuration → Interface Style** choices. **Default** uses the game's own layout and windows. **FF4 SNES**, **FF5 SNES** and **FF6 SNES** adapt the window frames and panel arrangements to the current game's own commands and statistics. **Menu Font** is a separate setting. Choose **Current** to use the game's active font pack.
+FFI–VI Pixel Remaster offer the same **Configuration → Interface Style** choices. **Default** uses the game's own layout and windows. **FF4 SNES**, **FF5 SNES** and **FF6 SNES** adapt the window frames and panel arrangements to the current game's own commands and statistics. Bundled fonts appear in the game's **Font Style** setting alongside its original choices.
 
 Copy `amber.example.json` into `BepInEx/config/BattleOptions/Interfaces` for the game you want, then start the game and select **Amber Windows**. To share an interface, distribute your own JSON file. The loader reads `.json` files at startup. A pack can omit properties it does not customize. Omitted values use the FFVI style. The `id` is saved across sessions, so choose a stable lowercase ID such as `yourname.amber`. IDs `pr`, `ff6`, `ff5` and `ff4` are reserved.
 

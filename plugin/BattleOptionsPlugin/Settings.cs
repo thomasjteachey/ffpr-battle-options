@@ -137,7 +137,6 @@ namespace BattleOptions
         internal static string SnesTilesName => $"{GameFeatures.ArtSystem} Tiles";
         internal static string SnesBackgroundsName => $"{GameFeatures.ArtSystem} Battle Backgrounds";
         internal const string InterfaceStyleName = "Interface Style";
-        internal const string MenuFontName = "Menu Font";
         internal static string SnesPartyHelp => GameFeatures.HasNesArt
             ? "Use the installed pack's party battle sprites, field character sprites and portraits where available."
             : $"Show original {GameFeatures.ArtSystem} party sprites in battle and on the field, plus portraits where available.";
@@ -145,7 +144,7 @@ namespace BattleOptions
         internal static string SnesTilesHelp => $"Use original {GameFeatures.ArtSystem} tile art on field maps and the overworld.";
         internal static string SnesBackgroundsHelp => $"Show the full {GameFeatures.ArtSystem} battle background as supplied.";
         internal const string InterfaceStyleHelp = "Choose the Pixel Remaster interface, a classic FFIV, FFV or FFVI style, or an installed interface pack.";
-        internal const string MenuFontHelp = "Current uses the game's active font pack. The other choices use bundled SNES, NES, Advance, DS or modern pixel fonts.";
+        internal const string MenuFontHelp = "Choose a bundled SNES, NES, Advance, DS or modern pixel font.";
         internal const string FreeRespecHelp ="On an esper's EL row, press Shortcut twice to refund every EL that character has spent, for free, and spend them again.";
 
         internal static string On => Msg("MENU_CONFIG_ITEMS_DETAIL_OPTION_1", "On");
