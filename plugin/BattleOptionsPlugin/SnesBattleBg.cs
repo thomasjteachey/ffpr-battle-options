@@ -1,6 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+#if FF6_BUILD
+using HarmonyLib;
+using Last.Defaine.User;
+#endif
 using Last.Battle;
 using Last.UI;
 using PrKit;
@@ -40,7 +44,51 @@ namespace BattleOptions
                 postfix: nameof(PlayerCreated));
             Patching.Patch(harmony, Patching.Find(status, "CreateBattleEnemyData", 2), typeof(SnesBattleBg),
                 postfix: nameof(EnemyCreated));
+#if FF6_BUILD
+            var position = AccessTools.DeclaredMethod(typeof(BattleUtility), nameof(BattleUtility.GetPositionPlayer),
+                new[] { typeof(CorpsId), typeof(int) });
+            if (Hooks.Patch(harmony, position, typeof(SnesBattleBg), postfix: nameof(OffsetStepPosition)))
+            {
+                var front = Patching.Find(typeof(FF6BattlePlayerAnimatorBase), "FrontMoveSetting", 0);
+                harmony.Patch(front,
+                    prefix: new HarmonyMethod(typeof(SnesBattleBg), nameof(BeginFrontStep)),
+                    finalizer: new HarmonyMethod(typeof(SnesBattleBg), nameof(EndFrontStep)));
+            }
+#endif
         }
+
+#if FF6_BUILD
+        [ThreadStatic] static Vector3 stepPositionOffset;
+
+        // Ordinary action steps consult the native formation again for their destination.
+        // Translate that lookup while setting up the step, before the animator computes
+        // the path. Steps already relative to the actor's position need no adjustment.
+        public static void BeginFrontStep(FF6BattlePlayerAnimatorBase __instance, out Vector3 __state)
+        {
+            __state = stepPositionOffset;
+            stepPositionOffset = Vector3.zero;
+            if (!Showing) return;
+            var actor = __instance.BattlePlayerEntity;
+            foreach (var entry in layout)
+                if (entry.Actor == actor)
+                {
+                    stepPositionOffset = entry.LocalOffset;
+                    break;
+                }
+        }
+
+        public static Exception EndFrontStep(Exception __exception, Vector3 __state)
+        {
+            stepPositionOffset = __state;
+            return __exception;
+        }
+
+        public static void OffsetStepPosition(ref Vector3 __result)
+        {
+            if (checkingStepPath) checkedStepOffset = stepPositionOffset.x;
+            __result += stepPositionOffset;
+        }
+#endif
 
         public static void FormationReady()
         {
@@ -195,6 +243,73 @@ namespace BattleOptions
 
         internal static string Describe() => $"{GameFeatures.ArtSystem} background: mode {Mode}, {Status}, fighter spacing {(GameFeatures.HasSnesArt ? PartySpacing : 1f):0.00}, " +
             (Showing ? "shown" : "not shown") + $", native formation actors {layout.Count}";
+
+#if FF6_BUILD
+        static readonly List<(BattleSpriteEntity Actor, FF6BattlePlayerAnimatorBase Animator, float X)> stepPlayers = new();
+        static int steppingPlayer;
+        static float stepDelta;
+        static string stepResult;
+        [ThreadStatic] static bool checkingStepPath;
+        [ThreadStatic] static float checkedStepOffset;
+
+        internal static string CheckStepPath()
+        {
+            var battle = BattlePlugManager.Instance();
+            var players = battle?.GetPlayerUnits();
+            if (players == null || players.Count == 0) return "error: no party in battle";
+            var actor = battle.EventCommand.GetPlayerEntity(players[0].ownedCharacterData.Id);
+            var animator = actor?.GetAnimator()?.TryCast<FF6BattlePlayerAnimatorBase>();
+            if (animator == null) return "error: no player animator";
+            var home = actor.transform.localPosition;
+            checkedStepOffset = 0;
+            checkingStepPath = true;
+            try { animator.FrontMoveSetting(); }
+            finally { checkingStepPath = false; }
+            float delta = animator.goalPos.x - home.x;
+            return $"action path delta {delta:F2} from {home.x:F2}; " +
+                $"untranslated delta {delta - checkedStepOffset:F2}; formation offset {checkedStepOffset:F2}; encounter {battle.BattlePopPlug.GetResult()}";
+        }
+
+        internal static string CheckStep(bool start)
+        {
+            if (!start) return stepResult ?? "waiting for action step";
+            var battle = BattlePlugManager.Instance();
+            var players = battle?.GetPlayerUnits();
+            if (players == null || players.Count == 0) return "error: no party in battle";
+            stepPlayers.Clear();
+            foreach (var player in players)
+            {
+                var actor = battle.EventCommand.GetPlayerEntity(player.ownedCharacterData.Id);
+                var animator = actor?.GetAnimator()?.TryCast<FF6BattlePlayerAnimatorBase>();
+                if (animator != null) stepPlayers.Add((actor, animator, actor.transform.position.x));
+            }
+            if (stepPlayers.Count == 0) return "error: no player animator";
+            steppingPlayer = -1;
+            stepDelta = 0;
+            stepResult = null;
+            return "recording action step";
+        }
+
+        internal static void ObserveStep()
+        {
+            if (stepPlayers.Count == 0) return;
+            if (steppingPlayer < 0)
+                steppingPlayer = stepPlayers.FindIndex(p => p.Actor != null &&
+                    p.Animator.GetState() == Last.Management.BattleAnimatorBase.SpriteEntityState.MoveFront);
+            if (steppingPlayer < 0) return;
+            var (actor, animator, home) = stepPlayers[steppingPlayer];
+            if (actor != null && animator.GetState() == Last.Management.BattleAnimatorBase.SpriteEntityState.MoveFront)
+            {
+                float delta = actor.transform.position.x - home;
+                if (Mathf.Abs(delta) > Mathf.Abs(stepDelta)) stepDelta = delta;
+            }
+            else
+            {
+                stepResult = $"action step delta {stepDelta:F2} from {home:F2}";
+                stepPlayers.Clear();
+            }
+        }
+#endif
 
         internal static string DescribeBodies()
         {
