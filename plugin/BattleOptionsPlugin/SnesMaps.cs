@@ -22,7 +22,7 @@ namespace BattleOptions
         sealed record WorldTile(MapTileUVData Tile, int NativeId, int SnesId,
             Il2CppReferenceArray<TileMapTileAnimData> NativeFrames, Il2CppReferenceArray<TileMapTileAnimData> SnesFrames);
         sealed record Atlas(int Width, int Height, Tile[] Tiles, Redirect[] Bottom, Redirect[] Ground, string ExternalPng = null);
-        sealed record Binding(Material Material, Texture Source, Texture2D Replacement, Atlas Patch);
+        sealed record Binding(Material Material, Texture Source, Texture2D Replacement, Atlas Patch, IntPtr? LayerData);
 
         static readonly Dictionary<int, MapLayerMesh> layers = new();
         static readonly Dictionary<int, Binding> bindings = new();
@@ -51,6 +51,9 @@ namespace BattleOptions
             if (!Patching.Patch(h, Patching.Find(typeof(MapLayerMesh), "CreatePolygonMesh", 2), typeof(SnesMaps),
                     postfix: nameof(MeshCreated)))
                 Kit.Warn("[snes tiles] map mesh creation hook unavailable");
+            if (!Patching.Patch(h, Patching.Find(typeof(MapLayerMesh), "SetupMesh", 4), typeof(SnesMaps),
+                    postfix: nameof(MeshSetup)))
+                Kit.Warn("[snes tiles] map mesh setup hook unavailable");
             Patching.Patch(h, Patching.Find(typeof(MapLayerMesh), "Destroy", 0), typeof(SnesMaps),
                 prefix: nameof(MeshDestroyed));
         }
@@ -60,6 +63,28 @@ namespace BattleOptions
             if (__instance == null) return;
             layers[__instance.GetInstanceID()] = __instance;
             dirty = true;
+        }
+
+        // The world renderer reuses meshes on landing. SetupMesh restores the game's atlas,
+        // so rebind the cached replacement when the mesh still uses the same map data.
+        public static void MeshSetup(MapLayerMesh __instance)
+        {
+            if (!enabled || __instance == null) return;
+            var material = __instance.meshRenderer?.sharedMaterial;
+            var source = material?.mainTexture;
+            if (source == null) return;
+            if (bindings.TryGetValue(material.GetInstanceID(), out var binding) &&
+                binding.LayerData == __instance.LayerData?.Pointer && binding.Replacement != null)
+            {
+                if (source == binding.Replacement) return;
+                if (source == binding.Source)
+                {
+                    material.mainTexture = binding.Replacement;
+                    return;
+                }
+            }
+            if (binding != null || (atlases != null && AtlasFor(source) != null))
+                MeshCreated(__instance);
         }
 
         public static void MeshDestroyed(MapLayerMesh __instance)
@@ -160,7 +185,7 @@ namespace BattleOptions
                     replacements[cacheKey] = replacement;
                     Kit.Info($"[snes tiles] {source.name}: {patch.Tiles.Length} tiles in {clock.Elapsed.TotalMilliseconds:0.0} ms");
                 }
-                bindings[materialId] = new Binding(material, source, replacement, patch);
+                bindings[materialId] = new Binding(material, source, replacement, patch, layer.LayerData?.Pointer);
                 material.mainTexture = replacement;
                 if (patch.ExternalPng == null) ApplyCaveTiles(layer, source);
                 ApplyWorldTiles(layer, patch);
