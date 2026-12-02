@@ -57,7 +57,7 @@ Remove it by deleting `BepInEx/plugins/BattleOptions`.
 
 ### NES graphics packs for FF I, II and III
 
-The FF I–III GitHub prerelease includes a separate plugin ZIP for each game and the local art
+The GitHub release includes a separate plugin ZIP for each of FF I–III and the local art
 converter under `BattleOptions-Tools/`. Download your game's source archive from its original
 Nexus page to build and install a graphics pack.
 

@@ -295,6 +295,9 @@ namespace BattleOptions
 
             var summary = Find(play, "player_info(Clone)/PlayInfo");
             if (summary == null) return;
+#if FF3_BUILD
+            DisableFf3SummaryLayouts(summary);
+#endif
             var layout = summary.GetComponent<LayoutGroup>();
             if (layout != null && layout.enabled)
             {
@@ -329,11 +332,38 @@ namespace BattleOptions
             AlignSummaryRow(summary, "Time", timeY, right, timeWidth);
             AlignSummaryRow(summary, "hosu", statsY + statsHeight * 0.21f, right, statsWidth);
             AlignSummaryRow(summary, "Gil", statsY - statsHeight * 0.21f, right, statsWidth);
+#if FF3_BUILD
+            // FF III's value fields draw past their RectTransform bounds. Leave
+            // room inside the narrow classic counters for the visible glyphs.
+            ShiftFf3CounterValue(summary, "Time");
+            ShiftFf3CounterValue(summary, "hosu");
+            ShiftFf3CounterValue(summary, "Gil");
+#endif
             foreach (var image in summary.GetComponentsInChildren<Image>(true))
                 if (image.sprite?.name == "UI_Common_WhiteLine01") HideImage(image);
         }
 
 #if FF3_BUILD
+        static void DisableFf3SummaryLayouts(RectTransform summary)
+        {
+            foreach (var name in new[] { "Time", "hosu", "Gil" })
+            {
+                var group = Find(summary, name)?.GetComponent<LayoutGroup>();
+                if (group == null || !group.enabled) continue;
+                undo.Add(() => { if (group != null) group.enabled = true; });
+                group.enabled = false;
+            }
+        }
+
+        static void ShiftFf3CounterValue(RectTransform summary, string name)
+        {
+            var row = Find(summary, name);
+            if (row == null) return;
+            foreach (var text in row.GetComponentsInChildren<Text>(true))
+                if (text.name.StartsWith("UserTimeText", StringComparison.Ordinal))
+                    MoveSummaryText(summary, text.rectTransform, -48f);
+        }
+
         static bool Shown(Text text) => text != null && text.isActiveAndEnabled && !string.IsNullOrWhiteSpace(text.text);
 
         static Vector2 TextSpan(RectTransform frame, Text text)
