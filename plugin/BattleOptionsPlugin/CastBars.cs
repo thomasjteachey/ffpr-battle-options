@@ -32,16 +32,9 @@ namespace BattleOptions
 
         public override void Apply(Harmony h)
         {
-            int chants = 0;
-            foreach (var t in new[] { Hooks.TypeByName("Last.Battle.BattleProgressATBFF6"),
-                                      Hooks.TypeByName("Last.Battle.BattleProgressATBFF0"), typeof(BattleProgressATB) })
-            {
-                var m = t == null ? null : AccessTools.DeclaredMethod(t, "GetChantingTime");
-                if (m != null && Patching.Patch(h, m, typeof(CastBars), postfix: nameof(Chant_Postfix), priority: Priority.Last)) chants++;
-            }
-            var bar = AccessTools.Method(typeof(InfoController), "UpdateATB");
-            bool first = Patching.Patch(h, bar, typeof(CastBars), prefix: nameof(Given_Prefix), priority: Priority.First);
-            bool last = Patching.Patch(h, bar, typeof(CastBars), prefix: nameof(Bar_Prefix), priority: Priority.Last);
+            int chants = AtbDisplayHooks.PatchChant(h, typeof(CastBars), nameof(Chant_Postfix), Priority.Last) ? 1 : 0;
+            bool first = AtbDisplayHooks.PatchGauge(h, typeof(CastBars), nameof(Given_Prefix), priority: Priority.First);
+            bool last = AtbDisplayHooks.PatchGauge(h, typeof(CastBars), nameof(Bar_Prefix), priority: Priority.Last);
             Kit.Info($"[cast] chant times hooked {chants}, ATB bar {(first && last ? "hooked" : "NOT hooked")}");
         }
 
@@ -92,34 +85,24 @@ namespace BattleOptions
             catch (Exception e) { Hooks.WarnOnce("cast.bar", e); }
         }
 
-        static BattleProgressATB Progress() => BattlePlugManager.Instance()?.BattleProgress?.TryCast<BattleProgressATB>();
-
         // The wait left for a character's chosen action, as a fraction (1 = just chosen), or -1.
         internal static float WaitLeft(BattleUnitData unit)
         {
-            var list = Progress()?.chantingInfo;
-            if (list == null) return -1f;
-            for (int i = 0; i < list.Count; i++)
+            if (!AtbDisplayHooks.TryGetChant(unit, out var act, out var time)) return -1f;
+            var key = act.Pointer;
+            float total;
+            lock (totals)
             {
-                var info = list[i];
-                var act = info.actData;
-                if (act?.AttackUnitData == null || act.AttackUnitData.Pointer != unit.Pointer) continue;
-                float time = info.time, total;
-                lock (totals)
-                {
-                    totals.TryGetValue(act.Pointer, out total);
-                    if (time > total) totals[act.Pointer] = total = time;   // no chant time seen (FF4): the clock's start
-                }
-                if (total <= 0f) return -1f;
-                // the clock counts down (UpdateChantTime); learnt from two readings all the same
-                int dir = 0;
-                if (clocks.TryGetValue(act.Pointer, out var c))
-                    dir = time < c.Last ? -1 : time > c.Last ? 1 : c.Dir;
-                clocks[act.Pointer] = (time, dir);
-                if (dir == 0) return 1f;
-                return Mathf.Clamp01(dir < 0 ? time / total : 1f - time / total);
+                totals.TryGetValue(key, out total);
+                if (time > total) totals[key] = total = time;   // FF4 can use the observed start of the clock.
             }
-            return -1f;
+            if (total <= 0f) return -1f;
+            int dir = 0;
+            if (clocks.TryGetValue(key, out var c))
+                dir = time < c.Last ? -1 : time > c.Last ? 1 : c.Dir;
+            clocks[key] = (time, dir);
+            if (dir == 0) return 1f;
+            return Mathf.Clamp01(dir < 0 ? time / total : 1f - time / total);
         }
 
         // A new battle: forget the last one's actions.

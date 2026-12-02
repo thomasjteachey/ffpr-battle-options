@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Runtime.CompilerServices;
 using HarmonyLib;
 using Last.Battle;
 using PrKit;
@@ -51,26 +50,12 @@ namespace BattleOptions
         }
 
         static readonly Dictionary<IntPtr, Unit> units = new Dictionary<IntPtr, Unit>();
-        static int hitType = -1;
         static bool acting;         // an action is playing (the test log)
         internal static int Made, ShownCount;   // popups seen / shown (test)
 
         internal static int Apply(Harmony h)
         {
-            int n = 0;
-            try
-            {
-                if (Hooks.Patch(h, typeof(Last.Battle.Function.BattleBasicFunction), "CreateDamageView", typeof(EnemyHpTicker),
-                                prefix: nameof(Basic_Prefix), postfix: nameof(Basic_Postfix))) n++;
-            }
-            catch (Exception e) { Kit.Warn($"[enemy hp] hit types: {e.Message}"); }
-            try
-            {
-                var view = AccessTools.Method(typeof(BattleUtility), "CreateDamageView",
-                    new[] { typeof(BattleUnitData), typeof(int), typeof(bool), typeof(bool) });
-                if (view != null && Hooks.Patch(h, view, typeof(EnemyHpTicker), postfix: nameof(View_Postfix))) n++;
-            }
-            catch (Exception e) { Kit.Warn($"[enemy hp] popups: {e.Message}"); }
+            int n = DamagePopups.Observe(h, OnPopup).Installed;
             Kit.Info($"[enemy hp] {n} of 2 hooks (numbers wait for the damage popups)");
             return n;
         }
@@ -78,7 +63,6 @@ namespace BattleOptions
         internal static void Clear()
         {
             units.Clear();
-            hitType = -1;
             acting = false;
         }
 
@@ -88,34 +72,19 @@ namespace BattleOptions
             acting = now;
         }
 
-        public static void Basic_Prefix(Last.Battle.Function.BattleBasicFunction __instance, Last.Systems.HitType hitType, bool isRecovery)
+        static void OnPopup(DamagePopup popup)
         {
-            int t = (int)hitType;
-            try { t = MpHitType(__instance, t, isRecovery); }
-            catch (Exception e) { Hooks.WarnOnce("EnemyHpTicker.Basic", e); }
-            EnemyHpTicker.hitType = t;
-        }
-
-        public static void Basic_Postfix() => hitType = -1;
-
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        static int MpHitType(Last.Battle.Function.BattleBasicFunction f, int t, bool isRecovery)
-        {
-            if (t == 9) return isRecovery ? 6 : 5;
-            if (t == 4 && f != null && f.TryCast<Last.Battle.Function.BattleFunction1>() != null && f.Value2 == 3) return 6;
-            return t;
-        }
-
-        public static void View_Postfix(BattleUnitData targetUnitData, int damage, bool isRecovery, bool isMiss, MonoBehaviour __result)
-        {
+            var targetUnitData = popup.Target;
+            int damage = popup.Value;
+            bool isRecovery = popup.IsRecovery;
             try
             {
-                if (targetUnitData == null || __result == null || isMiss || damage == 0) return;
+                if (popup.IsMiss || damage == 0) return;
                 var u = For(targetUnitData.Pointer);
                 int value = Math.Abs(damage);
                 if (damage < 0) isRecovery = !isRecovery;
-                bool mp = hitType == 5 || hitType == 6;
-                u.Waiting.Add(new Popup { View = __result, Value = isRecovery ? -value : value, Mp = mp, Made = Time.unscaledTime });
+                bool mp = popup.Kind != DamagePopupKind.HpOrUnknown;
+                u.Waiting.Add(new Popup { View = popup.View, Value = isRecovery ? -value : value, Mp = mp, Made = Time.unscaledTime });
                 Made++;
                 if (TestRun.Running)
                     Kit.Info($"[enemy hp] popup {(mp ? "MP" : "HP")} {(isRecovery ? "+" : "-")}{value} made for unit {Id(targetUnitData)} at {Time.unscaledTime:0.00} " +
