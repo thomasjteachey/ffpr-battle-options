@@ -5,6 +5,7 @@ using Last.UI;
 using PrKit;
 using UnityEngine;
 using UnityEngine.UI;
+using KeyCamp = Last.UI.KeyInput.MainMenuController;
 
 namespace BattleOptions
 {
@@ -18,7 +19,24 @@ namespace BattleOptions
         static int frames;
         static GameObject styled;
 
-        public override void Apply(Harmony harmony) => RetroMenuFonts.Install(harmony);
+        public override void Apply(Harmony harmony)
+        {
+            RetroMenuFonts.Install(harmony);
+            Hooks.Patch(harmony, typeof(KeyCamp), nameof(KeyCamp.Show), typeof(BattleWindowStyle), postfix: nameof(CampShown));
+            Hooks.Patch(harmony, typeof(KeyCamp), nameof(KeyCamp.ShowBySpecifiedCommandId), typeof(BattleWindowStyle), postfix: nameof(CampShown));
+        }
+
+        static void CampShown(KeyCamp __instance)
+        {
+            try
+            {
+                // The opener knows the live controller. Style it before its first canvas render
+                // without waiting for the periodic search to discover it.
+                ClassicMenuLayout.TrackCamp(__instance);
+                Plugin.Features?.Get<BattleWindowStyle>()?.Tick();
+            }
+            catch (Exception e) { Hooks.WarnOnce("camp opening style", e); }
+        }
 
         internal void Tick()
         {

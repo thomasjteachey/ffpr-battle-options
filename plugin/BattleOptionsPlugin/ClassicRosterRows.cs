@@ -1,4 +1,5 @@
 #if FF6_BUILD
+using System;
 using System.Collections.Generic;
 using Serial.Template.UI.KeyInput;
 using UnityEngine;
@@ -15,6 +16,7 @@ namespace BattleOptions
         const float ElValueGap = 10f;
         static readonly List<Row> rows = new();
         static RectTransform frame;
+        static Canvas.WillRenderCanvases renderEspers;
 
         internal static void Bind(RectTransform rosterFrame, IEnumerable<StatusWindowContentViewBase> rosterRows)
         {
@@ -23,6 +25,11 @@ namespace BattleOptions
             {
                 var view = row.TryCast<Ff6Row>();
                 if (view != null) rows.Add(new Row(view));
+            }
+            if (renderEspers == null)
+            {
+                renderEspers = (Action)PlaceEspers;
+                Canvas.add_willRenderCanvases(renderEspers);
             }
         }
 
@@ -41,6 +48,17 @@ namespace BattleOptions
             float nextShift = Mathf.Min(Mathf.Max(0f, needed), available);
             float levelShift = Mathf.Max(0f, needed - nextShift);
             foreach (var row in rows) row.Fit(frame, levelShift, nextShift);
+        }
+
+        static void PlaceEspers()
+        {
+            if (frame == null) return;
+            try
+            {
+                // Keep this callback after Unity's native rebuild, including on a return from Equip.
+                foreach (var row in rows) row.PlaceEsper(frame);
+            }
+            catch (Exception e) { PrKit.Hooks.WarnOnce("esper name placement", e); }
         }
 
         internal static void Restore()
@@ -131,7 +149,10 @@ namespace BattleOptions
                 levelPosition.SetShift(frame, -levelShift);
                 levelLabelPosition.SetShift(frame, -levelShift);
                 nextLevelPosition.SetShift(frame, nextShift);
+            }
 
+            internal void PlaceEsper(RectTransform frame)
+            {
                 if (!Visible(esper))
                 {
                     esperPosition.Restore();

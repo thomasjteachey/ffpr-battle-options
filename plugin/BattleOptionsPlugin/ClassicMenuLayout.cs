@@ -33,6 +33,8 @@ namespace BattleOptions
         static RectTransform Rect(Transform node) => node == null ? null : node.TryCast<RectTransform>();
         static RectTransform Find(Transform node, string path) => node == null ? null : Rect(node.Find(path));
 
+        internal static void TrackCamp(KeyCamp controller) => camp = controller;
+
         internal static GameObject CampRoot()
         {
             if (camp == null && Time.frameCount >= nextSearch)
@@ -71,7 +73,8 @@ namespace BattleOptions
             {
                 if (TryCamp(submenus.transform, "item_info(Clone)", "Items", theme.Field, Items, theme.Field.WideItems)) return;
                 if (TryCamp(submenus.transform, "config(Clone)", "Config", theme.Field, Config, theme.Field.WideConfig)) return;
-                if (theme.Field.Roster && TryCamp(submenus.transform, "status_info(Clone)", "SNES Roster", theme.Field, Roster))
+                if (theme.Field.Roster && TryCamp(submenus.transform, "status_info(Clone)", "SNES Roster", theme.Field, Roster,
+                    ready: RosterReady))
                 {
                     commandRail?.Refresh();
 #if FF6_BUILD
@@ -215,11 +218,12 @@ namespace BattleOptions
         }
 
         static bool TryCamp(Transform menu, string name, string layout, FieldTheme theme,
-            Action<RectTransform, FieldTheme> apply, bool enabled = true)
+            Action<RectTransform, FieldTheme> apply, bool enabled = true, Func<RectTransform, bool> ready = null)
         {
             var panel = Find(menu, name);
             if (panel == null || !panel.gameObject.activeInHierarchy) return false;
             if (enabled && owner == panel && screen == layout) return true;
+            if (enabled && ready != null && !ready(panel)) return false;
             Restore();
             if (!enabled) return true;
             owner = panel;
@@ -228,7 +232,15 @@ namespace BattleOptions
             return true;
         }
 
-        static float RailWidth() => Find(camp.mainManuView.CommandMenuParent.transform, "comand_menu(Clone)/base")?.rect.width ?? 0f;
+        static float RailWidth() => Find(camp.mainManuView?.CommandMenuParent?.transform, "comand_menu(Clone)/base")?.rect.width ?? 0f;
+
+        static bool RosterReady(RectTransform panel)
+        {
+            // The view may be active before its child windows exist on the first open.
+            // Leave it unbound so the next refresh can try again when both windows have dimensions.
+            var roster = Find(panel, "root/window");
+            return panel.rect.width > 0 && roster != null && roster.rect.height > 0 && RailWidth() > 0;
+        }
 
         static void Roster(RectTransform panel, FieldTheme theme)
         {
@@ -295,12 +307,17 @@ namespace BattleOptions
             float statsHeight = roster.rect.height - railHeight - timeHeight - gap * 2f;
             float statsY = top - roster.rect.height + statsHeight / 2f;
             float x = summary.rect.center.x + extraRail / 2f;
+            float timeWidth = railWidth;
+            float statsWidth = railWidth;
             if (theme.SplitCounters)
             {
-                float timeWidth = theme.Rail == FieldRail.Standard ? railWidth : railWidth * 1.04f;
-                float gilWidth = theme.Rail == FieldRail.Standard ? railWidth : railWidth * 1.11f;
+                if (theme.Rail != FieldRail.Standard)
+                {
+                    timeWidth *= 1.04f;
+                    statsWidth *= 1.11f;
+                }
                 AddFrame(summary, new Vector2(x + (railWidth - timeWidth) / 2f, timeY), new Vector2(timeWidth, timeHeight), "Play time");
-                AddFrame(summary, new Vector2(x + (railWidth - gilWidth) / 2f, statsY), new Vector2(gilWidth, statsHeight), "Steps and gil");
+                AddFrame(summary, new Vector2(x + (railWidth - statsWidth) / 2f, statsY), new Vector2(statsWidth, statsHeight), "Steps and gil");
             }
             else
             {
@@ -308,9 +325,10 @@ namespace BattleOptions
                 AddFrame(summary, new Vector2(x, top - roster.rect.height + counterHeight / 2f),
                     new Vector2(railWidth, counterHeight), "Play information");
             }
-            CenterSummaryRow(summary, "Time", timeY, extraRail);
-            CenterSummaryRow(summary, "hosu", statsY + statsHeight * 0.21f, extraRail);
-            CenterSummaryRow(summary, "Gil", statsY - statsHeight * 0.21f, extraRail);
+            float right = x + railWidth / 2f;
+            AlignSummaryRow(summary, "Time", timeY, right, timeWidth);
+            AlignSummaryRow(summary, "hosu", statsY + statsHeight * 0.21f, right, statsWidth);
+            AlignSummaryRow(summary, "Gil", statsY - statsHeight * 0.21f, right, statsWidth);
             foreach (var image in summary.GetComponentsInChildren<Image>(true))
                 if (image.sprite?.name == "UI_Common_WhiteLine01") HideImage(image);
         }
@@ -560,16 +578,47 @@ namespace BattleOptions
             }
         }
 
-        static void CenterSummaryRow(RectTransform summary, string name, float y, float extraRail)
+        static void AlignSummaryRow(RectTransform summary, string name, float y, float right, float width)
         {
+            const float inset = 24f;
+            const float gap = 12f;
             var row = Find(summary, name);
             if (row == null) return;
             var oldCenter = summary.InverseTransformPoint(row.TransformPoint(row.rect.center));
             Move(row, new Vector2(0, y - oldCenter.y));
+            var valueParts = new List<RectTransform>();
+            var label = Find(row, "TimeText");
+            float valueLeft = float.PositiveInfinity, valueRight = float.NegativeInfinity;
             foreach (var text in row.GetComponentsInChildren<Text>(true))
-                if (text.name.StartsWith("UserTimeText", StringComparison.Ordinal))
-                    Move(Rect(text.transform), new Vector2(extraRail, 0));
+            {
+                if (!text.name.StartsWith("UserTimeText", StringComparison.Ordinal)) continue;
+                var rect = text.rectTransform;
+                valueParts.Add(rect);
+                valueLeft = Mathf.Min(valueLeft, SummaryX(summary, rect, rect.rect.xMin));
+                valueRight = Mathf.Max(valueRight, SummaryX(summary, rect, rect.rect.xMax));
+            }
+
+            float targetRight = right - inset;
+            float targetLeft = right - width + inset;
+            if (valueParts.Count > 0)
+            {
+                float shift = targetRight - valueRight;
+                // Keep the clock's hour, separator and minute fields together.
+                foreach (var value in valueParts) MoveSummaryText(summary, value, shift);
+                targetRight = valueLeft + shift - gap;
+            }
+            if (label == null) return;
+            float labelWidth = Mathf.Max(1f, targetRight - targetLeft);
+            var labelSize = label.InverseTransformVector(summary.TransformVector(new Vector3(labelWidth, 0)));
+            SetWidth(label, labelSize.x);
+            MoveSummaryText(summary, label, targetLeft - SummaryX(summary, label, label.rect.xMin));
         }
+
+        static float SummaryX(RectTransform summary, RectTransform child, float x) =>
+            summary.InverseTransformPoint(child.TransformPoint(new Vector3(x, 0))).x;
+
+        static void MoveSummaryText(RectTransform summary, RectTransform text, float x) =>
+            Move(text, text.parent.InverseTransformVector(summary.TransformVector(new Vector3(x, 0))));
 
         static float CenterWidePage(RectTransform panel)
         {

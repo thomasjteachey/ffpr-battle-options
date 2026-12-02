@@ -88,6 +88,8 @@ namespace BattleOptions
                 if (args.Length == 2 && args[0] == "fontstep" && args[1] is "left" or "right")
                     return ConfigMenu.StepFont(args[1] == "right");
                 if (args.Length >= 1 && args[0] == "ui") return BattleWindowStyle.Status();
+                if (args.Length >= 1 && args[0] == "opening")
+                    return args.Length >= 2 ? MenuOpenAudit.Start() : MenuOpenAudit.Report();
                 if (args.Length >= 1 && args[0] == "fontframes")
                     return RetroMenuFonts.Audit(args.Length >= 2 && int.TryParse(args[1], out var frames) ? frames : 0);
                 if (args.Length >= 1 && args[0] == "campstate") return CampState();
