@@ -19,7 +19,7 @@ namespace BattleOptions
         internal static bool PartyOffered, EnemiesOffered;
         internal static bool BackgroundsOffered;
         internal static bool TilesOffered;
-        static bool AdditionalArtOffered => externalSprites || externalWorlds;
+        static bool AdditionalArtOffered => externalSprites || externalWorlds || ExternalTileBundles.Present;
         static bool bundled;                   // snes_art/art.json present at start (the zip's)
         internal static string RomPath, Status = "not started";
         static string folder;
@@ -59,6 +59,7 @@ namespace BattleOptions
                 externalSprites = NativeSnesPacks.Offered(externalFolder) || NativeSnesPacks.Offered(shippedFolder);
                 externalWorlds = Directory.Exists(externalWorldFolder) &&
                     Directory.GetFiles(externalWorldFolder, "*.png").Length > 0;
+                ExternalTileBundles.Install(h, externalFolder, Settings.SnesTiles.Value);
                 // Remove old Battle Options Magicite mounts before Magicite scans them. The imported
                 // files are served by ArtSwap now, so switching Off can restore the game's assets live.
                 NativeSnesPacks.UnmountLegacy();
@@ -69,7 +70,7 @@ namespace BattleOptions
             Offered = true;
             PartyOffered = EnemiesOffered = true;
             BackgroundsOffered = RomPath != null || (Directory.Exists(folder) && Directory.GetFiles(folder, $"g_bg_ff{(int)Game.Current}_*.png").Length > 0);
-            TilesOffered = externalWorlds || File.Exists(Path.Combine(folder, SnesMaps.PackName));
+            TilesOffered = externalWorlds || ExternalTileBundles.Present || File.Exists(Path.Combine(folder, SnesMaps.PackName));
             var fieldAtlasPrefix = $"MO_FF{(int)Game.Current}_";
             ArtSwap.Install(h, name => name.StartsWith(fieldAtlasPrefix, StringComparison.OrdinalIgnoreCase));
             if (TilesOffered) SnesMaps.Install(h);
@@ -139,7 +140,9 @@ namespace BattleOptions
                     externalEnemy ? ExternalSnesArt.Folder(enemyRoot, "enemies") : null)}");
                 externalEnemyApplied = externalEnemy;
             }
-            if (TilesOffered) SnesMaps.Update(tiles, folder, externalWorlds ? externalWorldFolder : null);
+            if (TilesOffered)
+                SnesMaps.Update(tiles && !ExternalTileBundles.Present, folder,
+                    externalWorlds ? externalWorldFolder : null, externalWorlds);
             SnesBattleBg.Mode = backgroundMode;
             SnesBattleBg.Update(folder);
             ArtSwap.Tick();   // what's on screen put right for a while after a switch

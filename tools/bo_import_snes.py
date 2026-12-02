@@ -23,6 +23,9 @@ WORLD_MAPS = {
 FIELD_GROUP = re.compile(r"mo_ff[456]_[a-z]\d+_c\d+", re.I)
 ASSETS = "Assets/GameAssets/"
 STAMP = ".battle-options-external"
+FF6_TILE_PROFILE = {"map_00000", "map_10010", "map_10020", "map_far_world", "mo_ff6_b061_c00", "world1", "world2"}
+OCEAN_DISPLAY = {"ocean_surface_add_color", "ocean_surface_base_color", "ocean_subsolar_point_y",
+                 "ocean_subsolar_radius", "ocean_whitecap_intensity"}
 
 
 def addresses(group):
@@ -210,6 +213,48 @@ def import_bundles(game, source, stock, output):
     return len(choices)
 
 
+def same_map_with_visual_changes(original, replacement):
+    def without_ocean_values(data):
+        tilemap = json.loads(data)
+        for layer in tilemap["layers"]:
+            for prop in layer.get("properties", ()):
+                if prop["name"] in OCEAN_DISPLAY:
+                    del prop["value"]
+        return tilemap
+
+    return without_ocean_values(original) == without_ocean_values(replacement)
+
+
+def stage_ff6_tile_profile(source, stock, output):
+    """The complete compatible Custom Tileset, with its authored ocean and map preview assets."""
+    bundles = {}
+    for path in sorted(source.rglob("*.bundle")):
+        group = path.name.split("_assets_all_", 1)[0]
+        if group in FF6_TILE_PROFILE and (stock / path.name).is_file():
+            bundles[group] = path
+    if bundles.keys() != FF6_TILE_PROFILE:
+        return 0
+
+    manifest = {}
+    for bundle in bundles.values():
+        installed = stock / bundle.name
+        before, after = dict(pr_bundle.text_assets(installed)), dict(pr_bundle.text_assets(bundle))
+        if before.keys() != after.keys() or any(before[key] != after[key] and (
+                not key.lower().endswith("/tilemap.json") or not same_map_with_visual_changes(before[key], after[key]))
+                for key in before):
+            raise ValueError(f"{bundle.name}: replacement changes data beyond ocean rendering")
+        manifest[bundle.name] = {"stock": hashlib.sha256(installed.read_bytes()).hexdigest(),
+                                 "replacement": hashlib.sha256(bundle.read_bytes()).hexdigest()}
+    dest = output / "tile_bundles"
+    dest.mkdir(parents=True, exist_ok=True)
+    for bundle in bundles.values():
+        shutil.copyfile(bundle, dest / bundle.name)
+    temporary = dest / "bundles.json.tmp"
+    temporary.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    temporary.replace(dest / "bundles.json")
+    return len(manifest)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("game", choices=WORLD_MAPS)
@@ -225,16 +270,21 @@ def main():
     if stock is None:
         parser.error(f"game bundles missing under {game_dir}")
     output = args.output or game_dir / "BepInEx" / "BattleOptions" / f"external_snes_{args.game}"
-    world = 0
+    world = native_tiles = 0
     for source in args.source:
         if not source.is_dir():
             parser.error(f"unpack the archive into a folder first: {source}")
         import_magicite(source.resolve(), output)
-        world += import_bundles(args.game, source, stock, output)
+        matched = stage_ff6_tile_profile(source, stock, output) if args.game == "ff6" else 0
+        if matched:
+            native_tiles = matched
+        else:
+            world += import_bundles(args.game, source, stock, output)
     party, atlases = stamp_native(output / "party-magicite")
     enemies, _ = stamp_native(output / "enemies-magicite")
-    print(f"{output}: {party} party sprites, {atlases} field atlases, {enemies} enemy sprites, {world} world textures")
-    return 0 if party or enemies or atlases or world else 1
+    print(f"{output}: {party} party sprites, {atlases} field atlases, {enemies} enemy sprites, "
+          f"{native_tiles} author tile bundles, {world} world textures")
+    return 0 if party or enemies or atlases or native_tiles or world else 1
 
 
 if __name__ == "__main__":
