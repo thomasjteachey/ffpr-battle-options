@@ -6,8 +6,9 @@ using System.Text.Json;
 
 namespace BattleOptions
 {
-    // Convert the imported Magicite files into ArtSwap layers. Magicite keeps its imported
-    // assets for the life of the process, so it cannot implement an in-game Off switch.
+    // Convert a Magicite-format sprite pack shipped in the zip (bundled_snes_ffN: FF IV's party
+    // pack) into ArtSwap layers. Magicite keeps its assets for the life of the process, so it
+    // cannot implement an in-game Off switch. Players can no longer import their own packs.
     static class ExternalSnesArt
     {
         const string Stamp = ".battle-options-external";

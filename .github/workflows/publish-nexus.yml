@@ -88,21 +88,12 @@ jobs:
               raise SystemExit("Duplicate entries in the release archive")
           required_roots = {"BepInEx", "ExtraOptions-README.txt"}
           roots = {pathlib.PurePosixPath(name).parts[0] for name in names}
-          if not required_roots <= roots <= required_roots | {"ExtraOptions-Tools"}:
+          if roots != required_roots:
               raise SystemExit(f"Unexpected top-level entries: {sorted(roots)}")
-          importer = {"ExtraOptions-Tools/" + name for name in (
-              "External-SNES-Packs.md", "bo_import_snes.py", "pr_atlas.py", "pr_bundle.py",
-              "pr_images.py", "prkit/__init__.py", "prkit/games.py",
-          )}
-          tools = {name for name in names if name.startswith("ExtraOptions-Tools/")}
-          if "ExtraOptions-Tools" in roots and tools != importer:
-              raise SystemExit(f"Unexpected importer files: {sorted(tools ^ importer)}")
           for name in names:
               path = pathlib.PurePosixPath(name)
               if path.is_absolute() or ".." in path.parts:
                   raise SystemExit(f"Unsafe archive path: {name}")
-              if name in importer:
-                  continue
               art_folder = {"IV": "snes_art_ff4", "V": "snes_art_ff5", "VI": "snes_art"}["${{ matrix.game }}"]
               art = name.startswith(f"BepInEx/BattleOptions/{art_folder}/") and len(path.parts) == 4
               if "${{ matrix.game }}" == "IV" and path.parts[:3] == ("BepInEx", "BattleOptions", "bundled_snes_ff4"):

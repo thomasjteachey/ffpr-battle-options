@@ -19,12 +19,12 @@ namespace BattleOptions
         internal static bool PartyOffered, EnemiesOffered;
         internal static bool BackgroundsOffered;
         internal static bool TilesOffered;
-        static bool AdditionalArtOffered => externalSprites || externalWorlds || ExternalTileBundles.Present;
+        static bool AdditionalArtOffered => shippedSprites;
         static bool bundled;                   // snes_art/art.json present at start (the zip's)
         internal static string RomPath, Status = "not started";
         static string folder;
-        static string externalFolder, shippedFolder, externalWorldFolder;
-        static bool externalSprites, externalWorlds;
+        static string shippedFolder;           // bundled_snes_ffN: a sprite pack shipped in the zip (FF IV)
+        static bool shippedSprites;
         internal static string BattleArtFolder => folder;
         static Task<string> building;
         static bool partyApplied, enemyApplied, externalPartyApplied, externalEnemyApplied;
@@ -53,15 +53,10 @@ namespace BattleOptions
                 Directory.CreateDirectory(Dir);
                 folder = ArtFolder(Game.Current);
                 bundled = File.Exists(Path.Combine(folder, "art.json"));
-                externalFolder = Path.Combine(Dir, $"external_snes_ff{(int)Game.Current}");
                 shippedFolder = Path.Combine(Dir, $"bundled_snes_ff{(int)Game.Current}");
-                externalWorldFolder = Path.Combine(externalFolder, "world_tiles");
-                externalSprites = NativeSnesPacks.Offered(externalFolder) || NativeSnesPacks.Offered(shippedFolder);
-                externalWorlds = Directory.Exists(externalWorldFolder) &&
-                    Directory.GetFiles(externalWorldFolder, "*.png").Length > 0;
-                ExternalTileBundles.Install(h, externalFolder, Settings.SnesTiles.Value);
-                // Remove old Battle Options Magicite mounts before Magicite scans them. The imported
-                // files are served by ArtSwap now, so switching Off can restore the game's assets live.
+                shippedSprites = NativeSnesPacks.Offered(shippedFolder);
+                // Remove old Battle Options Magicite mounts before Magicite scans them. The bundled
+                // pack is served by ArtSwap, so switching Off can restore the game's assets live.
                 NativeSnesPacks.UnmountLegacy();
                 RomPath = Game.Is(PrGame.FF6) ? FindRom() : null;
             }
@@ -70,7 +65,7 @@ namespace BattleOptions
             Offered = true;
             PartyOffered = EnemiesOffered = true;
             BackgroundsOffered = RomPath != null || (Directory.Exists(folder) && Directory.GetFiles(folder, $"g_bg_ff{(int)Game.Current}_*.png").Length > 0);
-            TilesOffered = externalWorlds || ExternalTileBundles.Present || File.Exists(Path.Combine(folder, SnesMaps.PackName));
+            TilesOffered = File.Exists(Path.Combine(folder, SnesMaps.PackName));
             var fieldAtlasPrefix = $"MO_FF{(int)Game.Current}_";
             ArtSwap.Install(h, name => name.StartsWith(fieldAtlasPrefix, StringComparison.OrdinalIgnoreCase));
             if (TilesOffered) SnesMaps.Install(h);
@@ -141,8 +136,7 @@ namespace BattleOptions
                 externalEnemyApplied = externalEnemy;
             }
             if (TilesOffered)
-                SnesMaps.Update(tiles && !ExternalTileBundles.Present, folder,
-                    externalWorlds ? externalWorldFolder : null, externalWorlds);
+                SnesMaps.Update(tiles, folder);
             SnesBattleBg.Mode = backgroundMode;
             SnesBattleBg.Update(folder);
             ArtSwap.Tick();   // what's on screen put right for a while after a switch
@@ -170,9 +164,7 @@ namespace BattleOptions
         static bool IncludeParty(string address) => PartyAddress(address);
         static bool IncludeEnemy(string address) => EnemyAddress(address);
 
-        static string PackRoot(string category) =>
-            File.Exists(Path.Combine(externalFolder, category + "-magicite", ".battle-options-external"))
-                ? externalFolder : shippedFolder;
+        static string PackRoot(string category) => shippedFolder;
 
         // the folder's art, drawn again unless its stamp says it was drawn from this ROM with this map: null or the error
         static string Build()
