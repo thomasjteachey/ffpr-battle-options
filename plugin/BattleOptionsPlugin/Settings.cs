@@ -141,7 +141,7 @@ namespace BattleOptions
             ? "Use the installed pack's party battle sprites, field character sprites and portraits where available."
             : $"Show original {GameFeatures.ArtSystem} party sprites in battle and on the field, plus portraits where available.";
         internal static string SnesEnemiesHelp => $"Show original {GameFeatures.ArtSystem} enemy sprites in battle.";
-        internal static string SnesTilesHelp => $"Use original {GameFeatures.ArtSystem} tile art on field maps and the overworld.";
+        internal static string SnesTilesHelp => $"Use tile art on maps covered by the selected pack. Author tile bundles apply after restarting.";
         internal static string SnesBackgroundsHelp => $"Show the full {GameFeatures.ArtSystem} battle background as supplied.";
         internal const string InterfaceStyleHelp = "Choose the Pixel Remaster interface, a classic FFIV, FFV or FFVI style, or an installed interface pack.";
         internal const string MenuFontHelp = "Choose a bundled SNES, NES, Advance, DS or modern pixel font.";

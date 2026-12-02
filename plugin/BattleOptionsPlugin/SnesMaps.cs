@@ -42,6 +42,7 @@ namespace BattleOptions
         static Dictionary<string, Atlas> atlases;
         static Dictionary<string, Atlas> externalAtlases = new(StringComparer.OrdinalIgnoreCase);
         static string externalFolder;
+        static bool externalOnly;
         static bool enabled, dirty, showPr;
         static string status = "not loaded";
         static int mapId = -1;
@@ -83,7 +84,7 @@ namespace BattleOptions
                     return;
                 }
             }
-            if (binding != null || (atlases != null && AtlasFor(source) != null))
+            if (binding != null || ((atlases != null || externalOnly) && AtlasFor(source) != null))
                 MeshCreated(__instance);
         }
 
@@ -92,7 +93,7 @@ namespace BattleOptions
             if (__instance != null && layers.Remove(__instance.GetInstanceID())) dirty = true;
         }
 
-        internal static void Update(bool setting, string folder, string worldFolder = null)
+        internal static void Update(bool setting, string folder, string worldFolder = null, bool useExternalOnly = false)
         {
             bool wanted = setting && !showPr;
             if (enabled != wanted)
@@ -102,14 +103,15 @@ namespace BattleOptions
                 if (!enabled) RestoreAll();
             }
             if (!enabled) return;
-            if (externalFolder != worldFolder)
+            if (externalFolder != worldFolder || externalOnly != useExternalOnly)
             {
                 RestoreAll();
                 externalFolder = worldFolder;
+                externalOnly = useExternalOnly;
                 externalAtlases.Clear();
                 dirty = true;
             }
-            if (atlases == null)
+            if (atlases == null && !externalOnly)
             {
                 if (loading == null) loading = Task.Run(() =>
                 {
@@ -220,6 +222,7 @@ namespace BattleOptions
                 }
                 if (external != null && source.width == external.Width && source.height == external.Height) return external;
             }
+            if (externalOnly || atlases == null) return null;
             if (atlases.TryGetValue($"{name}#{mapId}", out var local) &&
                 source.width == local.Width && source.height == local.Height) return local;
             return atlases.TryGetValue(name, out var shared) &&
@@ -509,6 +512,7 @@ namespace BattleOptions
                 if (texture != null) names.Add(texture.name);
             }
             return $"SNES tiles: {status}; enabled {enabled}; map {MapScripts.MapId}; {bindings.Count} materials replaced; " +
+                   $"author bundle profile active {ExternalTileBundles.Active}; " +
                    $"{caveTiles.Count + worldTiles.Count} world cells redirected; textures [{string.Join(", ", names)}]";
         }
 
