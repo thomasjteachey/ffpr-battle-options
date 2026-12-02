@@ -21,7 +21,7 @@ Battle settings in the game's own **Config** menu, for FINAL FANTASY IV, V and V
 | **Interface Style** | Default / FF4 SNES / FF5 SNES / FF6 SNES | Changes the battle HUD, field roster, Items and Configuration. [Create an interface pack](plugin/BattleOptionsPlugin/Interfaces/README.md). |
 | **Menu Font** | Current / bundled SNES, NES, GBA, DS and modern pixel fonts | Choose the game's active font or one of the bundled faces. [Font credits and licenses](plugin/BattleOptionsPlugin/Fonts/README.md). |
 
-SNES options automatically use available packs for their categories. FFIV ships Yoshitsune's party sprite pack for Magicite. [Other supported packs and installation](docs/battle-options-external-snes.md).
+SNES options automatically use available packs for their categories. Turning a sprite option Off restores Pixel Remaster sprites during play. FFIV includes Yoshitsune's party sprite pack. [Other supported packs and installation](docs/battle-options-external-snes.md).
 
 **Smooth walking** (a fix, always on, no Config row): the Pixel Remasters move the party a little more
 than a pixel a frame, so every few frames a step jumps two pixels and walking stutters. With the mod every
