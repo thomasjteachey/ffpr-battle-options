@@ -40,29 +40,29 @@ namespace BattleOptions
         internal static string Art = "plain";    // the fill's look (test)
         internal static string Where = "none";   // where the gauges sit in the battle UI (test, log)
 
-        static bool inBattle;
         static bool ShowGauge => GameFeatures.HasAtb && Settings.EnemyAtb?.Value == true;
 
         static readonly List<(int Id, Rect Rect, float Amount, int Hp, int MaxHp, int Mp, int MaxMp)> none = new List<(int, Rect, float, int, int, int, int)>();
 
         // the HP / MP numbers change when the damage popups show, and tick there (EnemyHpTicker.cs)
-        public override void Apply(HarmonyLib.Harmony harmony) => EnemyHpTicker.Apply(harmony);
+        public override void Apply(HarmonyLib.Harmony harmony)
+        {
+            EnemyHpTicker.Apply(harmony);
+            BattleLifecycle.Entered += _ => ResetBattle();
+            BattleLifecycle.Exited += _ => ResetBattle();
+        }
 
         public override void Update()
         {
             Shown = 0;
             HpShown = 0;
             MpShown = 0;
-            var bm = BattlePlugManager.Instance();
-            if (bm == null || !bm.IsBattle())
+            var bm = BattleLifecycle.Current;
+            if (bm == null)
             {
-                if (inBattle) NewBattle();
-                inBattle = false;
                 Hide();
                 return;
             }
-            if (!inBattle) NewBattle();
-            inBattle = true;
             WatchActions(bm);
             bool marks = ShowGauge || Settings.EnemyHp.Value || Settings.EnemyMp.Value;
             if (!marks && !EnemyInfo.Wanted) { Hide(); return; }
@@ -72,7 +72,7 @@ namespace BattleOptions
             Place(marks ? Layout(out _) : none);
         }
 
-        static void NewBattle()
+        static void ResetBattle()
         {
             down.Clear();
             lastAmount.Clear();

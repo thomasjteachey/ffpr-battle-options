@@ -35,6 +35,12 @@ namespace BattleOptions
             int chants = AtbDisplayHooks.PatchChant(h, typeof(CastBars), nameof(Chant_Postfix), Priority.Last) ? 1 : 0;
             bool first = AtbDisplayHooks.PatchGauge(h, typeof(CastBars), nameof(Given_Prefix), priority: Priority.First);
             bool last = AtbDisplayHooks.PatchGauge(h, typeof(CastBars), nameof(Bar_Prefix), priority: Priority.Last);
+            BattleLifecycle.Entered += _ =>
+            {
+                lock (totals) totals.Clear();
+                clocks.Clear();
+                given.Clear();
+            };
             Kit.Info($"[cast] chant times hooked {chants}, ATB bar {(first && last ? "hooked" : "NOT hooked")}");
         }
 
@@ -103,22 +109,6 @@ namespace BattleOptions
             clocks[key] = (time, dir);
             if (dir == 0) return 1f;
             return Mathf.Clamp01(dir < 0 ? time / total : 1f - time / total);
-        }
-
-        // A new battle: forget the last one's actions.
-        static bool inBattle;
-
-        public override void Update()
-        {
-            var battle = BattlePlugManager.Instance();
-            bool now = battle != null && battle.IsBattle();
-            if (now && !inBattle)
-            {
-                lock (totals) totals.Clear();
-                clocks.Clear();
-                given.Clear();
-            }
-            inBattle = now;
         }
     }
 }

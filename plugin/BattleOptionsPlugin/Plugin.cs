@@ -103,6 +103,7 @@ namespace BattleOptions
         void Update()
         {
             if (TestRun.Headless) TestRun.Mute();
+            BattleLifecycle.Update();
             Plugin.Features?.Update();
         }
         void LateUpdate()
