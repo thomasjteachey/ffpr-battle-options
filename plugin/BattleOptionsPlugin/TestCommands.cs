@@ -307,6 +307,9 @@ namespace BattleOptions
                     }
                     else return "set what? pause, cast, enemy, hp, mp, status, weak, items, respec, snesparty, snesenemies, snestiles, snesui or snesbackgrounds";
                 }
+                if (args.Length >= 2 && args[0] == "set" &&
+                    args[1] is "snes" or "nes" or "snesparty" or "nesparty" or "snesenemies" or "nesenemies" or "snestiles")
+                    return SnesArt.Describe();
                 return State();
             }
             catch (Exception e) { return "error: " + e; }

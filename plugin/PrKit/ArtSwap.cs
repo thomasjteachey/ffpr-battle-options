@@ -78,6 +78,7 @@ namespace PrKit
         static readonly Dictionary<IntPtr, (UnityEngine.UI.Image Image, string Address)> watched = new Dictionary<IntPtr, (UnityEngine.UI.Image, string)>();
         static float swapUntil = -1f;
         public static int Swapped;
+        public static int CorrectedAssignments;
         sealed class Layer
         {
             public string Name, Folder;
@@ -100,6 +101,8 @@ namespace PrKit
             Hooks.Patch(h, typeof(SpriteAtlas), "GetSprite", typeof(ArtSwap), prefix: nameof(GetSpritePre), args: new[] { typeof(string) });
             Hooks.Patch(h, typeof(SpriteAtlas), "GetSprites", typeof(ArtSwap), postfix: nameof(GetSpritesPost),
                 args: new[] { typeof(Il2CppReferenceArray<Sprite>) });
+            Hooks.Patch(h, AccessTools.PropertySetter(typeof(SpriteRenderer), nameof(SpriteRenderer.sprite)),
+                typeof(ArtSwap), prefix: nameof(SpriteRendererSetPre));
             Hooks.Patch(h, typeof(UnityEngine.UI.Image), "OnEnable", typeof(ArtSwap), postfix: nameof(ImageEnablePost));
             if (newGroupNames.Count > 0) InstallGroupHooks();
         }
@@ -379,12 +382,31 @@ namespace PrKit
 
         static Sprite GameSprite(string addr, Il2CppSystem.Collections.Generic.Dictionary<string, Il2CppSystem.Object> dic)
         {
-            if (!dic.ContainsKey(addr)) return null;
+            if (dic == null || !dic.ContainsKey(addr)) return null;
             var cur = dic[addr]?.TryCast<Sprite>();
             if (cur == null || made.Contains(cur.Pointer)) return null;
             reloading.Remove(addr);
             gameFor[cur.Pointer] = addr;
             return cur;
+        }
+
+        // Field animation retains the atlas frames it received before a setting changed. It can
+        // assign an old SNES frame on every animation step, after SwapOnScreen has restored PR art.
+        // Correct the assignment itself so the renderer never alternates between the two packs.
+        static void SpriteRendererSetPre(ref Sprite __0)
+        {
+            if (__0 == null) return;
+            try
+            {
+                lock (gate)
+                {
+                    var pointer = __0.Pointer;
+                    if (!madeFor.ContainsKey(pointer) && !copies.ContainsKey(pointer)) return;
+                    var replacement = Replacement(__0, ResourceManager.Instance?.completeAssetDic);
+                    if (replacement != null) { __0 = replacement; CorrectedAssignments++; }
+                }
+            }
+            catch (Exception ex) { Hooks.WarnOnce("art field sprite assignment", ex); }
         }
 
         static void SwapOnScreen()
@@ -438,7 +460,7 @@ namespace PrKit
                 }
                 return $"screen: {images} images ({imagesOurs} made here, {empty} empty; watched empty [{string.Join(", ", emptyNames)}]), " +
                        $"{renderers} sprite renderers ({renderersOurs} made here, {copied} atlas copies); {reloading.Count} addresses loading again, " +
-                       $"{watched.Count} images watched, {Swapped} swapped, swapping {(swapUntil > 0 ? "on" : "off")}";
+                       $"{watched.Count} images watched, {Swapped} swapped, {CorrectedAssignments} assignments corrected, swapping {(swapUntil > 0 ? "on" : "off")}";
             }
         }
 
