@@ -24,7 +24,7 @@ namespace BattleOptions
         static SpriteRenderer renderer;
         static Sprite original, replacement;
         static int frames;
-        static bool formationHooked, formationReady;
+        static bool formationHooked, formationInitialized;
         const float PartySpacing = 0.72f;
 
         // Stored once when the native formation is built. The game's animator and effects
@@ -36,14 +36,10 @@ namespace BattleOptions
 
         internal static void Install(HarmonyLib.Harmony harmony)
         {
-            formationHooked = Patching.Patch(harmony, Patching.Find(typeof(BattleController), "InitBattleFormation", 0), typeof(SnesBattleBg),
-                postfix: nameof(FormationReady));
+            formationHooked = BattleConstruction.ObserveFormation(harmony, FormationInitialized);
             if (!GameFeatures.HasSnesArt) return;
-            var status = typeof(BattleStatusControl);
-            Patching.Patch(harmony, Patching.Find(status, "CreateBattlePlayerData", 4), typeof(SnesBattleBg),
-                postfix: nameof(PlayerCreated));
-            Patching.Patch(harmony, Patching.Find(status, "CreateBattleEnemyData", 2), typeof(SnesBattleBg),
-                postfix: nameof(EnemyCreated));
+            BattleConstruction.ObservePlayer(harmony, PlaceCreatedActor);
+            BattleConstruction.ObserveEnemy(harmony, PlaceCreatedActor);
 #if FF6_BUILD
             var position = AccessTools.DeclaredMethod(typeof(BattleUtility), nameof(BattleUtility.GetPositionPlayer),
                 new[] { typeof(CorpsId), typeof(int) });
@@ -90,20 +86,15 @@ namespace BattleOptions
         }
 #endif
 
-        public static void FormationReady()
+        static void FormationInitialized(BattleController _)
         {
-            formationReady = true;
+            formationInitialized = true;
             if (Mode != Settings.BackgroundOff) PrepareBackdrop(SnesArt.BattleArtFolder, "formation setup");
         }
 
-        public static void PlayerCreated(BattleSpriteEntity __0)
+        static void PlaceCreatedActor(BattleSpriteEntity actor)
         {
-            if (Showing) PlaceActor(__0);
-        }
-
-        public static void EnemyCreated(BattleSpriteEntity __0)
-        {
-            if (Showing) PlaceActor(__0);
+            if (Showing) PlaceActor(actor);
         }
 
         static void PlaceFormation()
@@ -161,11 +152,11 @@ namespace BattleOptions
             if (++frames % 10 != 1) return;
             if (BattlePlugManager.Instance()?.IsBattle() != true)
             {
-                formationReady = false;
+                formationInitialized = false;
                 if (replacement != null) Off();
                 return;
             }
-            if (formationHooked && !formationReady) return;
+            if (formationHooked && !formationInitialized) return;
             PrepareBackdrop(folder, "battle update");
         }
 
