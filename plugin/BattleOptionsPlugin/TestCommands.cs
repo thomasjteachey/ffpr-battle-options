@@ -30,6 +30,7 @@ namespace BattleOptions
     //   bo walk <frames>       record the field player's position for that many frames; bo walk: the record
     //   bo walkfix <on|off>    smooth walking off/on for this run (a before/after; players always have it)
     //   bo snesbg <enable|disable>  toggle the SNES battle background
+    //   bo snesbg step [start|path] observe the next FFVI action step or check its native destination
     static class TestCommands
     {
         static float freezeScale = 1f;
@@ -105,6 +106,10 @@ namespace BattleOptions
                     bool nes = args[0] == "nesbg";
                     if (nes ? !GameFeatures.HasNesArt || !SnesArt.BackgroundsOffered : !GameFeatures.HasSnesArt)
                         return $"{(nes ? "NES" : "SNES")} backgrounds are unavailable in {Game.Describe()}";
+#if FF6_BUILD
+                    if (args.Length > 2 && args[1] == "step" && args[2] == "path") return SnesBattleBg.CheckStepPath();
+                    if (args.Length > 1 && args[1] == "step") return SnesBattleBg.CheckStep(args.Length > 2);
+#endif
                     if (args.Length > 1 && args[1] == "bodies") return SnesBattleBg.DescribeBodies();
                     if (args.Length > 1 && args[1] == "cursors") return SnesBattleBg.DescribeCursors();
                     if (args.Length > 1 && args[1] == "enable") Settings.Set(Settings.SnesBackgroundMode, Settings.BackgroundOn);
