@@ -9,7 +9,7 @@ namespace BattleOptions
 {
     // Graphics: game-specific art packs beside the plugin, served through ArtSwap.
     // FF6 retains its optional ROM rebuild. FF4/5 use bundled art only.
-    // Switching Off restores PR sprites on screen; newly loaded maps and battles use the selection.
+    // Switching refreshes sprites on the field. Newly loaded maps and battles use the selection.
     class SnesArt : Feature
     {
         const string PartyLayer = "battleoptions.snes.party", EnemyLayer = "battleoptions.snes.enemy";
@@ -70,11 +70,13 @@ namespace BattleOptions
             PartyOffered = EnemiesOffered = true;
             BackgroundsOffered = RomPath != null || (Directory.Exists(folder) && Directory.GetFiles(folder, $"g_bg_ff{(int)Game.Current}_*.png").Length > 0);
             TilesOffered = externalWorlds || File.Exists(Path.Combine(folder, SnesMaps.PackName));
-            ArtSwap.Install(h);
+            var fieldAtlasPrefix = $"MO_FF{(int)Game.Current}_";
+            ArtSwap.Install(h, name => name.StartsWith(fieldAtlasPrefix, StringComparison.OrdinalIgnoreCase));
             if (TilesOffered) SnesMaps.Install(h);
             if (BackgroundsOffered) SnesBattleBg.Install(h);
             Status = RomPath != null ? $"ROM {Path.GetFileName(RomPath)}" : bundled ? "bundled art" : "external art";
             Kit.Info($"[snes art] {Status}; party {Settings.SnesParty.Value}, enemies {Settings.SnesEnemies.Value}, tiles {Settings.SnesTiles.Value}, backgrounds {Settings.BackgroundMode}");
+            building = Task.Run(Build);
         }
 
         public override void Update()
