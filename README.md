@@ -33,7 +33,8 @@ keeps your settings.
 SNES options automatically use available packs for their categories. Turning a sprite option Off restores Pixel Remaster sprites during play. FFIV includes Yoshitsune's party sprite pack.
 In FF VI the SNES draws both steps of a walk up or down with the same feet, which limps at the Pixel
 Remaster's pace; the SNES party and townsfolk sprites step with alternating legs instead (the second step
-is the first one mirrored below the head). Flying dragons keep the SNES's own wing beats.
+is the SNES's own, with only its feet mirrored: since 0.4.56 the face and arms are never flipped). Flying
+dragons keep the SNES's own wing beats.
 
 **Smooth walking** (a fix, always on, no Config row): the Pixel Remasters move the party a little more
 than a pixel a frame, so every few frames a step jumps two pixels and walking stutters. With the mod every
@@ -64,6 +65,8 @@ game keeps its room layouts, tile layers and scripted tiles (doors, chests).
   HERE.txt" note) left in `BepInEx/BattleOptions/` can be deleted.
 - A room keeps the Pixel Remaster's tiles where its SNES counterpart is not known for sure, and so does
   a map another mod has changed.
+- A SNES tile hides a character exactly where the Pixel Remaster's own tile does (0.4.56): a shopkeeper
+  stands behind the counter, and someone below a bush has the head in front of it and the legs behind.
 - Where the SNES drew part of a room as a backdrop that scrolls by itself and the Pixel Remaster drew
   it as tiles (the wall of the tower FF VI opens on), the Pixel Remaster's pixels stay behind the SNES
   tiles, so nothing shows through.
