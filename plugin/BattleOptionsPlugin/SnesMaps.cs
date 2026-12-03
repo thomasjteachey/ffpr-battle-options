@@ -20,8 +20,10 @@ namespace BattleOptions
     // moves is redrawn in the texture at the SNES's own pace. The PR's dressing for a replaced tile
     // goes with it: the flame object over a torch (the SNES tile has its own flame) is hidden, and a
     // map with SNES water is drawn without the highlights of the PR's water shader. A layer is only
-    // touched if its tiles are the ones the table was made from, so a map another mod has changed
-    // keeps its own tiles.
+    // touched if the cells the table redirects hold the tiles it was made from (all but one in fifty:
+    // the game itself swaps an event's tile for its other frame), so a map another mod has changed
+    // keeps its own tiles. World maps are maps like any other here; the tiles an event plays on them
+    // are redrawn in their own slots (the table lists a picture for a PR tile's own slot).
     // Slot 0 is never drawn into: a cell with no tile draws from it, in every layer.
     static class SnesMaps
     {
@@ -309,17 +311,32 @@ namespace BattleOptions
             {
                 int previous = redirected.Count;
                 var clock = System.Diagnostics.Stopwatch.StartNew();
-                // Only the layout the table was made from: the same size and the same tile in every cell.
-                var ids = new byte[tiles.Length * 2];
-                for (int i = 0; i < tiles.Length; i++)
+                // Only the layout the table was made from: the same size, and in the cells the table redirects the
+                // tile it expects there. With the layer's checksum the table's, that is every cell. But the game
+                // puts an event's tile on its other frame where the story stands so (its TileId is the frame's
+                // then: FFIV's Damcyan and twenty cells of FFV's first world at the start of a new game), and the
+                // checksum of such a layer is another. So then the redirected cells are counted: up to one in
+                // fifty may hold another tile (they keep the PR's, below); with more it is another mod's map.
+                bool sized = tiles.Length == atlas.CellsWide * atlas.CellsHigh;
+                int differing = 0;
+                if (sized)
                 {
-                    var tile = tiles[i];
-                    int id = tile == null ? 0 : tile.TileId;
-                    ids[2 * i] = (byte)id;
-                    ids[2 * i + 1] = (byte)(id >> 8);
+                    var ids = new byte[tiles.Length * 2];
+                    for (int i = 0; i < tiles.Length; i++)
+                    {
+                        var tile = tiles[i];
+                        int id = tile == null ? 0 : tile.TileId;
+                        ids[2 * i] = (byte)id;
+                        ids[2 * i + 1] = (byte)(id >> 8);
+                    }
+                    if (SnesTileRom.Crc32(ids, 0, ids.Length, 0) != atlas.LayerCrcs[layerName])
+                        for (int i = 0; i < edits.Length; i += 3)
+                        {
+                            var tile = edits[i] < tiles.Length ? tiles[edits[i]] : null;
+                            if ((tile == null ? 0 : tile.TileId) != edits[i + 1]) differing++;
+                        }
                 }
-                if (tiles.Length != atlas.CellsWide * atlas.CellsHigh ||
-                    SnesTileRom.Crc32(ids, 0, ids.Length, 0) != atlas.LayerCrcs[layerName])
+                if (!sized || differing * 50 > edits.Length / 3)
                 {
                     Kit.Warn($"[snes tiles] map {mapId} {layerName}: not the layout the tile table was made from (another mod's map?); the map keeps its own tiles");
                     mismatched.Add(atlas);
@@ -327,15 +344,18 @@ namespace BattleOptions
                     dirty = true;
                     return;
                 }
-                // A door or a chest: an event plays its tile, so it keeps the PR's. A cell is one picture across
-                // its layers (the table may have put the SNES picture on another layer and blanked this one), so
-                // every layer keeps its own tile there, also a layer that was redirected before this one came.
+                if (differing > 0) Kit.Info($"[snes tiles] map {mapId} {layerName}: {differing} cells hold another tile than the table's; they keep their own");
+                // A door or a chest: an event plays its tile, so it keeps the PR's, and so does a cell that holds
+                // another tile than the table expects. A cell is one picture across its layers (the table may have
+                // put the SNES picture on another layer and blanked this one), so every layer keeps its own tile
+                // there, also a layer that was redirected before this one came.
                 int heldBefore = held.Count;
                 for (int i = 0; i < edits.Length; i += 3)
                 {
                     if (edits[i] >= tiles.Length) continue;
                     var tile = tiles[edits[i]];
-                    if (tile != null && tile.TileId == edits[i + 1] && tile.IsExistAnimation && tile.isTrigger) held.Add(edits[i]);
+                    if ((tile == null ? 0 : tile.TileId) != edits[i + 1] || (tile != null && tile.IsExistAnimation && tile.isTrigger))
+                        held.Add(edits[i]);
                 }
                 bool undone = false;
                 if (held.Count > heldBefore)
