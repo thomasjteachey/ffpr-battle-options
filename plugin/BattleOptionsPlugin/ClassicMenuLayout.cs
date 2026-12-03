@@ -71,6 +71,7 @@ namespace BattleOptions
             }
             var submenus = camp.mainManuView?.SubMenuParent;
             TickTransition();
+            FitTitles();
             if (Time.frameCount % 15 == 0) SyncPortrait();
             if (submenus != null)
             {
@@ -1062,7 +1063,49 @@ namespace BattleOptions
             text.text = value;
             // one line, inside the border: a title too wide for its box takes a smaller size
             text.horizontalOverflow = HorizontalWrapMode.Overflow;
-            while (text.fontSize > 18 && text.preferredWidth > size.x - 32f) text.fontSize -= 2;
+            FitTitle(text, size.x - 32f, 34);
+        }
+
+        // A title is sized for the face it is drawn in: the menu font option swaps a pixel face in after the title is
+        // made, and a pixel face is wider at the same size ("Config" ran out of its tab under FF VI's SNES font).
+        // Titles are kept and fitted again whenever their face changes.
+        sealed class FittedTitle { internal Text Text; internal float Room; internal int Size; internal Font Font; }
+        static readonly List<FittedTitle> fittedTitles = new List<FittedTitle>();
+
+        static void FitTitle(Text text, float room, int size)
+        {
+            var entry = new FittedTitle { Text = text, Room = room, Size = size };
+            fittedTitles.Add(entry);
+            // sized now for the face it is about to get, so not even its first frame overflows
+            var own = text.font;
+            var shown = RetroMenuFonts.Face;
+            if (shown != null && shown != own) text.font = shown;
+            Fit(entry);
+            if (text.font != own) text.font = own;
+            entry.Font = shown ?? own;
+        }
+
+        static void Fit(FittedTitle entry)
+        {
+            var text = entry.Text;
+            int size = entry.Size;
+            // (with best fit on, as the pixel faces set it, the largest size is what counts)
+            void Set(int value) { text.fontSize = value; if (text.resizeTextForBestFit) text.resizeTextMaxSize = value; }
+            Set(size);
+            while (size > 14 && text.preferredWidth > entry.Room) Set(size -= 2);
+        }
+
+        static void FitTitles()
+        {
+            for (int i = fittedTitles.Count - 1; i >= 0; i--)
+            {
+                var entry = fittedTitles[i];
+                if (entry.Text == null) { fittedTitles.RemoveAt(i); continue; }
+                var font = entry.Text.font;
+                if (font == entry.Font) continue;
+                entry.Font = font;
+                Fit(entry);
+            }
         }
         static void Move(RectTransform rect, Vector2 shift)
         {
