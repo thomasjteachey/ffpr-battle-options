@@ -185,7 +185,8 @@ namespace BattleOptions
             Func<int, Look> at;
             try
             {
-                switch (table.Game)
+                if (key.Length == 2 && key[0] == WorldKey) at = tick => World(table.Game, rom, key[1]);
+                else switch (table.Game)
                 {
                     case 4: at = tick => Ff4(table, rom, key[0], key[1], tick); break;
                     case 5: at = tick => Ff5(rom, key[0], key[1], key[2], key[3], key[4]); break;
@@ -536,6 +537,88 @@ namespace BattleOptions
                 look.High[layer] = one.High[0];
             }
             return look;
+        }
+
+        // A world map's tiles: the table names the look (WorldKey, graphics). One layer, nothing over the party, every
+        // pixel solid, and read still (the sea does not move). Each game keeps 256 8 x 8 characters of 4-bit pixels,
+        // two to a byte (the low half first), a number per character that is added to its colour numbers, and four
+        // characters per tile (tools/snes_tile_atlases.py world_tiles, snes_tile_atlases_45.py world_data):
+        //   FFIV  graphics 0-2 (overworld, underworld, moon): pixels 1D/8000, 8 KB each; 128 tiles, their corners
+        //         at 14/8000 (512 bytes each: all top left, then all top right, ...), the characters' numbers at
+        //         14/8600, 64 colours at 14/8900
+        //   FFV   graphics 0-2: pixels at 1B8000, 8 KB each; 192 tiles, corners at FF0C0 (768 bytes each), the
+        //         characters' numbers at FF9C0, 128 colours at FFCC0
+        //   FFVI  graphics 0-1 (World of Balance, World of Ruin): LZSS at 2F114F and 2F4A46: 1 KB of corners (four
+        //         per tile, 256 tiles), 8 KB of pixels, then a palette row per character, two to a byte; 128 colours
+        //         at 12EC00 and 12ED00, 5 bits shifted up
+        internal const int WorldKey = 0xFFFF;
+
+        static Look World(int game, byte[] rom, int graphics)
+        {
+            byte[] pixels = rom;
+            int pixelsAt, tiles, mask;
+            Func<int, int> added;
+            Func<int, int, int> corner;
+            var colours = new byte[128 * 4];
+            if (game == 4)
+            {
+                if (graphics > 2) return null;
+                pixelsAt = LoRom(0x1D8000) + graphics * 8192;
+                tiles = 128;
+                mask = 63;
+                int numbers = LoRom(0x148600) + graphics * 256, corners = LoRom(0x148000) + graphics * 512;
+                for (int c = 0; c < 64; c++) Colour(rom, LoRom(0x148900) + graphics * 128 + 2 * c, colours, c * 4);
+                added = character => rom[numbers + character];
+                corner = (tile, q) => rom[corners + q * 128 + tile];
+            }
+            else if (game == 5)
+            {
+                if (graphics > 2) return null;
+                pixelsAt = 0x1B8000 + graphics * 8192;
+                tiles = 192;
+                mask = 127;
+                int numbers = 0xFF9C0 + graphics * 256, corners = 0xFF0C0 + graphics * 768;
+                for (int c = 0; c < 128; c++) Colour(rom, 0xFFCC0 + graphics * 256 + 2 * c, colours, c * 4);
+                added = character => rom[numbers + character];
+                corner = (tile, q) => rom[corners + q * 192 + tile];
+            }
+            else if (game == 6)
+            {
+                if (graphics > 1) return null;
+                var data = SnesMapBuild.Lzss(rom, graphics == 0 ? 0x2F114F : 0x2F4A46);
+                if (data.Length < 0x2480) return null;
+                pixels = data;
+                pixelsAt = 0x400;
+                tiles = 256;
+                mask = 127;
+                for (int c = 0; c < 128; c++)
+                {
+                    int word = Word(rom, 0x12EC00 + graphics * 256 + 2 * c);
+                    colours[c * 4] = (byte)((word & 31) << 3);
+                    colours[c * 4 + 1] = (byte)((word >> 5 & 31) << 3);
+                    colours[c * 4 + 2] = (byte)((word >> 10 & 31) << 3);
+                    colours[c * 4 + 3] = 255;
+                }
+                added = character => 16 * (data[0x2400 + character / 2] >> character % 2 * 4 & 15);
+                corner = (tile, q) => data[tile * 4 + q];
+            }
+            else return null;
+            var low = new byte[tiles * 1024];
+            var high = new byte[tiles * 1024];
+            for (int tile = 0; tile < tiles; tile++)
+                for (int q = 0; q < 4; q++)
+                {
+                    int character = corner(tile, q), add = added(character);
+                    int ox = q % 2 * 8, oy = q / 2 * 8;
+                    for (int y = 0; y < 8; y++)
+                        for (int x = 0; x < 8; x++)
+                        {
+                            int pair = pixels[pixelsAt + character * 32 + y * 4 + x / 2];
+                            int colour = ((x % 2 == 0 ? pair & 15 : pair >> 4) + add) & mask;
+                            Buffer.BlockCopy(colours, colour * 4, low, tile * 1024 + ((oy + y) * 16 + ox + x) * 4, 4);
+                        }
+                }
+            return new Look { Tiles = tiles, Low = new[] { low, low }, High = new[] { high, high } };
         }
 
         // --- CRC-32 (zlib's) -----------------------------------------------------------------------------------
