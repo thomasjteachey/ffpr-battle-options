@@ -1,0 +1,564 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.IO.Compression;
+using System.Text;
+
+namespace BattleOptions
+{
+    // SNES field tiles drawn from the player's own ROM (no game code here: plugin/SnesTiles.Tests compiles it too).
+    // snes_tiles.bin (tools/snes_tile_table.py has the format) names, for each PR field map, the SNES tile each cell
+    // shows: a look (a tile sheet with its palette), a BG1 tile and a BG2 tile. It holds no art. Draw reads a look's
+    // tiles from the ROM the way the SNES game builds them; Compose makes one cell's picture from them.
+    // tools/snes_tile_sources.py is the Python twin: a look is used only if its checksum here equals the one the
+    // table carries, so a ROM whose tiles differ (another version, a hack) draws none of that look.
+    static class SnesTileRom
+    {
+        internal const string TableName = "snes_tiles.bin";
+        internal const int Blank = 0, Full = 1, Low = 2, High = 3, Outline = 4;
+
+        internal sealed class Look
+        {
+            public int Tiles;            // tiles per layer
+            public byte[][] Low, High;   // [layer]: tiles x 16 x 16 RGBA, top row first; the same array twice if the layers share a tileset
+            // Animation (water, torches): the look at each tick of its cycle (Ticks[0] is this look) and which tiles
+            // change during it ([layer][tile]). Null when nothing moves or the ROM's frames are not the table's.
+            public Look[] Ticks;
+            public bool[][] Moving;
+            public float TickSeconds;
+        }
+
+        internal sealed class Picture
+        {
+            public int Slot, Kind, Look, Upper, Lower, Flags;   // Lower -1: no BG2
+            public int[] Slots;
+        }
+
+        internal sealed class Atlas
+        {
+            public int Width, Height;             // the texture, in pixels
+            public int CellsWide, CellsHigh;      // the map
+            public Picture[] Pictures;
+            public Dictionary<string, int[]> Cells;   // layer -> (cell, PR tile id, new tile id) triples
+            public Dictionary<string, uint> LayerCrcs;   // layer -> CRC-32 of its PR tile ids (two bytes each, every cell)
+            // The PR's dressing for the tiles replaced: SNES pictures stand where its water was (its water
+            // highlights go), and the effect objects at these places (x, y pairs, pixels) are flames over tiles
+            // that now have the SNES's own.
+            public bool PlainWater;
+            public short[] Effects;
+        }
+
+        internal sealed class Table
+        {
+            public int Game;
+            public int[][] Checks;        // offset, length, CRC-32
+            public int[] SheetBits;       // FFIV: bits per pixel of each sheet's palette rows
+            public int[][][] SheetRuns;   // FFIV: per sheet, runs of (first character, count, ROM offset, bits per pixel)
+            public int[][][] SheetSteps;  // FFIV: per sheet, animated characters: (character, then ROM offset and bits per pixel for each of 4 steps)
+            public int[][][] SheetFlows;  // FFIV: per sheet, flowing pairs of characters: (first character, ROM offset, bits per pixel, 8 row phases)
+            public int[][] LookKeys;
+            public uint[] LookCrcs, LookStepCrcs;
+            public Dictionary<string, Atlas> Atlases;
+        }
+
+        internal static Table Read(string path)
+        {
+            using var file = File.OpenRead(path);
+            using var gzip = new GZipStream(file, CompressionMode.Decompress);
+            using var r = new BinaryReader(gzip, Encoding.UTF8);
+            if (Encoding.ASCII.GetString(r.ReadBytes(8)) != "SNESCELL") throw new InvalidDataException("not a SNES Tiles table");
+            int version = r.ReadByte();
+            if (version != 4) throw new InvalidDataException($"SNES Tiles table version {version}");
+            var table = new Table { Game = r.ReadByte() };
+            table.Checks = new int[r.ReadByte()][];
+            for (int i = 0; i < table.Checks.Length; i++)
+                table.Checks[i] = new[] { (int)r.ReadUInt32(), (int)r.ReadUInt32(), unchecked((int)r.ReadUInt32()) };
+            if (table.Game == 4)
+            {
+                table.SheetBits = new int[16];
+                table.SheetRuns = new int[16][][];
+                table.SheetSteps = new int[16][][];
+                table.SheetFlows = new int[16][][];
+                for (int sheet = 0; sheet < 16; sheet++)
+                {
+                    table.SheetBits[sheet] = r.ReadByte();
+                    table.SheetRuns[sheet] = new int[r.ReadUInt16()][];
+                    for (int i = 0; i < table.SheetRuns[sheet].Length; i++)
+                        table.SheetRuns[sheet][i] = new[] { r.ReadUInt16(), r.ReadUInt16(), (int)r.ReadUInt32(), r.ReadByte() };
+                    table.SheetSteps[sheet] = new int[r.ReadUInt16()][];
+                    for (int i = 0; i < table.SheetSteps[sheet].Length; i++)
+                    {
+                        var row = new int[9];
+                        row[0] = r.ReadUInt16();
+                        for (int step = 0; step < 4; step++)
+                        {
+                            row[1 + 2 * step] = r.ReadInt32();
+                            row[2 + 2 * step] = r.ReadByte();
+                        }
+                        table.SheetSteps[sheet][i] = row;
+                    }
+                    table.SheetFlows[sheet] = new int[r.ReadByte()][];
+                    for (int i = 0; i < table.SheetFlows[sheet].Length; i++)
+                    {
+                        var row = new int[11];
+                        row[0] = r.ReadUInt16();
+                        row[1] = (int)r.ReadUInt32();
+                        row[2] = r.ReadByte();
+                        for (int y = 0; y < 8; y++) row[3 + y] = r.ReadUInt16();
+                        table.SheetFlows[sheet][i] = row;
+                    }
+                }
+            }
+            int looks = r.ReadUInt16();
+            table.LookKeys = new int[looks][];
+            table.LookCrcs = new uint[looks];
+            table.LookStepCrcs = new uint[looks];
+            for (int i = 0; i < looks; i++)
+            {
+                table.LookKeys[i] = new int[r.ReadByte()];
+                for (int k = 0; k < table.LookKeys[i].Length; k++) table.LookKeys[i][k] = r.ReadUInt16();
+                table.LookCrcs[i] = r.ReadUInt32();
+                table.LookStepCrcs[i] = r.ReadUInt32();
+            }
+            int atlases = r.ReadUInt16();
+            table.Atlases = new Dictionary<string, Atlas>(atlases, StringComparer.Ordinal);
+            for (int i = 0; i < atlases; i++)
+            {
+                string key = Encoding.UTF8.GetString(r.ReadBytes(r.ReadByte()));
+                var atlas = new Atlas { Width = r.ReadUInt16(), Height = r.ReadUInt16(), CellsWide = r.ReadUInt16(), CellsHigh = r.ReadUInt16() };
+                atlas.Pictures = new Picture[r.ReadUInt16()];
+                for (int p = 0; p < atlas.Pictures.Length; p++)
+                {
+                    var picture = new Picture { Slot = r.ReadUInt16(), Kind = r.ReadByte(), Look = r.ReadUInt16(), Upper = r.ReadUInt16() };
+                    int lower = r.ReadUInt16();
+                    picture.Lower = lower == 0xFFFF ? -1 : lower;
+                    picture.Flags = r.ReadByte();
+                    picture.Slots = new int[r.ReadByte()];
+                    for (int k = 0; k < picture.Slots.Length; k++) picture.Slots[k] = r.ReadUInt16();
+                    atlas.Pictures[p] = picture;
+                }
+                int layers = r.ReadByte();
+                atlas.Cells = new Dictionary<string, int[]>(layers, StringComparer.Ordinal);
+                atlas.LayerCrcs = new Dictionary<string, uint>(layers, StringComparer.Ordinal);
+                for (int l = 0; l < layers; l++)
+                {
+                    string layer = Encoding.ASCII.GetString(r.ReadBytes(r.ReadByte()));
+                    atlas.LayerCrcs[layer] = r.ReadUInt32();
+                    var cells = new int[checked((int)r.ReadUInt32()) * 3];
+                    for (int k = 0; k < cells.Length; k++) cells[k] = r.ReadUInt16();
+                    atlas.Cells[layer] = cells;
+                }
+                atlas.PlainWater = (r.ReadByte() & 1) != 0;
+                atlas.Effects = new short[r.ReadUInt16() * 2];
+                for (int k = 0; k < atlas.Effects.Length; k++) atlas.Effects[k] = r.ReadInt16();
+                table.Atlases[key] = atlas;
+            }
+            return table;
+        }
+
+        // A ROM image without its copier header.
+        internal static byte[] Unheadered(byte[] raw)
+        {
+            if (raw.Length % 0x8000 != 0x200) return raw;
+            var rom = new byte[raw.Length - 0x200];
+            Buffer.BlockCopy(raw, 0x200, rom, 0, rom.Length);
+            return rom;
+        }
+
+        // Is this the game the table was made for? The ranges are the tables the tile reader starts from.
+        internal static bool Matches(Table table, byte[] rom)
+        {
+            foreach (var check in table.Checks)
+            {
+                if (check[0] < 0 || check[1] < 0 || check[0] + check[1] > rom.Length) return false;
+                if (Crc32(rom, check[0], check[1], 0) != unchecked((uint)check[2])) return false;
+            }
+            return table.Checks.Length > 0;
+        }
+
+        // A look's tiles, or null if the ROM does not give the pictures the table was made from. Its moving tiles
+        // come with it (Ticks) if the ROM gives the table's frames for them too.
+        internal static Look Draw(Table table, byte[] rom, int index)
+        {
+            var key = table.LookKeys[index];
+            Look look;
+            Func<int, Look> at;
+            try
+            {
+                switch (table.Game)
+                {
+                    case 4: at = tick => Ff4(table, rom, key[0], key[1], tick); break;
+                    case 5: at = tick => Ff5(rom, key[0], key[1], key[2], key[3], key[4]); break;
+                    case 6:
+                        var data = SnesMapBuild.Read(rom, key[0]);
+                        at = tick => Ff6(rom, data, tick);
+                        break;
+                    default: return null;
+                }
+                look = at(0);
+            }
+            catch (Exception e) when (e is IndexOutOfRangeException || e is ArgumentException || e is InvalidDataException)
+            {
+                return null;
+            }
+            if (look == null || Crc(look) != table.LookCrcs[index]) return null;
+            if (table.LookStepCrcs[index] != 0)
+            {
+                try { Animate(table, index, look, at); }
+                catch (Exception e) when (e is IndexOutOfRangeException || e is ArgumentException || e is InvalidDataException) { }
+            }
+            return look;
+        }
+
+        // An animation cycle: FFIV swaps characters every 8 video frames, four steps, and a sheet with flowing
+        // water is back where it began after 64 (a pixel every 32 frames, 16 pixels); FFVI steps its animated
+        // characters every 2 video frames, at each entry's own speed, and all are back where they began after 16
+        // (tools/snes_tile_sources.py TICKS, Source.ticks).
+        const int Ff4Steps = 4, Ff4StepFrames = 8, FlowPeriod = 32, FlowSteps = 16 * FlowPeriod / Ff4StepFrames;
+        static int TickCount(Table table, int index) =>
+            table.Game == 4 ? (table.SheetFlows[table.LookKeys[index][0]].Length > 0 ? FlowSteps : Ff4Steps) : table.Game == 6 ? 16 : 1;
+        static float TickLength(int game) => game == 4 ? Ff4StepFrames / 60f : 2 / 60f;
+
+        static void Animate(Table table, int index, Look look, Func<int, Look> at)
+        {
+            int count = TickCount(table, index);
+            if (count < 2) return;
+            var ticks = new Look[count];
+            ticks[0] = look;
+            for (int tick = 1; tick < count; tick++) ticks[tick] = at(tick);
+            int layers = ReferenceEquals(look.Low[0], look.Low[1]) ? 1 : 2;
+            var moving = new bool[2][];
+            bool any = false;
+            for (int layer = 0; layer < layers; layer++)
+            {
+                moving[layer] = new bool[look.Tiles];
+                for (int tile = 0; tile < look.Tiles; tile++)
+                    for (int tick = 1; tick < count && !moving[layer][tile]; tick++)
+                        if (!Same(look.Low[layer], ticks[tick].Low[layer], tile) || !Same(look.High[layer], ticks[tick].High[layer], tile))
+                            moving[layer][tile] = any = true;
+            }
+            if (layers == 1) moving[1] = moving[0];
+            if (!any) return;
+            uint crc = 0;
+            for (int tick = 1; tick < count; tick++)
+                for (int layer = 0; layer < layers; layer++)
+                    for (int tile = 0; tile < look.Tiles; tile++)
+                        if (moving[layer][tile])
+                        {
+                            crc = Crc32(ticks[tick].Low[layer], tile * 1024, 1024, crc);
+                            crc = Crc32(ticks[tick].High[layer], tile * 1024, 1024, crc);
+                        }
+            if (crc != table.LookStepCrcs[index]) return;
+            look.Ticks = ticks;
+            look.Moving = moving;
+            look.TickSeconds = TickLength(table.Game);
+        }
+
+        static bool Same(byte[] a, byte[] b, int tile)
+        {
+            if (ReferenceEquals(a, b)) return true;
+            for (int i = tile * 1024, end = i + 1024; i < end; i++)
+                if (a[i] != b[i]) return false;
+            return true;
+        }
+
+        // Does this picture change during its look's animation cycle?
+        internal static bool Moves(Look look, Picture picture) =>
+            look?.Moving != null && picture.Kind != Blank &&
+            (look.Moving[0][picture.Upper] || (picture.Lower >= 0 && look.Moving[1][picture.Lower]));
+
+        internal static uint Crc(Look look)
+        {
+            uint crc = 0;
+            int layers = ReferenceEquals(look.Low[0], look.Low[1]) ? 1 : 2;
+            for (int layer = 0; layer < layers; layer++)
+                for (int tile = 0; tile < look.Tiles; tile++)
+                {
+                    crc = Crc32(look.Low[layer], tile * 1024, 1024, crc);
+                    crc = Crc32(look.High[layer], tile * 1024, 1024, crc);
+                }
+            return crc;
+        }
+
+        // One cell's picture, 16 x 16 RGBA, top row first. nativeSolid(slot) says which pixels of a PR slot have
+        // something in them (for the Outline kind); it may be null for the others.
+        internal static byte[] Compose(Look look, Picture picture, Func<int, bool[]> nativeSolid)
+        {
+            var result = new byte[1024];
+            if (picture.Kind == Blank || look == null) return result;
+            int upper = picture.Upper * 1024, lower = picture.Lower * 1024;
+            bool back = picture.Lower >= 0;
+            byte[] low0 = look.Low[0], high0 = look.High[0], low1 = look.Low[1], high1 = look.High[1];
+            bool[] outline = null;
+            if (picture.Kind == Outline)
+            {
+                outline = new bool[256];
+                foreach (int slot in picture.Slots)
+                {
+                    var solid = nativeSolid?.Invoke(slot);
+                    if (solid == null) continue;
+                    for (int i = 0; i < 256; i++) outline[i] |= solid[i];
+                }
+            }
+            for (int i = 0; i < 256; i++)
+            {
+                int at = i * 4;
+                bool mine = low0[upper + at + 3] > 0 || high0[upper + at + 3] > 0;
+                // under the party: BG1's low pixel, else BG2's; over it: BG1's high pixel, else BG2's
+                byte[] low = low0; int lowAt = upper + at;
+                if (low0[lowAt + 3] == 0 && back) { low = low1; lowAt = lower + at; }
+                byte[] high = high0; int highAt = upper + at;
+                if (high0[highAt + 3] == 0 && back) { high = high1; highAt = lower + at; }
+                byte[] from; int fromAt;
+                switch (picture.Kind)
+                {
+                    case Low: from = low; fromAt = lowAt; break;
+                    case High: from = high; fromAt = highAt; break;
+                    default:
+                        if (high[highAt + 3] > 0) { from = high; fromAt = highAt; }
+                        else { from = low; fromAt = lowAt; }
+                        if (picture.Kind == Outline && (!outline[i] || ((picture.Flags & 1) != 0 && !mine))) continue;
+                        break;
+                }
+                result[at] = from[fromAt];
+                result[at + 1] = from[fromAt + 1];
+                result[at + 2] = from[fromAt + 2];
+                result[at + 3] = from[fromAt + 3];
+            }
+            return result;
+        }
+
+        // --- the three games -------------------------------------------------------------------------------------
+
+        static int LoRom(int address) => (address >> 16) * 0x8000 + (address & 0x7FFF);
+        static int Word(byte[] rom, int at) => rom[at] | rom[at + 1] << 8;
+
+        // One 8 x 8 character's colour numbers: planes 0 and 1 a byte pair per row, then plane 2 (3 bits: a byte per
+        // row) or planes 2 and 3 (4 bits: a byte pair per row).
+        static void Character(byte[] rom, int at, int bits, byte[] to, int toAt)
+        {
+            for (int y = 0; y < 8; y++)
+            {
+                int a = rom[at + 2 * y], b = rom[at + 2 * y + 1];
+                int c = bits == 3 ? rom[at + 16 + y] : rom[at + 16 + 2 * y];
+                int d = bits == 3 ? 0 : rom[at + 16 + 2 * y + 1];
+                for (int x = 0; x < 8; x++)
+                {
+                    int bit = 7 - x;
+                    to[toAt + y * 8 + x] = (byte)((a >> bit & 1) | (b >> bit & 1) << 1 | (c >> bit & 1) << 2 | (d >> bit & 1) << 3);
+                }
+            }
+        }
+
+        // A 15-bit colour as FFIV's and FFV's Python reader makes it: each 5-bit part spread over 8 bits.
+        static void Colour(byte[] rom, int at, byte[] to, int toAt)
+        {
+            int word = Word(rom, at);
+            for (int k = 0; k < 3; k++)
+            {
+                int part = word >> 5 * k & 31;
+                to[toAt + k] = (byte)(part << 3 | part >> 2);
+            }
+            to[toAt + 3] = 255;
+        }
+
+        // Tiles from four character words each (top left, top right, bottom left, bottom right): bits 0-9 the
+        // character, 10-12 the palette row, 13 over the party, 14 mirrored, 15 upside down. Colour 0 is clear.
+        static Look Assemble(int tiles, Func<int, int, int> word, byte[] characters, byte[] colours)
+        {
+            var low = new byte[tiles * 1024];
+            var high = new byte[tiles * 1024];
+            int count = characters.Length / 64;
+            for (int tile = 0; tile < tiles; tile++)
+                for (int corner = 0; corner < 4; corner++)
+                {
+                    int w = word(tile, corner);
+                    int character = w & 0x3FF;
+                    if (character >= count) continue;
+                    int row = (w >> 10 & 7) * 16;
+                    var to = (w & 0x2000) != 0 ? high : low;
+                    int ox = corner % 2 * 8, oy = corner / 2 * 8;
+                    for (int y = 0; y < 8; y++)
+                        for (int x = 0; x < 8; x++)
+                        {
+                            int sy = (w & 0x8000) != 0 ? 7 - y : y, sx = (w & 0x4000) != 0 ? 7 - x : x;
+                            int colour = characters[character * 64 + sy * 8 + sx];
+                            if (colour == 0) continue;
+                            int at = tile * 1024 + ((oy + y) * 16 + ox + x) * 4;
+                            Buffer.BlockCopy(colours, (row + colour) * 4, to, at, 4);
+                        }
+                }
+            return new Look { Tiles = tiles, Low = new[] { low, low }, High = new[] { high, high } };
+        }
+
+        // FFIV: a sheet (128 tiles; their words at 14/9E00, 1 KB a sheet, the four corners one after another) and a
+        // palette (14/DE00, 128 bytes: 8 rows of 8 colours; a 4-bit sheet takes the next 128 bytes as colours 8-15).
+        // Where the game loads each character from differs by sheet: the table lists it.
+        static Look Ff4(Table table, byte[] rom, int sheet, int palette, int step)
+        {
+            var characters = new byte[1024 * 64];
+            foreach (var run in table.SheetRuns[sheet])
+                for (int n = 0; n < run[1]; n++)
+                    Character(rom, run[2] + n * run[3] * 8, run[3], characters, (run[0] + n) * 64);
+            int swap = step % Ff4Steps;
+            if (swap > 0)
+                foreach (var row in table.SheetSteps[sheet])
+                {
+                    int from = row[1 + 2 * swap];
+                    if (from == -2) continue;                       // not in the ROM: as at the first step
+                    if (from < 0) Array.Clear(characters, row[0] * 64, 64);
+                    else Character(rom, from, row[2 + 2 * swap], characters, row[0] * 64);
+                }
+            // Flowing water: a pair of characters side by side whose rows the game turns to the right, a pixel
+            // every 32 frames, each row at its own moment.
+            var pair = new byte[128];
+            foreach (var flow in table.SheetFlows[sheet])
+            {
+                Character(rom, flow[1], flow[2], pair, 0);
+                Character(rom, flow[1] + flow[2] * 8, flow[2], pair, 64);
+                for (int y = 0; y < 8; y++)
+                {
+                    int turn = (step * Ff4StepFrames + flow[3 + y]) / FlowPeriod % 16;
+                    for (int x = 0; x < 16; x++)
+                    {
+                        int from = (x - turn + 16) % 16;
+                        characters[(flow[0] + x / 8) * 64 + y * 8 + x % 8] = pair[from / 8 * 64 + y * 8 + from % 8];
+                    }
+                }
+            }
+            var colours = new byte[128 * 4];
+            int at = LoRom(0x14DE00) + palette * 128;
+            for (int row = 0; row < 8; row++)
+                for (int c = 0; c < 8; c++)
+                {
+                    Colour(rom, at + (row * 8 + c) * 2, colours, (row * 16 + c) * 4);
+                    if (table.SheetBits[sheet] == 4) Colour(rom, at + 128 + (row * 8 + c) * 2, colours, (row * 16 + 8 + c) * 4);
+                }
+            int words = LoRom(0x149E00) + sheet * 1024;
+            return Assemble(128, (tile, corner) => Word(rom, words + (corner * 128 + tile) * 2), characters, colours);
+        }
+
+        // FFV's ring compression: a 2-byte length, then groups of 8 items under a flag byte (bit set: a byte as is;
+        // clear: two bytes naming 3-34 bytes of the last 2 KB written, which starts at position 0x7DE).
+        static byte[] Ff5Unpack(byte[] rom, int at)
+        {
+            int length = Word(rom, at);
+            at += 2;
+            var ring = new byte[0x800];
+            int cursor = 0x7DE, done = 0;
+            var result = new byte[length];
+            while (done < length)
+            {
+                int flags = rom[at++];
+                for (int bit = 0; bit < 8 && done < length; bit++)
+                {
+                    if ((flags & 1 << bit) != 0)
+                    {
+                        byte value = rom[at++];
+                        result[done++] = value;
+                        ring[cursor] = value;
+                        cursor = (cursor + 1) & 0x7FF;
+                    }
+                    else
+                    {
+                        int a = rom[at], b = rom[at + 1];
+                        at += 2;
+                        int start = a | (b & 0xE0) << 3;
+                        for (int n = 0; n < (b & 31) + 3 && done < length; n++)
+                        {
+                            byte value = ring[(start + n) & 0x7FF];
+                            result[done++] = value;
+                            ring[cursor] = value;
+                            cursor = (cursor + 1) & 0x7FF;
+                        }
+                    }
+                }
+            }
+            return result;
+        }
+
+        // FFV: a tileset (256 tiles, compressed, pointers at 0F/0000), three character sheets of up to 256 4-bit
+        // characters (pointers at 1C/2D84, data from 1C/2E24) and a palette (128 colours at 03/BB00 + 256 x number).
+        static Look Ff5(byte[] rom, int tileset, int first, int second, int third, int palette)
+        {
+            var forms = Ff5Unpack(rom, 0xF0000 + Word(rom, 0xF0000 + tileset * 2));
+            if (forms.Length != 2048) throw new InvalidDataException("FFV tileset length");
+            var characters = new byte[1024 * 64];
+            int page = 0;
+            foreach (int sheet in new[] { first, second, third })
+            {
+                int start = BitConverter.ToInt32(rom, 0x1C2D84 + 4 * sheet), end = BitConverter.ToInt32(rom, 0x1C2D84 + 4 * sheet + 4);
+                int count = Math.Min(256, (end - start) / 32);
+                for (int n = 0; n < count; n++) Character(rom, 0x1C2E24 + start + n * 32, 4, characters, (page * 256 + n) * 64);
+                page++;
+            }
+            var colours = new byte[128 * 4];
+            for (int c = 0; c < 128; c++) Colour(rom, 0x3BB00 + palette * 256 + c * 2, colours, c * 4);
+            return Assemble(256, (tile, corner) => Word(forms, (corner * 256 + tile) * 2), characters, colours);
+        }
+
+        // FFVI: the tiles of one SNES map (SnesMapBuild reads its graphics sets, two tilesets and palette). Its two
+        // layers have a tileset each. Colours are 5 bits shifted up, as tools/snes_rooms.py Look has them.
+        static Look Ff6(byte[] rom, SnesMapBuild.Map data, int tick)
+        {
+            var colours = new byte[128 * 4];
+            for (int c = 0; c < 128; c++)
+            {
+                if (c % 16 == 0) continue;
+                int word = data.PalRaw[2 * c] | data.PalRaw[2 * c + 1] << 8;
+                colours[c * 4] = (byte)((word & 31) << 3);
+                colours[c * 4 + 1] = (byte)((word >> 5 & 31) << 3);
+                colours[c * 4 + 2] = (byte)((word >> 10 & 31) << 3);
+                colours[c * 4 + 3] = 255;
+            }
+            // The game loads its animated characters over the graphics sets (C0/8EDC): characters 640-703 are
+            // one frame of sixteen entries of the map's animation set (property byte 27, low five bits), four
+            // characters each from E6/0000. An entry at C0/91FF + the set's pointer at C0/91D5 is a speed and four
+            // frame offsets. Every tick the first eight entries add their speed to a counter and show frame
+            // (counter >> 9) & 3 (C0/9050); the other eight stay on their first (tools/snes_tile_sources.py
+            // ff6_animated).
+            int entries = 0x91FF + Word(rom, 0x91D5 + 2 * (data.Raw[27] & 0x1F));
+            for (int entry = 0; entry < 16; entry++)
+            {
+                int frame = entry < 8 ? (tick * Word(rom, entries + 10 * entry) >> 9) & 3 : 0;
+                int start = Word(rom, entries + 10 * entry + 2 + 2 * frame);
+                for (int n = 0; n < 0x80; n++)
+                    data.Vram[(640 + entry * 4) * 32 + n] = rom[0x260000 + (start + n & 0xFFFF)];
+            }
+            var characters = new byte[768 * 64];
+            for (int n = 0; n < 768; n++) Character(data.Vram, n * 32, 4, characters, n * 64);
+            var look = new Look { Tiles = 256, Low = new byte[2][], High = new byte[2][] };
+            for (int layer = 0; layer < 2; layer++)
+            {
+                var forms = data.Forms[layer];
+                var one = Assemble(256, (tile, corner) => forms[tile * 4 + corner], characters, colours);
+                look.Low[layer] = one.Low[0];
+                look.High[layer] = one.High[0];
+            }
+            return look;
+        }
+
+        // --- CRC-32 (zlib's) -----------------------------------------------------------------------------------
+
+        static readonly uint[] crcTable = MakeCrcTable();
+
+        static uint[] MakeCrcTable()
+        {
+            var table = new uint[256];
+            for (uint n = 0; n < 256; n++)
+            {
+                uint c = n;
+                for (int k = 0; k < 8; k++) c = (c & 1) != 0 ? 0xEDB88320u ^ (c >> 1) : c >> 1;
+                table[n] = c;
+            }
+            return table;
+        }
+
+        internal static uint Crc32(byte[] data, int at, int length, uint crc)
+        {
+            crc ^= 0xFFFFFFFFu;
+            for (int i = at; i < at + length; i++) crc = crcTable[(crc ^ data[i]) & 0xFF] ^ (crc >> 8);
+            return crc ^ 0xFFFFFFFFu;
+        }
+    }
+}

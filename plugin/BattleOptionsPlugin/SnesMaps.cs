@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.IO.Compression;
 using System.Threading.Tasks;
 using HarmonyLib;
 using Il2CppInterop.Runtime.InteropTypes.Arrays;
@@ -11,38 +10,76 @@ using Object = UnityEngine.Object;
 
 namespace BattleOptions
 {
-    // Apply terrain art at the texture level. The PR still decides which tiles are at each cell,
-    // which layers are above the player, and which animation frame each tile is drawing.
+    // SNES tiles on field maps, drawn from the player's own SNES ROM. snes_tiles.bin (made by
+    // tools/snes_tile_retile.py, no art in it) names the SNES tile each cell of a PR map shows.
+    // For the map on screen: each named tile is drawn from the ROM (SnesTileRom) into a spare slot of
+    // a copy of the map's texture, and the cell is pointed at that slot on whichever layer holds it.
+    // The PR still decides which layers are above the player. Its water cells go blank and the SNES
+    // picture is drawn under them; a cell it animates (a torch, a waterfall) shows the SNES picture
+    // on every frame; doors and chests, which an event plays, stay its own. A SNES picture that
+    // moves is redrawn in the texture at the SNES's own pace. The PR's dressing for a replaced tile
+    // goes with it: the flame object over a torch (the SNES tile has its own flame) is hidden, and a
+    // map with SNES water is drawn without the highlights of the PR's water shader. A layer is only
+    // touched if its tiles are the ones the table was made from, so a map another mod has changed
+    // keeps its own tiles.
+    // Slot 0 is never drawn into: a cell with no tile draws from it, in every layer.
     static class SnesMaps
     {
         const int TileSize = 16;
-        internal const string PackName = "tile_atlases.bin";
-        sealed record Tile(int Index, byte[] Pixels);
-        readonly record struct Redirect(int Cell, int NativeId, int SnesId);
-        sealed record WorldTile(MapTileUVData Tile, int NativeId, int SnesId,
-            Il2CppReferenceArray<TileMapTileAnimData> NativeFrames, Il2CppReferenceArray<TileMapTileAnimData> SnesFrames);
-        sealed record Atlas(int Width, int Height, Tile[] Tiles, Redirect[] Bottom, Redirect[] Ground);
-        sealed record Binding(Material Material, Texture Source, Texture2D Replacement, Atlas Patch, IntPtr? LayerData);
+        const string WaterShader = "Last/MapWaterOpaqueTileShader", PlainShader = "Last/MapOpaqueTileShader";
+        sealed record Redirected(MapTileUVData Tile, int NativeId, int SnesId, Il2CppReferenceArray<TileMapTileAnimData> Frames);
+        sealed record Binding(Material Material, Texture Source, Texture2D Replacement, SnesTileRom.Atlas Patch, IntPtr? LayerData);
+        sealed record Loaded(SnesTileRom.Table Table, byte[] Rom, string Status);
+
+        // The moving pictures of one replacement texture: each frame of each is written over the picture's
+        // slot when its turn comes. (Not Graphics.CopyTexture: it scales a region by the texture quality
+        // setting even for a texture that has no smaller copies, and lands in the wrong place.)
+        sealed class Motion
+        {
+            public int[] X, Y;                              // each picture's slot in the replacement texture
+            public Il2CppStructArray<Color32>[][] Frames;   // [picture][frame]: 16 x 16 pixels
+            public byte[][] FrameOfTick;                    // [picture][tick] -> frame
+            public int Ticks, Shown = -1;
+            public float TickSeconds;
+        }
 
         static readonly Dictionary<int, MapLayerMesh> layers = new();
         static readonly Dictionary<int, Binding> bindings = new();
-        static readonly Dictionary<(int Texture, Atlas Patch), Texture2D> replacements = new();
-        // PR atlas slot 164 draws a cave marker over two different SNES mountain tiles.
-        // PR slots 97 and 99 already carry the matching SNES tiles 33 and 35.
-        static readonly (int X, int Y, int Slot)[] caveTops =
-        {
-            (84, 32, 97), (104, 63, 97), (98, 91, 99), (102, 99, 99)
-        };
-        const int CaveMarkerTileId = 165;   // the live world renderer uses one-based atlas IDs
-        static readonly Dictionary<IntPtr, (MapTileUVData Tile, int ReplacementId)> caveTiles = new();
+        static readonly Dictionary<(int Texture, SnesTileRom.Atlas Patch), Texture2D> replacements = new();
+        static readonly Dictionary<Texture2D, Motion> motions = new();
+        static readonly Dictionary<(IntPtr Frames, int Id), Il2CppReferenceArray<TileMapTileAnimData>> stills = new();
+        static readonly HashSet<SnesTileRom.Atlas> mismatched = new();     // this map's layout is not the table's
         static readonly HashSet<IntPtr> redirectedLayerData = new();
         static readonly HashSet<int> redirectedMeshes = new();
-        static readonly List<WorldTile> worldTiles = new();
-        static Task<Dictionary<string, Atlas>> loading;
-        static Dictionary<string, Atlas> atlases;
+        static readonly List<Redirected> redirected = new();
+        static readonly Dictionary<int, SnesTileRom.Look> looks = new();          // null: the ROM draws it differently
+        static readonly Dictionary<SnesTileRom.Atlas, bool> usable = new();
+        static readonly Dictionary<int, (Material Material, Shader Shader)> plained = new();   // material -> its water shader
+        static readonly List<Renderer> hiddenRenderers = new();     // of the PR's effect objects
+        static readonly HashSet<int> hiddenEffects = new();
+        static Shader plain;
+        static float dressAt, dressFastUntil;
+        static Task<Loaded> loading;
+        static SnesTileRom.Table table;
+        static byte[] rom;
         static bool enabled, dirty, showPr;
         static string status = "not loaded";
         static int mapId = -1;
+
+        // The row is offered when the table is installed and some SNES ROM is beside it; whether the
+        // ROM is the right one is checked when the option is first turned on.
+        internal static bool Offered(string folder, string romFolder) =>
+            File.Exists(Path.Combine(folder, SnesTileRom.TableName)) && RomFiles(romFolder).Count > 0;
+
+        static List<string> RomFiles(string romFolder)
+        {
+            var files = new List<string>();
+            if (!Directory.Exists(romFolder)) return files;
+            foreach (var pattern in new[] { "*.sfc", "*.smc" })
+                foreach (var file in Directory.GetFiles(romFolder, pattern))
+                    if (new FileInfo(file).Length <= (8 << 20) + 0x200) files.Add(file);
+            return files;
+        }
 
         internal static void Install(Harmony h)
         {
@@ -63,8 +100,8 @@ namespace BattleOptions
             dirty = true;
         }
 
-        // The world renderer reuses meshes on landing. SetupMesh restores the game's atlas,
-        // so rebind the cached replacement when the mesh still uses the same map data.
+        // The renderer reuses meshes. SetupMesh restores the game's texture, so rebind the cached
+        // replacement when the mesh still uses the same map data.
         public static void MeshSetup(MapLayerMesh __instance)
         {
             if (!enabled || __instance == null) return;
@@ -81,7 +118,7 @@ namespace BattleOptions
                     return;
                 }
             }
-            if (binding != null || (atlases != null && AtlasFor(source) != null))
+            if (binding != null || (table != null && AtlasFor(source) != null))
                 MeshCreated(__instance);
         }
 
@@ -90,7 +127,7 @@ namespace BattleOptions
             if (__instance != null && layers.Remove(__instance.GetInstanceID())) dirty = true;
         }
 
-        internal static void Update(bool setting, string folder)
+        internal static void Update(bool setting, string folder, string romFolder)
         {
             bool wanted = setting && !showPr;
             if (enabled != wanted)
@@ -100,32 +137,75 @@ namespace BattleOptions
                 if (!enabled) RestoreAll();
             }
             if (!enabled) return;
-            if (atlases == null)
+            if (table == null)
             {
-                if (loading == null) loading = Task.Run(() =>
-                {
-                    var path = Path.Combine(folder, PackName);
-                    return File.Exists(path) ? ReadPack(path) : new Dictionary<string, Atlas>();
-                });
+                if (loading == null) loading = Task.Run(() => Load(folder, romFolder));
                 if (!loading.IsCompleted) return;
-                atlases = loading.Result;
+                var loaded = loading.Result;
+                status = loaded.Status;
+                Kit.Info($"[snes tiles] {status}");
+                table = loaded.Table ?? new SnesTileRom.Table { Atlases = new Dictionary<string, SnesTileRom.Atlas>() };
+                rom = loaded.Rom;
                 dirty = true;
             }
             int nextMap = MapScripts.MapId;
             if (nextMap != mapId)
             {
-                RestoreCaveTiles();
-                RestoreWorldTiles();
+                RestoreCells();
+                ShowEffects();
                 mapId = nextMap;
+                mismatched.Clear();
+                looks.Clear();
                 dirty = true;
             }
-            if (!dirty) return;
-            dirty = false;
-            try { Apply(); }
+            try
+            {
+                // A layer whose tiles are not the table's turns its texture down and asks for another pass.
+                bool applied = dirty;
+                for (int pass = 0; dirty && pass < 2; pass++)
+                {
+                    dirty = false;
+                    Apply();
+                }
+                // The map's objects arrive a little after its tiles: look often at first, then now and then.
+                float now = Time.unscaledTime;
+                if (applied) dressFastUntil = now + 4f;
+                if (applied || now >= dressAt)
+                {
+                    dressAt = now + (now < dressFastUntil ? .1f : 1f);
+                    Dress();
+                }
+                Animate();
+            }
             catch (Exception e)
             {
                 Hooks.WarnOnce("snes tiles", e);
                 RestoreAll();
+            }
+        }
+
+        // The table and the first ROM beside it that is the game the table was made from.
+        static Loaded Load(string folder, string romFolder)
+        {
+            try
+            {
+                var path = Path.Combine(folder, SnesTileRom.TableName);
+                if (!File.Exists(path)) return new Loaded(null, null, $"no {SnesTileRom.TableName} in {folder}");
+                var read = SnesTileRom.Read(path);
+                if (read.Game != (int)Game.Current) return new Loaded(null, null, $"{SnesTileRom.TableName} is for FF{read.Game}");
+                var files = RomFiles(romFolder);
+                foreach (var file in files)
+                {
+                    var image = SnesTileRom.Unheadered(File.ReadAllBytes(file));
+                    if (SnesTileRom.Matches(read, image))
+                        return new Loaded(read, image, $"{read.Atlases.Count} texture atlases ready (ROM {Path.GetFileName(file)})");
+                }
+                return new Loaded(null, null, files.Count == 0 ? $"no SNES ROM in {romFolder}"
+                    : $"none of the {files.Count} ROM files in {romFolder} is the game the tile table was made from");
+            }
+            catch (Exception e)
+            {
+                return new Loaded(null, null, $"failed to load: {e.Message}");
             }
         }
 
@@ -146,8 +226,7 @@ namespace BattleOptions
                     {
                         if (AtlasFor(binding.Source) == binding.Patch)
                         {
-                            ApplyCaveTiles(layer, binding.Source);
-                            ApplyWorldTiles(layer, binding.Patch);
+                            ApplyCells(layer, binding.Patch);
                             active.Add(materialId);
                             continue;
                         }
@@ -164,142 +243,144 @@ namespace BattleOptions
                     var clock = System.Diagnostics.Stopwatch.StartNew();
                     replacement = MakeTexture(source, patch);
                     replacements[cacheKey] = replacement;
-                    Kit.Info($"[snes tiles] {source.name}: {patch.Tiles.Length} tiles in {clock.Elapsed.TotalMilliseconds:0.0} ms");
+                    Kit.Info($"[snes tiles] {source.name}: {patch.Pictures.Length} tiles in {clock.Elapsed.TotalMilliseconds:0.0} ms");
                 }
                 bindings[materialId] = new Binding(material, source, replacement, patch, layer.LayerData?.Pointer);
                 material.mainTexture = replacement;
-                ApplyCaveTiles(layer, source);
-                ApplyWorldTiles(layer, patch);
+                ApplyCells(layer, patch);
                 active.Add(materialId);
             }
             foreach (int id in dead) layers.Remove(id);
             foreach (int id in new List<int>(bindings.Keys))
                 if (!active.Contains(id)) Restore(id);
-            var used = new HashSet<(int Texture, Atlas Patch)>();
+            var used = new HashSet<(int Texture, SnesTileRom.Atlas Patch)>();
             foreach (var binding in bindings.Values)
                 if (binding.Source != null) used.Add((binding.Source.GetInstanceID(), binding.Patch));
-            foreach (var key in new List<(int Texture, Atlas Patch)>(replacements.Keys))
+            foreach (var key in new List<(int Texture, SnesTileRom.Atlas Patch)>(replacements.Keys))
                 if (!used.Contains(key))
                 {
-                    Object.Destroy(replacements[key]);
+                    Discard(replacements[key]);
                     replacements.Remove(key);
                 }
         }
 
-        static Atlas AtlasFor(Texture source)
+        static void Discard(Texture2D replacement)
         {
-            if (source == null) return null;
-            string name = source.name;
-            if (atlases == null) return null;
-            if (atlases.TryGetValue($"{name}#{mapId}", out var local) &&
-                source.width == local.Width && source.height == local.Height) return local;
-            return atlases.TryGetValue(name, out var shared) &&
-                source.width == shared.Width && source.height == shared.Height ? shared : null;
+            motions.Remove(replacement);
+            Object.Destroy(replacement);
         }
 
-        static void ApplyCaveTiles(MapLayerMesh layer, Texture source)
+        // This map's part of the table for a texture, if the ROM draws every look it names.
+        static SnesTileRom.Atlas AtlasFor(Texture source)
         {
-            if (!Game.Is(PrGame.FF6) || mapId != 1 || source == null || source.name != "wmap_chip_000" ||
-                layer.LayerData?.LayerName != "BottomLayer") return;
-            var tiles = layer.LayerData.MapTileUvDatas;
-            if (tiles?.Length != 256 * 256) return;
-            bool refresh = false;
-            foreach (var (x, y, slot) in caveTops)
+            if (source == null || table == null || rom == null) return null;
+            if (!table.Atlases.TryGetValue($"{source.name}#{mapId}", out var atlas) ||
+                source.width != atlas.Width || source.height != atlas.Height || mismatched.Contains(atlas)) return null;
+            if (!usable.TryGetValue(atlas, out bool ok))
             {
-                var tile = tiles[y * 256 + x];
-                if (tile == null || tile.IsExistAnimation) continue;
-                if (tile.TileId == CaveMarkerTileId)
-                {
-                    int replacementId = slot + 1;
-                    tile.tileId = replacementId;
-                    caveTiles[tile.Pointer] = (tile, replacementId);
-                }
-                refresh |= caveTiles.ContainsKey(tile.Pointer);
+                ok = true;
+                foreach (var picture in atlas.Pictures)
+                    if (picture.Kind != SnesTileRom.Blank && LookFor(picture.Look) == null) { ok = false; break; }
+                usable[atlas] = ok;
+                if (!ok) Kit.Warn($"[snes tiles] {source.name} on map {mapId}: this ROM's tiles differ from the table's; the map keeps its own tiles");
             }
-            if (refresh && layer.cellList != null) layer.UpdateScroll(layer.cellList);
+            return ok ? atlas : null;
         }
 
-        static void RestoreCaveTiles()
+        static SnesTileRom.Look LookFor(int index)
         {
-            if (caveTiles.Count == 0) return;
-            foreach (var (tile, replacementId) in caveTiles.Values)
-                if (tile.TileId == replacementId) tile.tileId = CaveMarkerTileId;
-            caveTiles.Clear();
-            foreach (var layer in layers.Values)
-                if (layer != null && layer.LayerData?.LayerName == "BottomLayer" && layer.cellList != null)
-                    layer.UpdateScroll(layer.cellList);
+            if (!looks.TryGetValue(index, out var look))
+                looks[index] = look = SnesTileRom.Draw(table, rom, index);
+            return look;
         }
 
-        static void ApplyWorldTiles(MapLayerMesh layer, Atlas atlas)
+        static void ApplyCells(MapLayerMesh layer, SnesTileRom.Atlas atlas)
         {
-            if (atlas.Bottom == null || atlas.Bottom.Length == 0) return;
             var data = layer.LayerData;
-            var edits = data?.LayerName switch
-            {
-                "BottomLayer" => atlas.Bottom,
-                "GroundLayer" => atlas.Ground,
-                _ => null
-            };
-            if (edits == null || edits.Length == 0 || !redirectedMeshes.Add(layer.GetInstanceID())) return;
+            string layerName = data?.LayerName;
+            if (layerName == null || !atlas.Cells.TryGetValue(layerName, out var edits) || edits.Length == 0 ||
+                !redirectedMeshes.Add(layer.GetInstanceID())) return;
             var tiles = data.MapTileUvDatas;
             if (tiles == null) return;
             if (redirectedLayerData.Add(tiles.Pointer))
             {
-                int previous = worldTiles.Count;
+                int previous = redirected.Count;
                 var clock = System.Diagnostics.Stopwatch.StartNew();
-                foreach (var edit in edits)
+                // Only the layout the table was made from: the same size and the same tile in every cell.
+                var ids = new byte[tiles.Length * 2];
+                for (int i = 0; i < tiles.Length; i++)
                 {
-                    if (edit.Cell >= tiles.Length) continue;
-                    var tile = tiles[edit.Cell];
-                    if (tile == null || tile.TileId != edit.NativeId) continue;
-                    Il2CppReferenceArray<TileMapTileAnimData> nativeFrames = null, snesFrames = null;
+                    var tile = tiles[i];
+                    int id = tile == null ? 0 : tile.TileId;
+                    ids[2 * i] = (byte)id;
+                    ids[2 * i + 1] = (byte)(id >> 8);
+                }
+                if (tiles.Length != atlas.CellsWide * atlas.CellsHigh ||
+                    SnesTileRom.Crc32(ids, 0, ids.Length, 0) != atlas.LayerCrcs[layerName])
+                {
+                    Kit.Warn($"[snes tiles] map {mapId} {layerName}: not the layout the tile table was made from (another mod's map?); the map keeps its own tiles");
+                    mismatched.Add(atlas);
+                    RestoreCells();
+                    dirty = true;
+                    return;
+                }
+                for (int i = 0; i < edits.Length; i += 3)
+                {
+                    if (edits[i] >= tiles.Length) continue;
+                    var tile = tiles[edits[i]];
+                    if (tile == null || tile.TileId != edits[i + 1]) continue;
+                    Il2CppReferenceArray<TileMapTileAnimData> frames = null;
                     if (tile.IsExistAnimation)
                     {
-                        // Only the FFVI pack requests a base-frame edit on an animated cell.
-                        // The frame array can be shared, so clone it and leave its timing and alternate frame alone.
-                        if (!Game.Is(PrGame.FF6) || mapId != 1) continue;
-                        nativeFrames = tile.tileAnimDatas;
-                        if (nativeFrames?.Length != 2 || nativeFrames[0]?.tileid != edit.NativeId ||
-                            nativeFrames[1] == null || nativeFrames[1].tileid == edit.NativeId) continue;
-                        snesFrames = new Il2CppReferenceArray<TileMapTileAnimData>(2);
-                        snesFrames[0] = new TileMapTileAnimData { tileid = edit.SnesId, duration = nativeFrames[0].duration };
-                        snesFrames[1] = nativeFrames[1];
-                        tile.tileAnimDatas = snesFrames;
+                        if (tile.isTrigger) continue;          // a door or a chest: an event plays it
+                        frames = tile.tileAnimDatas;
+                        if (frames != null) tile.tileAnimDatas = Still(frames, edits[i + 2]);
                     }
-                    tile.tileId = edit.SnesId;
-                    worldTiles.Add(new WorldTile(tile, edit.NativeId, edit.SnesId, nativeFrames, snesFrames));
+                    tile.tileId = edits[i + 2];
+                    redirected.Add(new Redirected(tile, edits[i + 1], edits[i + 2], frames));
                 }
-                Kit.Info($"[snes tiles] map {mapId} {data.LayerName}: {worldTiles.Count - previous} of {edits.Length} cells redirected in {clock.Elapsed.TotalMilliseconds:0.0} ms");
+                Kit.Info($"[snes tiles] map {mapId} {layerName}: {redirected.Count - previous} of {edits.Length / 3} cells redirected in {clock.Elapsed.TotalMilliseconds:0.0} ms");
             }
-            RefreshWorldMesh(layer);
+            Refresh(layer);
         }
 
-        static void RefreshWorldMesh(MapLayerMesh layer)
+        // The frames of a cell the PR animates, all showing one tile: the cell keeps its timing and the
+        // game's own code path, and the SNES picture stays up.
+        static Il2CppReferenceArray<TileMapTileAnimData> Still(Il2CppReferenceArray<TileMapTileAnimData> frames, int id)
+        {
+            var key = (frames.Pointer, id);
+            if (stills.TryGetValue(key, out var still)) return still;
+            still = new Il2CppReferenceArray<TileMapTileAnimData>(frames.Length);
+            for (int i = 0; i < frames.Length; i++)
+                still[i] = new TileMapTileAnimData { duration = frames[i] == null ? 100 : frames[i].duration, tileid = id };
+            return stills[key] = still;
+        }
+
+        // The game's own redraw of the cells in view (it runs this whenever the view moves).
+        static void Refresh(MapLayerMesh layer)
         {
             var cells = layer.cellList;
-            if (cells == null) return;
-            layer.ExtractOnlyViewMeshInfo(cells);
-            layer.UpdateScroll(cells);
+            if (cells != null) layer.UpdateScroll(cells);
         }
 
-        static void RestoreWorldTiles()
+        static void RestoreCells()
         {
             if (redirectedMeshes.Count == 0) return;
-            foreach (var (tile, nativeId, snesId, nativeFrames, snesFrames) in worldTiles)
+            foreach (var (tile, nativeId, snesId, frames) in redirected)
             {
                 if (tile.TileId == snesId) tile.tileId = nativeId;
-                if (snesFrames != null && tile.tileAnimDatas?.Pointer == snesFrames.Pointer)
-                    tile.tileAnimDatas = nativeFrames;
+                if (frames != null) tile.tileAnimDatas = frames;
             }
-            worldTiles.Clear();
+            redirected.Clear();
+            stills.Clear();
             foreach (int id in redirectedMeshes)
                 if (layers.TryGetValue(id, out var layer) && layer != null)
-                    RefreshWorldMesh(layer);
+                    Refresh(layer);
             redirectedLayerData.Clear();
             redirectedMeshes.Clear();
         }
 
-        static Texture2D MakeTexture(Texture source, Atlas patch)
+        static Texture2D MakeTexture(Texture source, SnesTileRom.Atlas patch)
         {
             var result = new Texture2D(patch.Width, patch.Height, TextureFormat.RGBA32, false)
             {
@@ -331,30 +412,40 @@ namespace BattleOptions
                 }
                 var pixels = result.GetPixels32();
                 int columns = patch.Width / TileSize;
-                // The PR stores open sea as a transparent world tile over a separate water effect.
-                // The matching SNES world tiles supply an opaque ocean and shore in the same cells.
-                bool world = Game.Is(PrGame.FF4)
-                    ? source.name is "earth" or "under" or "lunar"
-                    : source.name is "wmap_chip_000" or "wmap_chip_001" or "wmap_chip_002";
-                foreach (var tile in patch.Tiles)
+                // The map renderer's tile coordinates use the texture's stored row order: a tile's
+                // first row of pixels is its lowest stored row.
+                // Which pixels of the PR's own tiles have something in them, read before any slot is drawn over.
+                var solids = new Dictionary<int, bool[]>();
+                foreach (var picture in patch.Pictures)
+                    foreach (int slot in picture.Slots)
+                    {
+                        if (solids.ContainsKey(slot)) continue;
+                        int x = slot % columns * TileSize, y = slot / columns * TileSize;
+                        if (y + TileSize > patch.Height) { solids[slot] = null; continue; }
+                        var solid = new bool[TileSize * TileSize];
+                        for (int row = 0; row < TileSize; row++)
+                            for (int col = 0; col < TileSize; col++)
+                                solid[row * TileSize + col] = pixels[(y + row) * patch.Width + x + col].a > 32;
+                        solids[slot] = solid;
+                    }
+                bool[] Solid(int slot) => solids.TryGetValue(slot, out var solid) ? solid : null;
+                foreach (var picture in patch.Pictures)
                 {
-                    int x = tile.Index % columns * TileSize;
-                    // The map renderer's tile coordinates use the atlas's stored row order.
-                    int y = tile.Index / columns * TileSize;
+                    var tile = SnesTileRom.Compose(picture.Kind == SnesTileRom.Blank ? null : LookFor(picture.Look), picture, Solid);
+                    int x = picture.Slot % columns * TileSize, y = picture.Slot / columns * TileSize;
+                    if (picture.Slot == 0 || y + TileSize > patch.Height) continue;
                     for (int row = 0; row < TileSize; row++)
                         for (int col = 0; col < TileSize; col++)
                         {
                             int offset = (row * TileSize + col) * 4;
-                            if (tile.Pixels[offset + 3] == 0) continue;
-                            int dest = (y + row) * patch.Width + x + col;
-                            var native = pixels[dest];
-                            if (native.a == 0 && !world) continue;
-                            pixels[dest] = new Color32(tile.Pixels[offset], tile.Pixels[offset + 1], tile.Pixels[offset + 2],
-                                world ? tile.Pixels[offset + 3] : native.a);
+                            pixels[(y + row) * patch.Width + x + col] =
+                                new Color32(tile[offset], tile[offset + 1], tile[offset + 2], tile[offset + 3]);
                         }
                 }
                 result.SetPixels32(pixels);
-                result.Apply(false, true);
+                var motion = MakeMotion(patch, columns, Solid);
+                result.Apply(false, motion == null);         // moving pictures are written into it later
+                if (motion != null) motions[result] = motion;
                 return result;
             }
             catch
@@ -364,89 +455,186 @@ namespace BattleOptions
             }
         }
 
-        static Dictionary<string, Atlas> ReadPack(string path)
+        // Every frame of the pictures whose SNES tiles move, ready to be written over their slots.
+        static Motion MakeMotion(SnesTileRom.Atlas patch, int columns, Func<int, bool[]> solid)
         {
-            var data = new Dictionary<string, Atlas>(StringComparer.Ordinal);
-            try
+            var pictures = new List<SnesTileRom.Picture>();
+            foreach (var picture in patch.Pictures)
             {
-                using var zip = new GZipStream(File.OpenRead(path), CompressionMode.Decompress);
-                using var reader = new BinaryReader(zip);
-                if (System.Text.Encoding.ASCII.GetString(reader.ReadBytes(8)) != "SNESTILE")
-                    throw new InvalidDataException("unsupported terrain atlas pack");
-                byte version = reader.ReadByte();
-                if (version != 1 && version != 2)
-                    throw new InvalidDataException("unsupported terrain atlas pack");
-                int atlasCount = reader.ReadUInt16();
-                for (int i = 0; i < atlasCount; i++)
+                if (picture.Kind == SnesTileRom.Blank || picture.Slot == 0 ||
+                    picture.Slot / columns * TileSize + TileSize > patch.Height) continue;
+                if (SnesTileRom.Moves(LookFor(picture.Look), picture)) pictures.Add(picture);
+            }
+            if (pictures.Count == 0) return null;
+            int ticks = 0;
+            foreach (var picture in pictures) ticks = Math.Max(ticks, LookFor(picture.Look).Ticks.Length);
+            var motion = new Motion
+            {
+                Ticks = ticks, TickSeconds = LookFor(pictures[0].Look).TickSeconds,
+                X = new int[pictures.Count], Y = new int[pictures.Count], FrameOfTick = new byte[pictures.Count][],
+                Frames = new Il2CppStructArray<Color32>[pictures.Count][]
+            };
+            for (int k = 0; k < pictures.Count; k++)
+            {
+                var picture = pictures[k];
+                var look = LookFor(picture.Look);
+                motion.X[k] = picture.Slot % columns * TileSize;
+                motion.Y[k] = picture.Slot / columns * TileSize;
+                motion.FrameOfTick[k] = new byte[ticks];
+                var frames = new List<byte[]>();
+                for (int tick = 0; tick < ticks; tick++)
                 {
-                    string name = reader.ReadString();
-                    int width = reader.ReadUInt16(), height = reader.ReadUInt16(), tileCount = reader.ReadUInt16();
-                    if (width <= 0 || height <= 0 || width % TileSize != 0 || height % TileSize != 0 ||
-                        tileCount > (width / TileSize) * (height / TileSize))
-                        throw new InvalidDataException($"invalid dimensions for {name}");
-                    var tiles = new Tile[tileCount];
-                    for (int t = 0; t < tiles.Length; t++)
+                    var frame = SnesTileRom.Compose(look.Ticks[tick % look.Ticks.Length], picture, solid);
+                    int at = frames.FindIndex(other => ((ReadOnlySpan<byte>)other).SequenceEqual(frame));
+                    if (at < 0)
                     {
-                        int index = reader.ReadUInt16();
-                        byte[] rgba = reader.ReadBytes(TileSize * TileSize * 4);
-                        if (rgba.Length != TileSize * TileSize * 4 || index >= (width / TileSize) * (height / TileSize))
-                            throw new InvalidDataException($"invalid tile in {name}");
-                        tiles[t] = new Tile(index, rgba);
+                        at = frames.Count;
+                        frames.Add(frame);
                     }
-                    int maxTileId = (width / TileSize) * (height / TileSize);
-                    var bottom = version == 2 ? ReadRedirects(reader, maxTileId) : null;
-                    var ground = version == 2 ? ReadRedirects(reader, maxTileId) : null;
-                    data.Add(name, new Atlas(width, height, tiles, bottom, ground));
+                    motion.FrameOfTick[k][tick] = (byte)at;
                 }
-                status = $"{data.Count} texture atlases ready";
+                motion.Frames[k] = new Il2CppStructArray<Color32>[frames.Count];
+                for (int f = 0; f < frames.Count; f++)
+                {
+                    // the same order as the replacement texture: a tile's first row is its lowest stored row
+                    var block = new Il2CppStructArray<Color32>(TileSize * TileSize);
+                    for (int i = 0; i < TileSize * TileSize; i++)
+                        block[i] = new Color32(frames[f][i * 4], frames[f][i * 4 + 1], frames[f][i * 4 + 2], frames[f][i * 4 + 3]);
+                    motion.Frames[k][f] = block;
+                }
             }
-            catch (Exception e)
-            {
-                data.Clear();
-                status = e.Message;
-                Kit.Warn($"[snes tiles] {status}");
-            }
-            return data;
+            return motion;
         }
 
-        static Redirect[] ReadRedirects(BinaryReader reader, int maxTileId)
+        // Step the moving pictures: the SNES's clock, from the game's.
+        static void Animate()
         {
-            int count = reader.ReadInt32();
-            if (count < 0 || count > 256 * 256) throw new InvalidDataException("invalid terrain cell count");
-            var redirects = new Redirect[count];
-            for (int i = 0; i < redirects.Length; i++)
+            foreach (var (texture, motion) in motions)
+                if (texture != null) Show(texture, motion, (int)(Time.time / motion.TickSeconds) % motion.Ticks);
+        }
+
+        static void Show(Texture2D texture, Motion motion, int tick)
+        {
+            if (tick == motion.Shown) return;
+            bool changed = false;
+            for (int k = 0; k < motion.X.Length; k++)
             {
-                int cell = reader.ReadUInt16(), native = reader.ReadUInt16(), snes = reader.ReadUInt16();
-                if (native == 0 || native > maxTileId || snes == 0 || snes > maxTileId)
-                    throw new InvalidDataException("invalid terrain cell tile");
-                redirects[i] = new Redirect(cell, native, snes);
+                int frame = motion.FrameOfTick[k][tick];
+                if (motion.Shown >= 0 && frame == motion.FrameOfTick[k][motion.Shown]) continue;
+                texture.SetPixels32(motion.X[k], motion.Y[k], TileSize, TileSize, motion.Frames[k][frame]);
+                changed = true;
             }
-            return redirects;
+            motion.Shown = tick;
+            if (changed) texture.Apply(false, false);
+        }
+
+        // The PR's dressing for the tiles now replaced: no highlights from its water shader over SNES
+        // water, and no flame object over a torch whose SNES tile has its own flame.
+        static void Dress()
+        {
+            DropStaleWater();
+            var places = new HashSet<(int X, int Y)>();
+            foreach (var (id, binding) in bindings)
+            {
+                var patch = binding.Patch;
+                for (int i = 0; i + 1 < patch.Effects.Length; i += 2) places.Add((patch.Effects[i], patch.Effects[i + 1]));
+                var material = binding.Material;
+                if (!patch.PlainWater || material == null) continue;
+                var shader = material.shader;
+                if (shader == null || shader.name != WaterShader) continue;
+                if (plain == null) plain = FindPlainShader();
+                if (plain == null) continue;
+                plained[id] = (material, shader);
+                material.shader = plain;
+            }
+            if (places.Count == 0)
+            {
+                ShowEffects();
+                return;
+            }
+            foreach (var effect in Object.FindObjectsOfType<Last.Entity.Field.FieldEffectBoardEntity>())
+            {
+                var property = effect == null ? null : effect.Property;
+                if (property == null) continue;
+                var at = property.TilePosition;
+                if (!places.Contains((Mathf.RoundToInt(at.x), Mathf.RoundToInt(at.y)))) continue;
+                bool hidden = false;
+                foreach (var renderer in effect.gameObject.GetComponentsInChildren<Renderer>(true))
+                {
+                    if (renderer == null || !renderer.enabled) continue;
+                    renderer.enabled = false;
+                    hiddenRenderers.Add(renderer);
+                    hidden = true;
+                }
+                if (hidden) hiddenEffects.Add(effect.GetInstanceID());
+            }
+        }
+
+        // The shader the PR draws a layer with on a map that has no water: any layer in view that uses it.
+        static Shader FindPlainShader()
+        {
+            foreach (var layer in layers.Values)
+            {
+                var shader = layer == null ? null : layer.meshRenderer?.sharedMaterial?.shader;
+                if (shader != null && shader.name == PlainShader) return shader;
+            }
+            return null;
+        }
+
+        static void ShowEffects()
+        {
+            foreach (var renderer in hiddenRenderers)
+                if (renderer != null) renderer.enabled = true;
+            hiddenRenderers.Clear();
+            hiddenEffects.Clear();
+        }
+
+        // Water layers whose map has gone, or that no longer show a SNES picture: forgotten, with their
+        // own shader back if they are still there.
+        static void DropStaleWater()
+        {
+            List<int> stale = null;
+            foreach (var (id, water) in plained)
+                if (water.Material == null || !bindings.ContainsKey(id)) (stale ??= new List<int>()).Add(id);
+            if (stale == null) return;
+            foreach (int id in stale)
+            {
+                var water = plained[id];
+                if (water.Material != null && water.Shader != null && water.Material.shader == plain)
+                    water.Material.shader = water.Shader;
+                plained.Remove(id);
+            }
         }
 
         static void Restore(int id)
         {
+            if (plained.Remove(id, out var water) && water.Material != null && water.Shader != null && water.Material.shader == plain)
+                water.Material.shader = water.Shader;
             if (bindings.Remove(id, out var b) && b.Material != null && b.Material.mainTexture == b.Replacement)
                 b.Material.mainTexture = b.Source;
         }
 
         static void RestoreAll()
         {
-            RestoreCaveTiles();
-            RestoreWorldTiles();
+            RestoreCells();
+            ShowEffects();
             foreach (int id in new List<int>(bindings.Keys)) Restore(id);
-            foreach (var t in replacements.Values) Object.Destroy(t);
+            DropStaleWater();
+            foreach (var t in replacements.Values) Discard(t);
             replacements.Clear();
         }
 
         internal static string Harness(string[] args)
         {
-            if (args.Length > 1 && args[1] == "caves") return DescribeCaveTiles();
             if (args.Length > 1)
             {
                 if (args[1] == "pr") showPr = true;
                 if (args[1] == "snes") showPr = false;
                 if (args[1] == "redo") dirty = true;
+                if (args[1] == "dump" && args.Length > 2) return Dump(args[2]);
+                if (args[1] == "mesh") return DescribeMeshes();
+                if (args[1] == "anim") return DescribeAnimations();
+                if (args[1] == "effects") return DescribeEffects();
             }
             var names = new HashSet<string>();
             foreach (var layer in layers.Values)
@@ -455,23 +643,181 @@ namespace BattleOptions
                 var texture = layer.meshRenderer?.sharedMaterial?.mainTexture;
                 if (texture != null) names.Add(texture.name);
             }
+            int moving = 0, still = 0;
+            foreach (var motion in motions.Values) moving += motion.X.Length;
+            foreach (var entry in redirected) if (entry.Frames != null) still++;
             return $"SNES tiles: {status}; enabled {enabled}; map {MapScripts.MapId}; {bindings.Count} materials replaced; " +
-                   $"{caveTiles.Count + worldTiles.Count} world cells redirected; textures [{string.Join(", ", names)}]";
+                   $"{redirected.Count} cells redirected ({still} the PR animates); {moving} moving pictures; " +
+                   $"{hiddenEffects.Count} PR effects hidden; {plained.Count} layers without water highlights; " +
+                   $"{(mismatched.Count > 0 ? "layout differs from the table's; " : "")}textures [{string.Join(", ", names)}]";
         }
 
-        static string DescribeCaveTiles()
+        // What the map is drawing right now: every layer's tile id per cell, and each texture in use
+        // as a PNG. tools/snes_tile_ingame.py compares it with what the table should have produced.
+        static string Dump(string folder)
         {
+            Directory.CreateDirectory(folder);
+            foreach (var (texture, motion) in motions)       // moving pictures at the start of their cycle
+                if (texture != null) Show(texture, motion, 0);
+            var text = new System.Text.StringBuilder();
+            text.Append("{\"map\":").Append(MapScripts.MapId).Append(",\"enabled\":").Append(enabled ? "true" : "false")
+                .Append(",\"effects_hidden\":").Append(hiddenEffects.Count).Append(",\"plain_water\":").Append(plained.Count)
+                .Append(",\"layers\":[");
+            var saved = new HashSet<int>();
+            int count = 0;
             foreach (var layer in layers.Values)
             {
-                if (layer == null || layer.LayerData?.LayerName != "BottomLayer") continue;
-                var tiles = layer.LayerData.MapTileUvDatas;
-                if (tiles?.Length != 256 * 256) continue;
-                var samples = new List<string>();
-                foreach (var (x, y, _) in caveTops)
-                    samples.Add($"{x},{y}={tiles[y * 256 + x]?.TileId}");
-                return string.Join(" ", samples);
+                if (layer == null) continue;
+                var tiles = layer.LayerData?.MapTileUvDatas;
+                var texture = layer.meshRenderer?.sharedMaterial?.mainTexture;
+                if (tiles == null || texture == null) continue;
+                string file = $"texture_{texture.GetInstanceID():x8}.png";
+                if (saved.Add(texture.GetInstanceID())) File.WriteAllBytes(Path.Combine(folder, file), Png(texture));
+                if (count++ > 0) text.Append(',');
+                text.Append("{\"name\":\"").Append(layer.LayerData.LayerName).Append("\",\"texture\":\"").Append(texture.name)
+                    .Append("\",\"file\":\"").Append(file).Append("\",\"ids\":[");
+                for (int i = 0; i < tiles.Length; i++)
+                {
+                    if (i > 0) text.Append(',');
+                    var tile = tiles[i];
+                    text.Append(tile == null ? 0 : tile.TileId);
+                }
+                text.Append("]}");
             }
-            return "no world tile layer";
+            text.Append("]}");
+            File.WriteAllText(Path.Combine(folder, "state.json"), text.ToString());
+            return $"SNES tiles: dumped {count} layers and {saved.Count} textures of map {MapScripts.MapId} to {folder}";
+        }
+
+        // How each layer mesh is drawing: its view cells, its UVs and the game's UV table, with one
+        // redirected and one untouched cell as samples.
+        static string DescribeMeshes()
+        {
+            var moved = new HashSet<IntPtr>();
+            foreach (var entry in redirected) moved.Add(entry.Tile.Pointer);
+            var text = new System.Text.StringBuilder();
+            foreach (var layer in layers.Values)
+            {
+                if (layer == null) continue;
+                var tiles = layer.LayerData?.MapTileUvDatas;
+                var uvTable = layer.mapTileGroupData?.TexUVTable;
+                var cells = layer.cellList;
+                var uv = layer.newUvArray;
+                var mesh = layer.mesh;
+                var drawn = mesh == null ? null : mesh.uv;
+                text.Append($"{layer.gameObject.name}: duplicated {layer.duplicated}; active {layer.gameObject.activeInHierarchy}; " +
+                    $"renderer {layer.meshRenderer?.enabled}; cells {(cells == null ? -1 : cells.Length)}; uv {(uv == null ? -1 : uv.Length)}; " +
+                    $"mesh uv {(drawn == null ? -1 : drawn.Length)}; table {(uvTable == null ? -1 : uvTable.Length)}; tiles {(tiles == null ? -1 : tiles.Length)}");
+                if (cells != null && tiles != null && uvTable != null)
+                {
+                    bool one = false, other = false;
+                    for (int i = 0; i < cells.Length && !(one && other); i++)
+                    {
+                        int cell = cells[i];
+                        var tile = cell >= 0 && cell < tiles.Length ? tiles[cell] : null;
+                        if (tile == null || tile.TileId == 0) continue;
+                        bool isMoved = moved.Contains(tile.Pointer);
+                        if (isMoved ? one : other) continue;
+                        if (isMoved) one = true; else other = true;
+                        int id = tile.TileId;
+                        text.Append($" | {(isMoved ? "redirected" : "untouched")} quad {i} cell {cell} id {id} animated {tile.IsExistAnimation}: table ");
+                        var entry = id < uvTable.Length ? uvTable[id] : null;
+                        if (entry == null) text.Append("none");
+                        else for (int k = 0; k < entry.Length; k++) text.Append($"({entry[k].x:0.####},{entry[k].y:0.####})");
+                        text.Append("; drawn ");
+                        if (drawn == null || drawn.Length < 4 * i + 4) text.Append("none");
+                        else for (int k = 0; k < 4; k++) text.Append($"({drawn[4 * i + k].x:0.####},{drawn[4 * i + k].y:0.####})");
+                    }
+                }
+                text.Append(" || ");
+            }
+            return text.ToString();
+        }
+
+        // How the game holds each layer's cells: empty ones, animated ones (how many frames, how long,
+        // looping or played by an event) and what draws the layer.
+        static string DescribeAnimations()
+        {
+            var text = new System.Text.StringBuilder();
+            text.Append($"copy texture support {SystemInfo.copyTextureSupport}; ");
+            var seen = new HashSet<IntPtr>();
+            foreach (var layer in layers.Values)
+            {
+                if (layer == null) continue;
+                var tiles = layer.LayerData?.MapTileUvDatas;
+                if (tiles == null || !seen.Add(tiles.Pointer)) continue;
+                var material = layer.meshRenderer?.sharedMaterial;
+                int none = 0, empty = 0;
+                var kinds = new Dictionary<string, int>();
+                string sample = null;
+                for (int i = 0; i < tiles.Length; i++)
+                {
+                    var tile = tiles[i];
+                    if (tile == null) { none++; continue; }
+                    if (tile.TileId == 0) empty++;
+                    if (!tile.IsExistAnimation) continue;
+                    var frames = tile.tileAnimDatas;
+                    string kind = $"{(frames == null ? -1 : frames.Length)} frames of {(frames == null || frames.Length == 0 ? -1 : frames[0].duration)} ms, " +
+                                  $"loop {tile.isLoop}, trigger {tile.isTrigger}, can {tile.canAnimation}";
+                    kinds[kind] = kinds.TryGetValue(kind, out int n) ? n + 1 : 1;
+                    if (sample == null && frames != null && frames.Length > 0)
+                    {
+                        sample = $"cell {i} id {tile.TileId} now {tile.GetCurrentTileId(0f)} frames";
+                        for (int k = 0; k < frames.Length && k < 6; k++) sample += $" {frames[k].tileid}";
+                    }
+                }
+                text.Append($"{layer.LayerData.LayerName}: shader {material?.shader?.name}, queue {material?.renderQueue}, {tiles.Length} cells, " +
+                            $"{none} null, {empty} with id 0");
+                foreach (var (kind, n) in kinds) text.Append($"; {n} x [{kind}]");
+                if (sample != null) text.Append($"; sample {sample}");
+                text.Append(" || ");
+            }
+            return text.ToString();
+        }
+
+        // The PR's effect objects on this map (fire, sparkles) and every renderer that is not a tile layer.
+        static string DescribeEffects()
+        {
+            var text = new System.Text.StringBuilder();
+            foreach (var effect in Object.FindObjectsOfType<Last.Entity.Field.FieldEffectBoardEntity>())
+            {
+                var property = effect.Property;
+                var renderer = effect.meshRenderer;
+                text.Append($"effect {effect.gameObject.name} entity {property?.EntityId} type {property?.ObjectType} name {property?.Name} " +
+                            $"tile ({property?.TilePosition.x:0.#},{property?.TilePosition.y:0.#}) shown {renderer != null && renderer.enabled} | ");
+            }
+            var shaders = new Dictionary<string, int>();
+            foreach (var renderer in Object.FindObjectsOfType<Renderer>())
+            {
+                if (renderer == null || !renderer.enabled || !renderer.gameObject.activeInHierarchy) continue;
+                var material = renderer.sharedMaterial;
+                string key = $"{renderer.GetIl2CppType().Name} {material?.shader?.name}";
+                shaders[key] = shaders.TryGetValue(key, out int n) ? n + 1 : 1;
+            }
+            foreach (var (key, n) in shaders) text.Append($"{n} x {key} | ");
+            return text.ToString();
+        }
+
+        static byte[] Png(Texture texture)
+        {
+            var previous = RenderTexture.active;
+            var copy = RenderTexture.GetTemporary(texture.width, texture.height, 0, RenderTextureFormat.ARGB32,
+                RenderTextureReadWrite.Linear);
+            var readable = new Texture2D(texture.width, texture.height, TextureFormat.RGBA32, false, true);
+            try
+            {
+                Graphics.Blit(texture, copy);
+                RenderTexture.active = copy;
+                readable.ReadPixels(new Rect(0, 0, texture.width, texture.height), 0, 0, false);
+                readable.Apply(false, false);
+                return ImageConversion.EncodeToPNG(readable);
+            }
+            finally
+            {
+                RenderTexture.active = previous;
+                RenderTexture.ReleaseTemporary(copy);
+                Object.Destroy(readable);
+            }
         }
     }
 }
