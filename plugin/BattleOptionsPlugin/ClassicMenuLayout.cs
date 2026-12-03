@@ -103,7 +103,9 @@ namespace BattleOptions
 
         // The SNES games show no button prompts in battle: the remaster's key hints (Auto-Battle, More Commands, the
         // ability and item windows' own) stay hidden under a classic layout. The game builds some of them late and
-        // again when the input device changes, so the menu is looked through a few times a second.
+        // again when the input device changes, so the menu is looked through a few times a second. FF VI's Blitz input
+        // bar draws its button inputs (A, L, R) with the same key icon, and those are the input itself, not a hint:
+        // they stay (the Deck, 2026-12-03: a Blitz showed only its arrows, "its just up down").
         static readonly HashSet<int> hiddenHints = new HashSet<int>();
         static int hintSweep;
 
@@ -111,7 +113,7 @@ namespace BattleOptions
         {
             foreach (var node in root.GetComponentsInChildren<RectTransform>(true))
             {
-                if (node == null || node.name != "key_help_content") continue;
+                if (node == null || node.name != "key_help_content" || IsInput(node)) continue;
                 int id = node.GetInstanceID();
                 if (!hiddenHints.Add(id)) continue;
                 var group = node.GetComponent<CanvasGroup>();
@@ -129,6 +131,16 @@ namespace BattleOptions
                     else { group.alpha = alpha; group.blocksRaycasts = rays; }
                 });
             }
+        }
+
+        static bool IsInput(Transform node)
+        {
+#if FF6_BUILD
+            for (var t = node; t != null; t = t.parent)
+                if (t.GetComponent<Last.UI.SpecialAbilityCommandImageContent>() != null ||
+                    t.GetComponent<Last.UI.KeyInput.SpecialAbilityCommandImageController>() != null) return true;
+#endif
+            return false;
         }
 
         static bool CommandsFront => command != null && command.gameObject.activeInHierarchy &&
