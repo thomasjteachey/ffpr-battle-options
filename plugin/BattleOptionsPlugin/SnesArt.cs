@@ -8,20 +8,19 @@ using PrKit;
 namespace BattleOptions
 {
     // Graphics: game-specific art packs beside the plugin, served through ArtSwap.
-    // FF6 retains its optional ROM rebuild. FF4/5 use bundled art only.
+    // Every game uses the bundled art only: no ROM is ever read (players never need one; since 0.4.45).
     // Switching refreshes sprites on the field. Newly loaded maps and battles use the selection.
     class SnesArt : Feature
     {
         const string PartyLayer = "battleoptions.snes.party", EnemyLayer = "battleoptions.snes.enemy";
         const string ExternalPartyLayer = "battleoptions.external.party", ExternalEnemyLayer = "battleoptions.external.enemy";
-        const int Format = 9;                  // rebuild ROM caches for Sabin's and Mog's third down stride
-        internal static bool Offered;          // a matching art pack, or an FF6 ROM: the Config row shows
+        internal static bool Offered;          // a matching art pack: the Config row shows
         internal static bool PartyOffered, EnemiesOffered;
         internal static bool BackgroundsOffered;
         internal static bool TilesOffered;
         static bool AdditionalArtOffered => shippedSprites;
         static bool bundled;                   // snes_art/art.json present at start (the zip's)
-        internal static string RomPath, Status = "not started";
+        internal static string Status = "not started";
         static string folder;
         static string shippedFolder;           // bundled_snes_ffN: a sprite pack shipped in the zip (FF IV)
         static bool shippedSprites;
@@ -31,7 +30,7 @@ namespace BattleOptions
 
         internal static string Dir => Path.Combine(Game.BepInExDir, "BattleOptions");
 
-        // Keep FF6's existing folder and optional ROM behavior. The other games need their own
+        // Keep FF6's existing folder. The other games need their own
         // art packs: loading FF6's folder in them would silently replace their sprites with FF6 art.
         internal static string ArtFolder(PrGame game) => Path.Combine(Dir,
             game <= PrGame.FF3 ? $"nes_art_ff{(int)game}" : game == PrGame.FF6 ? "snes_art" : $"snes_art_ff{(int)game}");
@@ -58,20 +57,19 @@ namespace BattleOptions
                 // Remove old Battle Options Magicite mounts before Magicite scans them. The bundled
                 // pack is served by ArtSwap, so switching Off can restore the game's assets live.
                 NativeSnesPacks.UnmountLegacy();
-                RomPath = Game.Is(PrGame.FF6) ? FindRom() : null;
             }
             catch (Exception e) { Kit.Warn($"[snes art] {e.Message}"); }
-            if (RomPath == null && !bundled && !AdditionalArtOffered) { Status = $"no SNES art in {folder}"; Kit.Info($"[snes art] {Status}: the SNES Graphics row is hidden"); return; }
+            if (!bundled && !AdditionalArtOffered) { Status = $"no SNES art in {folder}"; Kit.Info($"[snes art] {Status}: the SNES Graphics row is hidden"); return; }
             Offered = true;
             PartyOffered = EnemiesOffered = true;
-            BackgroundsOffered = RomPath != null || (Directory.Exists(folder) && Directory.GetFiles(folder, $"g_bg_ff{(int)Game.Current}_*.png").Length > 0);
-            // Tiles come with the mod (the tile table and its art); without the art file, a SNES ROM beside it is read.
-            TilesOffered = SnesMaps.Offered(folder, Dir);
+            BackgroundsOffered = (Directory.Exists(folder) && Directory.GetFiles(folder, $"g_bg_ff{(int)Game.Current}_*.png").Length > 0);
+            // Tiles come with the mod: the tile table and its art.
+            TilesOffered = SnesMaps.Offered(folder);
             var fieldAtlasPrefix = $"MO_FF{(int)Game.Current}_";
             ArtSwap.Install(h, name => name.StartsWith(fieldAtlasPrefix, StringComparison.OrdinalIgnoreCase));
             if (TilesOffered) SnesMaps.Install(h);
             if (BackgroundsOffered) SnesBattleBg.Install(h);
-            Status = RomPath != null ? $"ROM {Path.GetFileName(RomPath)}" : bundled ? "bundled art" : "external art";
+            Status = bundled ? "bundled art" : "external art";
             Kit.Info($"[snes art] {Status}; party {Settings.SnesParty.Value}, enemies {Settings.SnesEnemies.Value}, tiles {Settings.SnesTiles.Value}, backgrounds {Settings.BackgroundMode}");
             building = Task.Run(Build);
         }
@@ -137,7 +135,7 @@ namespace BattleOptions
                 externalEnemyApplied = externalEnemy;
             }
             if (TilesOffered)
-                SnesMaps.Update(tiles, folder, Dir);
+                SnesMaps.Update(tiles, folder);
             SnesBattleBg.Mode = backgroundMode;
             SnesBattleBg.Update(folder);
             ArtSwap.Tick();   // what's on screen put right for a while after a switch
@@ -167,7 +165,7 @@ namespace BattleOptions
 
         static string PackRoot(string category) => shippedFolder;
 
-        // the folder's art, drawn again unless its stamp says it was drawn from this ROM with this map: null or the error
+        // the bundled art is there: null or the error
         static string Build()
         {
             var error = BuildBuiltIn();
@@ -180,53 +178,8 @@ namespace BattleOptions
 
         static string BuildBuiltIn()
         {
-            try
-            {
-                var clock = System.Diagnostics.Stopwatch.StartNew();
-                if (RomPath == null)
-                {
-                    if (!bundled && !AdditionalArtOffered) return $"the bundled SNES art is missing ({folder})";
-                    Status = bundled ? "bundled art" : "external art";
-                    return null;
-                }
-                string json;
-                using (var s = typeof(SnesArt).Assembly.GetManifestResourceStream("snes_art.json"))
-                using (var r = new StreamReader(s)) json = r.ReadToEnd();
-                using var doc = JsonDocument.Parse(json);
-                var info = new FileInfo(RomPath);
-                var stamp = $"{Format} {doc.RootElement.GetProperty("fingerprint").GetString()} {info.Length} {info.LastWriteTimeUtc.Ticks}";
-                var stampFile = Path.Combine(folder, "stamp.txt");
-                if (File.Exists(stampFile) && File.Exists(Path.Combine(folder, "art.json")) && File.ReadAllText(stampFile) == stamp)
-                {
-                    Status = $"ROM {info.Name}: art drawn before";
-                    return null;
-                }
-                var rom = SnesArtBuild.Unheadered(File.ReadAllBytes(RomPath));   // (read twice the first time: once for the maps)
-                var res = SnesArtBuild.Build(rom, doc.RootElement, folder);
-                File.WriteAllText(stampFile, stamp);
-                Status = $"ROM {info.Name}: drew {res.Battle} battle frames, {res.Field} field frames, {res.Faces} portraits, {res.Monsters} monsters ({res.Pngs} PNGs) in {clock.ElapsedMilliseconds} ms";
-                Kit.Info($"[snes art] {Status}");
-                return null;
-            }
-            catch (Exception e)
-            {
-                Kit.Warn($"[snes art] {e.Message}");
-                return $"can't draw the SNES art: {e.Message}";
-            }
-        }
-
-        static string FindRom()
-        {
-            foreach (var pattern in new[] { "*.sfc", "*.smc" })
-                foreach (var f in Directory.GetFiles(Dir, pattern))
-                {
-                    try
-                    {
-                        if (new FileInfo(f).Length > 8 << 20) continue;
-                        if (SnesArtBuild.LooksLikeFf6(SnesArtBuild.Unheadered(File.ReadAllBytes(f)))) return f;
-                    }
-                    catch (Exception) { }
-                }
+            if (!bundled && !AdditionalArtOffered) return $"the bundled SNES art is missing ({folder})";
+            Status = bundled ? "bundled art" : "external art";
             return null;
         }
 

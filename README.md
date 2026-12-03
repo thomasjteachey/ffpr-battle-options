@@ -56,8 +56,9 @@ it holds those tiles with their palettes and their animation, drawn once from th
 game keeps its room layouts, tile layers and scripted tiles (doors, chests).
 
 - The tiles are those of the US FF VI (Final Fantasy III) and of the Japanese FF IV and FF V.
-  Versions 0.4.40 to 0.4.42 read them from a ROM you put in `BepInEx/BattleOptions/`; SNES Tiles no
-  longer reads that ROM.
+  Versions 0.4.40 to 0.4.42 read them from a ROM you put in `BepInEx/BattleOptions/`. Since 0.4.45
+  Extra Options never reads a ROM, for any option: a ROM file (and the old "PUT YOUR FF6 SNES ROM
+  HERE.txt" note) left in `BepInEx/BattleOptions/` can be deleted.
 - A room keeps the Pixel Remaster's tiles where its SNES counterpart is not known for sure, and so does
   a map another mod has changed.
 - World maps are the SNES ones tile for tile. Land that an event changes (FF VI's Floating Continent,
