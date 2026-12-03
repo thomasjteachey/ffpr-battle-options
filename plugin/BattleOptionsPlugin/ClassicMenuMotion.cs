@@ -687,7 +687,7 @@ namespace BattleOptions
             title.color = Color.white;
             title.text = text;
             float room = rect.width * (portrait ? .58f : 1f) - 40f;
-            while (title.fontSize > 18 && title.preferredWidth > room) title.fontSize -= 2;
+            FitTitle(title, room, 34);
             if (portrait)
             {
                 var face = new GameObject("Portrait");

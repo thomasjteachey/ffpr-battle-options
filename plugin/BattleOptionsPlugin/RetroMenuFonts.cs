@@ -39,6 +39,8 @@ namespace BattleOptions
         static Transform screenRoot;
         static MenuFont current;
         static Font face;
+        // the face labels are drawn in now (null: the game's own), for sizing a label before it is swapped in
+        internal static Font Face => face;
         static AssetBundle bundle;
         static bool writingFont;
         static bool inNativeHook;
