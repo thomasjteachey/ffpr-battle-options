@@ -103,7 +103,7 @@ the three switches is Off until you turn it on, and Off gives the Pixel Remaster
 | --- | --- | --- |
 | FF I | 450 pictures and 59 map-character sets: the 12 classes, 128 monsters with their bestiary pictures, townspeople, ship, canoe and airship | The world map. Towns and dungeons keep the Pixel Remaster's tiles: the remaster laid those rooms out anew, so the NES maps do not fit them. |
 | FF II | 677 pictures and 60 map-character sets: the party with its small and toad forms, faces, 128 monsters with their bestiary pictures, townspeople and vehicles | The world map and 212 of 338 rooms |
-| FF III | 969 pictures and 80 map-character sets: the 22 jobs with their small and toad forms, the monsters with their bestiary pictures, townspeople and vehicles | The four world maps and 198 of 344 rooms |
+| FF III | 969 pictures and 80 map-character sets: the 22 jobs with their small and toad forms, the monsters with their bestiary pictures, townspeople and vehicles | The four world maps and 201 of 344 rooms |
 
 - A picture the NES game does not have keeps the Pixel Remaster's: scenes and poses the remaster
   added, shopkeepers of FF I (its shops were menus), a few townspeople whose NES counterpart is not
