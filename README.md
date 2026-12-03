@@ -21,7 +21,7 @@ keeps your settings.
 | **Free EL Respec** | Off / On | Brave New World only (the row shows only with it installed): on the esper screen's EL row ("Unspent EL"), press Shortcut (Q on a keyboard; the button that opens the magicite list) twice to refund every EL that character has spent, for free, and spend them again. EP, EL and banked SP stay; current HP/MP drop to the new maximums if needed. |
 | **SNES Party Sprites** | Off / On | Original SNES party battle and field sprites, plus portraits where available. |
 | **SNES Enemy Sprites** | Off / On | Original SNES enemy sprites where available. |
-| **SNES Tiles** | Off / On | The original tiles on the field maps of FF IV, V and VI, drawn from your own SNES ROM ([see below](#snes-tiles-and-your-rom)). World maps keep the Pixel Remaster's tiles. |
+| **SNES Tiles** | Off / On | The original tiles on the field maps and world maps of FF IV, V and VI, drawn from your own SNES ROM ([see below](#snes-tiles-and-your-rom)). |
 | **SNES Battle Backgrounds** | Off / On | On draws the full SNES background as supplied. Battle participants move closer together. Scripted scenes without a faithful static match keep the Pixel Remaster art. |
 | **NES Graphics** | Off / On | FF I, II and III offer separate switches for party sprites, enemy sprites, and battle backgrounds when the installed pack covers them. |
 | **Interface Style** | Default / FF4 SNES / FF5 SNES / FF6 SNES | Changes the battle HUD and every field menu: roster, Items, Magic, Equip, Status, Save and Configuration, laid out and opened as that SNES game does. Any style works in any of the three games. [Create an interface pack](plugin/BattleOptionsPlugin/Interfaces/README.md). |
@@ -50,14 +50,17 @@ The same manifests are in this repository's `visual_sources/` folder.
 SNES Tiles needs your own SNES ROM of the game: copy it (`.sfc` or `.smc`) into
 `BepInEx/BattleOptions/` and the **SNES Tiles** row appears in Configuration. The mod contains no tile
 art. It ships a table (`snes_tiles.bin`) that says which SNES tile each cell of each Pixel Remaster
-field map shows, and draws those tiles, their palettes and their animation from your ROM while you
+field map and world map shows, and draws those tiles, their palettes and their animation from your ROM while you
 play. The game keeps its room layouts, tile layers and scripted tiles (doors, chests).
 
 - Tested with the US ROM of FF VI (Final Fantasy III) and English-patched Japanese ROMs of FF IV and
   FF V. The ROM is checked against the table tileset by tileset; anything that would draw differently
   keeps the Pixel Remaster's tiles, so another version or a hack shows fewer SNES tiles, never wrong ones.
-- A room keeps the Pixel Remaster's tiles where its SNES counterpart is not known for sure, and so do
-  the world maps and a map another mod has changed.
+- A room keeps the Pixel Remaster's tiles where its SNES counterpart is not known for sure, and so does
+  a map another mod has changed.
+- World maps are the SNES ones tile for tile. Land that an event changes (FF VI's Floating Continent,
+  FF IV's Damcyan) is in SNES tiles before and after. In FF V, a spot that an event turns to open
+  water shows the Pixel Remaster's own water afterwards. The sea is drawn still.
 - The Pixel Remaster's wider screen shows parts of a room the SNES screen never reached, where the
   SNES map often holds filler. Those cells get the tile's usual SNES picture, or keep the Pixel
   Remaster's tile; so does a backdrop the SNES scrolled by itself (Zozo's skyline).

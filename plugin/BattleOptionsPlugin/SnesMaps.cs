@@ -10,7 +10,7 @@ using Object = UnityEngine.Object;
 
 namespace BattleOptions
 {
-    // SNES tiles on field maps, drawn from the player's own SNES ROM. snes_tiles.bin (made by
+    // SNES tiles on field and world maps, drawn from the player's own SNES ROM. snes_tiles.bin (made by
     // tools/snes_tile_retile.py, no art in it) names the SNES tile each cell of a PR map shows.
     // For the map on screen: each named tile is drawn from the ROM (SnesTileRom) into a spare slot of
     // a copy of the map's texture, and the cell is pointed at that slot on whichever layer holds it.
