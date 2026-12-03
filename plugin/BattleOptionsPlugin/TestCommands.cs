@@ -18,6 +18,7 @@ namespace BattleOptions
     //   bo                     the settings, the battle mode, the queue, enemy gauges, counters
     //   bo set <pause|cast|enemy> <on|off>   as the Config menu would (not written to the file)
     //   bo menu                the Config menu's battle rows and ours, if it's open
+    //   bo menu entry          the open Config menu's cursor on its Extra Options row (press action opens the page)
     //   bo open                open the Config screen from the title (as its Config entry does)
     //   bo layout              where each enemy's gauge goes (a no-graphics run may never paint)
     //   bo enemies             each enemy's HP, KO, animator state and gauge; where the gauges sit
@@ -85,6 +86,7 @@ namespace BattleOptions
                     return "error: Rydia not in battle; players " + string.Join(", ", names);
                 }
 #endif
+                if (args.Length == 2 && args[0] == "menu" && args[1] == "entry") return ConfigMenu.CursorToEntry();
                 if (args.Length >= 1 && args[0] == "menu") return ConfigMenu.Describe();
                 if (args.Length == 2 && args[0] == "fontstep" && args[1] is "left" or "right")
                     return ConfigMenu.StepFont(args[1] == "right");

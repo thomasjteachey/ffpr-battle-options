@@ -21,8 +21,9 @@ namespace BattleOptions
     //  * Battle Mode (type 1): the game's choices Wait (0) and Active (1) are Config.BattleModeIndex and
     //    SystemConfig.ATBBattleType (Wait 0, Active 1). Pause is a third choice (2): the game keeps Wait
     //    (index 0, Wait) and Settings.Pause says the rest.
-    //  * Cast Bars, Enemy ATB, Enemy HP, Enemy MP, Enemy Weaknesses, Enemy Steal/Drop: rows of our own after the
-    //    battle rows (Cast Bars not in FF V), copies of an On/Off row
+    //  * Cast Bars, Enemy ATB, Enemy HP, Enemy MP, Enemy Weaknesses, Enemy Steal/Drop and the art and style rows:
+    //    rows of our own on an Extra Options page, opened from one Extra Options row at the top of the list
+    //    (Cast Bars not in FF V; the page: "the Extra Options page" below), copies of an On/Off row
     //    (Memory cursor position or Continued auto mode) with types of our own; for a type it doesn't
     //    know, every one of the game's switches does nothing (decompiled), so the hooks below do it all.
     class ConfigMenu : Feature
@@ -34,6 +35,7 @@ namespace BattleOptions
         internal const int SnesPartyType = 7108, SnesEnemiesType = 7111;
         internal const int SnesTilesType = 7112, SnesBackgroundsType = 7113;
         internal const int InterfaceStyleType = 7114;
+        internal const int ExtraOptionsType = 7120;   // the main list's row that opens the Extra Options page
         internal const int FontStyleType = (int)ConfigCommandType.SwitchFont;
         internal const int EnemyMpType = 7109;
         internal const int EnemyGlowType = 7110;
@@ -49,14 +51,18 @@ namespace BattleOptions
         {
             var game = Patching.GameType("Serial.FF{0}.UI.KeyInput.ConfigActualDetailsController", typeof(Menu));
             int n = 0;
-            if (Patching.Patch(h, AccessTools.Method(typeof(Menu), "InitializeCommandList"), typeof(ConfigMenu), prefix: nameof(InitList_Prefix))) n++;
+            if (Patching.Patch(h, AccessTools.Method(typeof(Menu), "InitializeCommandList"), typeof(ConfigMenu), prefix: nameof(InitList_Prefix), postfix: nameof(InitList_Postfix))) n++;
+            if (Patching.Patch(h, AccessTools.Method(typeof(Menu), "ConfigAction"), typeof(ConfigMenu), prefix: nameof(Action_Prefix))) n++;
+            var keyDown = AccessTools.Method(typeof(Il2CppSystem.Input.InputListener), nameof(Il2CppSystem.Input.InputListener.GetKeyDown),
+                new[] { typeof(MenuKey), typeof(Il2CppSystem.Input.KeyConfig.KeyValue.InputDeviceType), typeof(bool), typeof(bool) });
+            if (Patching.Patch(h, keyDown, typeof(ConfigMenu), postfix: nameof(KeyDown_Postfix))) n++;
             if (Patching.Patch(h, Patching.Find(game, "SetCommandUseType", 1), typeof(ConfigMenu), postfix: nameof(UseType_Postfix))) n++;
             if (Patching.Patch(h, Patching.Find(game, "SetCommandNameList", 1), typeof(ConfigMenu), postfix: nameof(Names_Postfix))) n++;
             if (Patching.Patch(h, Patching.Find(game, "SwitchArrowSelectTypeProcess", 2), typeof(ConfigMenu), prefix: nameof(Arrow_Prefix), postfix: nameof(Arrow_Postfix))) n++;
             if (GameFeatures.HasAtb && Patching.Patch(h, Patching.Find(game, "SetDescriptionText", 2), typeof(ConfigMenu), postfix: nameof(ModeText_Postfix))) n++;
             if (Patching.Patch(h, Patching.Find(game, "SwitchDescriptionText", 2), typeof(ConfigMenu), postfix: nameof(Describe_Postfix))) n++;
             if (Patching.Patch(h, AccessTools.Method(typeof(Menu), "SetSwitchFontDefaultSelect"), typeof(ConfigMenu), postfix: nameof(DefaultFont_Postfix))) n++;
-            Kit.Info($"[config] {n} of {(GameFeatures.HasAtb ? 7 : 6)} Config menu hooks on {game.FullName}");
+            Kit.Info($"[config] {n} of {(GameFeatures.HasAtb ? 9 : 8)} Config menu hooks on {game.FullName}");
         }
 
         internal static int TypeOf(Row r)
@@ -98,7 +104,7 @@ namespace BattleOptions
         public static void InitList_Prefix(Menu __instance)
         {
             if (!Hooks.IsA<Menu>(__instance)) return;
-            try { AddRows(__instance); }
+            try { if (!RestoreForInit(__instance)) AddRows(__instance); }
             catch (Exception e) { Hooks.WarnOnce("config.rows", e); }
         }
 
@@ -113,7 +119,7 @@ namespace BattleOptions
             {
                 var r = list[i];
                 int t = TypeOf(r);
-                if (Ours(t)) return;                                         // this menu has them already
+                if (Ours(t) || t == ExtraOptionsType) return;                // this menu has them already
                 if (t == BattleMessage || GameFeatures.HasAtb && t >= BattleMode && t < BattleMessage)
                 {
                     anchor = r;
@@ -129,9 +135,10 @@ namespace BattleOptions
                 return;
             }
             if (source == null) source = anchor;
-            var parent = anchor.transform.parent;
-            int sibling = anchor.transform.GetSiblingIndex(), at = anchorAt;
-            var rows = new List<(int, string)>();
+            // at the very top of the list (the user, 12-03), the page's rows behind it until InitList_Postfix takes them out
+            var parent = list[0].transform.parent;
+            int sibling = list[0].transform.GetSiblingIndex() - 1, at = -1;
+            var rows = new List<(int, string)> { (ExtraOptionsType, "ExtraOptions") };   // the page's row first
             foreach (var r in OurRows)
                 if (r.Offered()) rows.Add((r.Type, r.Type switch
                 {
@@ -139,6 +146,7 @@ namespace BattleOptions
                     InterfaceStyleType => Settings.InterfaceStyle.Definition.Key,
                     _ => r.Entry().Definition.Key,
                 }));
+            var page = new Page();
             foreach (var (type, key) in rows)
             {
                 var go = UnityEngine.Object.Instantiate(source.gameObject, parent);
@@ -150,16 +158,203 @@ namespace BattleOptions
                 {
                     // its setting data isn't the copy's own: changing it would change the original row
                     UnityEngine.Object.Destroy(go);
+                    if (page.Entry != null) list.Remove(page.Entry);
+                    foreach (var made in page.Rows) list.Remove(made);
                     Hooks.NoteOnce("config-shared-data", () => "[config] a row's setting data isn't part of the row: no rows added");
                     return;
                 }
                 data.configCommandType = (ConfigCommandType)type;
-                list.Insert(++at, row);
+                list.Insert(++at, row);   // in the list while the game sets the rows up; InitList_Postfix takes the page's out
+                if (type == ExtraOptionsType) page.Entry = row;
+                else page.Rows.Add(row);
                 RowsAdded++;
             }
+            pages[menu.Pointer] = page;
             var src = TypeOf(source);
             var names = string.Join(", ", rows.ConvertAll(r => r.Item2));
-            Hooks.NoteOnce("config-rows", () => $"[config] rows {names} added after row {anchorAt} (a copy of a type {src} row) under '{parent?.name}'");
+            Hooks.NoteOnce("config-rows", () => $"[config] rows {names} added at the top (a copy of a type {src} row) under '{parent?.name}'");
+        }
+
+        // --- the Extra Options page ------------------------------------------------------------------
+        // The main list keeps the game's rows (Font Style among them) under one Extra Options row of ours, first.
+        // Confirm on it swaps the list for the page's rows; Cancel swaps back, cursor on Extra Options.
+        // The game walks commandList live (Cursor.SkipNextIndex counts it each press) and the kit hides
+        // rows the same way (ConfigRows.HideRows: out of the list, object inactive).
+
+        sealed class Page
+        {
+            public Row Entry;
+            public readonly List<Row> Rows = new List<Row>();
+            public readonly List<Row> Main = new List<Row>();
+            public readonly List<GameObject> Hidden = new List<GameObject>();
+            public bool Open;
+        }
+
+        static readonly Dictionary<IntPtr, Page> pages = new Dictionary<IntPtr, Page>();
+        static Menu openMenu;
+        static Page openPage;
+        static int closedFrame = -1;
+
+        static Page PageOf(Menu menu)
+        {
+            if (menu == null || !pages.TryGetValue(menu.Pointer, out var page)) return null;
+            if (page.Entry != null) return page;
+            pages.Remove(menu.Pointer);   // its rows are gone (the menu was rebuilt)
+            return null;
+        }
+
+        // Before the game sets the rows up again: the main list, with the page's rows back in it behind
+        // Extra Options, so their choices are read fresh
+        static bool RestoreForInit(Menu menu)
+        {
+            var page = PageOf(menu);
+            if (page == null) return false;
+            if (page.Open) Close(menu, page, select: false);
+            var list = menu.commandList;
+            if (list == null) return true;
+            int at = list.IndexOf(page.Entry);
+            if (at < 0) return true;
+            foreach (var row in page.Rows)
+            {
+                if (row == null || list.Contains(row)) continue;
+                row.gameObject.SetActive(true);
+                list.Insert(++at, row);
+            }
+            return true;
+        }
+
+        public static void InitList_Postfix(Menu __instance)
+        {
+            if (!Hooks.IsA<Menu>(__instance)) return;
+            try
+            {
+                var page = PageOf(__instance);
+                var list = __instance.commandList;
+                if (page == null || list == null) return;
+                foreach (var row in page.Rows)
+                {
+                    if (row == null) continue;
+                    list.Remove(row);
+                    row.gameObject.SetActive(false);
+                }
+                Renumber(list);
+            }
+            catch (Exception e) { Hooks.WarnOnce("config.page.init", e); }
+        }
+
+        // the mouse path matches a click to the cursor by each row's own index
+        static void Renumber(Il2CppSystem.Collections.Generic.List<Row> list)
+        {
+            for (int i = 0; i < list.Count; i++)
+            {
+                var r = list[i];
+                if (r == null) continue;
+                r.commandClickController?.SetContentIndex(i);
+                r.leftArrowClickController?.SetContentIndex(i);
+                r.rightArrowClickController?.SetContentIndex(i);
+                r.dropDownClickController?.SetContentIndex(i);
+            }
+        }
+
+        static void Open(Menu menu, Page page)
+        {
+            var list = menu.commandList;
+            if (list == null || page.Open) return;
+            page.Main.Clear();
+            page.Hidden.Clear();
+            for (int i = 0; i < list.Count; i++) page.Main.Add(list[i]);
+            var parent = page.Entry.transform.parent;
+            if (parent != null)
+                for (int i = 0; i < parent.childCount; i++)
+                    Hide(page, parent.GetChild(i).gameObject);
+            foreach (var row in page.Main) if (row != null) Hide(page, row.gameObject);
+            list.Clear();
+            foreach (var row in page.Rows)
+            {
+                if (row == null) continue;
+                row.gameObject.SetActive(true);
+                list.Add(row);
+            }
+            Renumber(list);
+            page.Open = true;
+            openMenu = menu;
+            openPage = page;
+            var scroll = menu.customScrollView?.ScrollRect;
+            if (scroll != null) scroll.verticalNormalizedPosition = 1f;
+            Select(menu, 0);
+            Kit.Info($"[config] Extra Options page open: {list.Count} rows");
+        }
+
+        static void Hide(Page page, GameObject go)
+        {
+            if (go == null || !go.activeSelf || page.Hidden.Contains(go)) return;
+            foreach (var row in page.Rows) if (row != null && row.gameObject == go) return;
+            go.SetActive(false);
+            page.Hidden.Add(go);
+        }
+
+        static void Close(Menu menu, Page page, bool select = true)
+        {
+            var list = menu.commandList;
+            if (!page.Open) return;
+            page.Open = false;
+            if (openPage == page) { openPage = null; openMenu = null; }
+            foreach (var row in page.Rows) if (row != null) row.gameObject.SetActive(false);
+            foreach (var go in page.Hidden) if (go != null) go.SetActive(true);
+            page.Hidden.Clear();
+            if (list == null) return;
+            list.Clear();
+            foreach (var row in page.Main) if (row != null) list.Add(row);
+            Renumber(list);
+            if (select) Select(menu, Math.Max(0, list.IndexOf(page.Entry)));
+            Kit.Info("[config] Extra Options page closed");
+        }
+
+        static void Select(Menu menu, int index)
+        {
+            var parent = menu.commandList.Count > 0 ? menu.commandList[0].transform.parent as RectTransform : null;
+            if (parent != null) UnityEngine.UI.LayoutRebuilder.ForceRebuildLayoutImmediate(parent);
+            var cursor = menu.selectCursor;
+            if (cursor == null) return;
+            cursor.Index = index;
+            menu.SelectCommand(cursor, default);
+            menu.UpdateFocus();
+        }
+
+        // Confirm (or a click) on the Extra Options row opens the page
+        public static bool Action_Prefix(Menu __instance)
+        {
+            try
+            {
+                int t = TypeOf(__instance.SelectedCommand);
+                Hooks.NoteOnce("config-action-" + t, () => $"[config] confirm on a type {t} row");
+                if (t != ExtraOptionsType) return true;
+                var page = PageOf(__instance);
+                if (page == null) Kit.Info("[config] Extra Options row confirmed on a menu without its page");
+                if (page != null) Open(__instance, page);
+                return false;
+            }
+            catch (Exception e) { Hooks.WarnOnce("config.page.open", e); return false; }
+        }
+
+        // Cancel on the page closes the page, not the Config screen: the game never sees that press
+        public static void KeyDown_Postfix(MenuKey __0, ref bool __result)
+        {
+            if (!__result || __0 == null) return;
+            if (openPage == null && closedFrame != Time.frameCount) return;
+            if (__0.Pointer != MenuKey.Cancel.Pointer) return;
+            try
+            {
+                if (openPage != null)
+                {
+                    // not on screen: the press isn't the page's (InitializeCommandList puts the main list back)
+                    if (openMenu == null || !openMenu.gameObject.activeInHierarchy) return;
+                    Close(openMenu, openPage);
+                    closedFrame = Time.frameCount;
+                }
+                __result = false;   // and for the rest of this frame, whoever else reads Cancel
+            }
+            catch (Exception e) { Hooks.WarnOnce("config.page.cancel", e); }
         }
 
         // a row of ours: its name, and the game's left/right choice look
@@ -168,6 +363,16 @@ namespace BattleOptions
             try
             {
                 int t = TypeOf(__0);
+                if (t == ExtraOptionsType)
+                {
+                    // a row that opens a page, like the game's Keyboard Settings: its name only
+                    __0.SetNameText(Words.ExtraOptionsName);
+                    __0.SetArrowChangeText("");   // the copied row's value text, else the prefab's "New Text"
+                    __0.SetEnableArrowSelectType(false);
+                    __0.SetEnableSliderType(false);
+                    __0.SetEnbaleDropDownRoot(false);
+                    return;
+                }
                 if (!Ours(t)) return;
                 __instance.SetCommandNameList(__0);          // the game's (which clears it), then Names_Postfix
                 __0.SetNameText(OurRows[OurRow(t)].Name);
@@ -372,6 +577,7 @@ namespace BattleOptions
             {
                 int t = (int)__0;
                 if (Ours(t)) __result = OurRows[OurRow(t)].Help;
+                else if (t == ExtraOptionsType) __result = Words.ExtraOptionsHelp;
                 else if (t == FontStyleType && nativeFontCounts.TryGetValue(ModeRow(__instance, FontStyleType)?.Pointer ?? IntPtr.Zero, out int native)
                          && ModeRow(__instance, FontStyleType)?.targetIndex >= native) __result = Words.MenuFontHelp;
                 else if (GameFeatures.HasAtb && t == BattleMode && ModeRow(__instance)?.targetIndex == PauseChoice) __result = PauseText;
@@ -406,6 +612,22 @@ namespace BattleOptions
 
         public override string Check() => "";
 
+        internal static string CursorToEntry()
+        {
+            foreach (var menu in Resources.FindObjectsOfTypeAll<Menu>())
+            {
+                if (menu == null || !menu.gameObject.scene.IsValid() || !menu.gameObject.activeInHierarchy) continue;
+                var page = PageOf(menu);
+                if (page == null) continue;
+                if (page.Open) return "error: the Extra Options page is open";
+                int at = menu.commandList.IndexOf(page.Entry);
+                if (at < 0) return "error: no Extra Options row in the list";
+                Select(menu, at);
+                return $"cursor on Extra Options, row {at} of {menu.commandList.Count}";
+            }
+            return "error: no open Config menu with an Extra Options row";
+        }
+
         // --- test (TestCommands: "bo menu") --------------------------------------------------------
 
         internal static string Describe()
@@ -414,20 +636,31 @@ namespace BattleOptions
             var menus = Resources.FindObjectsOfTypeAll<Menu>();
             if (menus == null || menus.Length == 0) return $"no Config menu (menus set up {MenusSeen}, rows added {RowsAdded})";
             var lines = new List<string>();
+            // first, the menu on screen in one short line (the harness's transcript cuts long replies)
+            foreach (var m in menus)
+            {
+                if (m == null || !m.gameObject.scene.IsValid() || !m.gameObject.activeInHierarchy) continue;
+                var p = PageOf(m);
+                if (p == null) continue;
+                var sel = m.SelectedCommand;
+                lines.Add($"on screen '{m.name}': {m.commandList?.Count ?? 0} rows, cursor {m.selectCursor?.Index ?? -1} on type {TypeOf(sel)} " +
+                          $"'{sel?.NameText?.text}' = '{sel?.GetArrowChangeText()?.text}', Extra Options page {(p.Open ? "open" : "closed")}");
+            }
             foreach (var m in menus)
             {
                 if (m == null || !m.gameObject.scene.IsValid()) continue;   // prefabs, not in a scene
                 var list = m.commandList;
                 var types = new List<string>();
                 if (list != null) for (int i = 0; i < list.Count; i++) types.Add(TypeOf(list[i]).ToString());
+                var page = PageOf(m);
                 lines.Add($"menu '{m.name}' active {m.gameObject.activeInHierarchy}: {list?.Count ?? 0} rows, types [{string.Join(" ", types)}], " +
-                          $"selected {TypeOf(m.SelectedCommand)}");
+                          $"selected {TypeOf(m.SelectedCommand)} cursor {m.selectCursor?.Index ?? -1}, Extra Options page {(page == null ? "none" : page.Open ? $"open ({page.Rows.Count} rows)" : $"closed ({page.Rows.Count} rows)")}");
                 if (list == null || GameFeatures.HasAtb && !types.Contains(BattleMode.ToString())) continue;
                 for (int i = 0; i < list.Count; i++)
                 {
                     var r = list[i];
                     int t = TypeOf(r);
-                    if (t > BattleMessage + 2 && !Ours(t) && t != FontStyleType) continue;
+                    if (t > BattleMessage + 2 && !Ours(t) && t != FontStyleType && t != ExtraOptionsType) continue;
                     var rt = r.GetComponent<RectTransform>();
                     var names = r.NameList;
                     lines.Add($"  [{i}] type {t} '{r.NameText?.text}' = '{r.GetArrowChangeText()?.text}' index {r.targetIndex} of " +
