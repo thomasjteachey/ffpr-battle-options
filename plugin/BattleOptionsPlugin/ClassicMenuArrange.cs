@@ -861,16 +861,27 @@ namespace BattleOptions
         }
 
         // The PR prints a save file's texts against the row's edges (its only border is a thin line), so under the
-        // style's thicker rim they would touch it. Each text near an edge moves in, clear of the rim. Inactive texts
-        // count too: an empty file shows its details once it is saved to.
+        // style's thicker rim they would touch it. The row's shown texts move in, clear of the rim (once per row).
+        // (Objects are keyed by instance id: each lookup of a game object gives a new interop wrapper.)
+        static readonly HashSet<int> insetRows = new HashSet<int>();
+
         static void KeepTextsInside(RectTransform row, RectTransform frame)
         {
+            int id = row.GetInstanceID();
+            if (!insetRows.Add(id)) return;
+            undo.Add(() => insetRows.Remove(id));
             float clear = (InterfaceThemes.Active?.Frame.Thickness ?? 14) + 6f;
             var inside = frame.rect;
-            var shifts = new Dictionary<RectTransform, (Vector2 Plus, Vector2 Minus)>();
+            var box = UnityEngine.Rect.MinMaxRect(inside.xMin + clear, inside.yMin + clear, inside.xMax - clear, inside.yMax - clear);
+            // each text's drawn box in frame space, gathered by what moves it
+            var lines = new Dictionary<int, (RectTransform Target, List<UnityEngine.Rect> Drawn)>();
+            UnityEngine.Rect all = default;
+            bool any = false;
+            string topName = null, bottomName = null;
             foreach (var text in row.GetComponentsInChildren<Text>(true))
             {
-                if (text == null) continue;
+                // (an empty file's hidden details stand where the prefab left them, outside the row)
+                if (text == null || !text.isActiveAndEnabled) continue;
                 // a text in a layout group moves with its group (the group would put it back)
                 var target = text.rectTransform;
                 while (target.parent != row && target.parent != null && target.parent.GetComponent<LayoutGroup>() != null)
@@ -883,30 +894,51 @@ namespace BattleOptions
                     TextAnchor.LowerLeft or TextAnchor.LowerCenter or TextAnchor.LowerRight => r.yMin + size,
                     _ => r.center.y + size / 2f,
                 };
-                float left = r.xMin, right = r.xMax;
-                bool centered = text.alignment is TextAnchor.UpperCenter or TextAnchor.MiddleCenter or TextAnchor.LowerCenter;
-                if (centered)
+                // the glyphs' width from the aligned edge (a blank text: just that edge, for when it is filled)
+                float width = string.IsNullOrWhiteSpace(text.text) ? 0f : Mathf.Min(text.preferredWidth, r.width);
+                float left = text.alignment switch
                 {
-                    float width = string.IsNullOrEmpty(text.text) ? 0f : Mathf.Min(text.preferredWidth, r.width);
-                    left = r.center.x - width / 2f;
-                    right = r.center.x + width / 2f;
-                }
+                    TextAnchor.UpperRight or TextAnchor.MiddleRight or TextAnchor.LowerRight => r.xMax - width,
+                    TextAnchor.UpperCenter or TextAnchor.MiddleCenter or TextAnchor.LowerCenter => r.center.x - width / 2f,
+                    _ => r.xMin,
+                };
+                float right = left + width;
                 Vector2 low = frame.InverseTransformPoint(text.rectTransform.TransformPoint(new Vector3(left, top - size)));
                 Vector2 high = frame.InverseTransformPoint(text.rectTransform.TransformPoint(new Vector3(right, top)));
-                var push = new Vector2(
-                    Mathf.Max(0f, inside.xMin + clear - low.x) + Mathf.Min(0f, inside.xMax - clear - high.x),
-                    Mathf.Max(0f, inside.yMin + clear - low.y) + Mathf.Min(0f, inside.yMax - clear - high.y));
-                if (push == Vector2.zero) continue;
-                shifts.TryGetValue(target, out var known);
-                shifts[target] = (Vector2.Max(known.Plus, push), Vector2.Min(known.Minus, push));
+                var drawn = UnityEngine.Rect.MinMaxRect(low.x, low.y, high.x, high.y);
+                if (!lines.TryGetValue(target.GetInstanceID(), out var line))
+                    lines[target.GetInstanceID()] = line = (target, new List<UnityEngine.Rect>());
+                line.Drawn.Add(drawn);
+                all = any ? Union(all, drawn) : drawn;
+                any = true;
+                if (drawn.yMax >= all.yMax) topName = text.name;
+                if (drawn.yMin <= all.yMin) bottomName = text.name;
             }
-            foreach (var pair in shifts)
+            if (!any || box.Contains(all.min) && box.Contains(all.max)) return;
+            // The texts' block keeps its arrangement and moves inside the rim; one taller (or wider) than the room
+            // left there is pressed together, its lines keeping their order: rows of text never meet.
+            float Map(float v, float from, float length, float min, float room)
             {
-                var parent = pair.Key.parent;
-                if (parent == null) continue;
-                var shift = pair.Value.Plus + pair.Value.Minus;
-                Move(pair.Key, parent.InverseTransformVector(frame.TransformVector(shift)));
+                float scale = length > room ? room / length : 1f;
+                float start = Mathf.Clamp(from, min, min + room - length * scale);
+                return start + (v - from) * scale;
             }
+            int moved = 0;
+            foreach (var (target, drawn) in lines.Values)
+            {
+                var parent = target.parent;
+                if (parent == null) continue;
+                var span = drawn[0];
+                foreach (var r in drawn) span = Union(span, r);
+                var shift = new Vector2(
+                    Map(span.center.x, all.xMin, all.width, box.xMin, box.width) - span.center.x,
+                    Map(span.center.y, all.yMin, all.height, box.yMin, box.height) - span.center.y);
+                if (shift.sqrMagnitude < .25f) continue;
+                Move(target, parent.InverseTransformVector(frame.TransformVector(shift)));
+                moved++;
+            }
+            if (row.GetSiblingIndex() <= 1)
+                PrKit.Kit.Info($"[menu] save file texts kept inside the frame: {moved} moved, block {all.width:0}x{all.height:0} in {box.width:0}x{box.height:0} (top {topName} {all.yMax:0}, bottom {bottomName} {all.yMin:0}, left {all.xMin:0}, right {all.xMax:0})");
         }
 
         static void BoxContent(RectTransform panel, RectTransform group)
