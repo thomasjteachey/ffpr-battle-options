@@ -294,6 +294,9 @@ namespace BattleOptions
                     return $"encounter {pid} started";
                 }
                 if (args.Length >= 2 && args[0] == "find") return Find(string.Join(" ", args, 1, args.Length - 1));
+#if FF6_BUILD
+                if (args.Length >= 1 && args[0] == "blitzbar") return BlitzBar(args.Length >= 2 && args[1] == "fill");
+#endif
                 if (args.Length >= 1 && args[0] == "layout")
                 {
                     var rects = EnemyAtb.Layout(out var why);
@@ -547,6 +550,69 @@ namespace BattleOptions
 
         // bo find <name>: the monster parties with a monster whose name has <name> (Monster1..9 by reflection:
         // each game has its own count)
+#if FF6_BUILD
+        // the Blitz input bar (Last.UI.KeyInput.SpecialAbilityCommandImageController): each slot's arrow images and
+        // button icon (SpecialAbilityCommandImageContent.keyIconController) as drawn, with the CanvasGroup alpha above
+        // it. `fill` first gives every bar ActionKey, Down, SwitchLeft, Up (the Deck report 2026-12-03: a Blitz's button
+        // inputs were missing under the SNES style, only its arrows showed).
+        static string BlitzBar(bool fill)
+        {
+            var bars = UnityEngine.Resources.FindObjectsOfTypeAll<Last.UI.KeyInput.SpecialAbilityCommandImageController>();
+            var parts = new List<string> { $"{bars.Length} bars" };
+            foreach (var bar in bars)
+            {
+                if (bar == null || bar.gameObject.scene.name == null) continue;
+                if (fill)
+                {
+                    var list = new Il2CppSystem.Collections.Generic.List<Last.Defaine.SpecialAbilityCommandId>();
+                    list.Add(Last.Defaine.SpecialAbilityCommandId.ActionKey);
+                    list.Add(Last.Defaine.SpecialAbilityCommandId.DownArrow);
+                    list.Add(Last.Defaine.SpecialAbilityCommandId.SwitchLeft);
+                    list.Add(Last.Defaine.SpecialAbilityCommandId.UpArrow);
+                    try { bar.SetImageListByCommandIdList(list); }
+                    catch (Exception e) { parts.Add($"fill: {e.GetType().Name} {e.Message}"); }
+                }
+                parts.Add($"bar {Path(bar.transform)} active {bar.gameObject.activeInHierarchy}");
+                int n = 0;
+                foreach (var c in bar.GetComponentsInChildren<Last.UI.SpecialAbilityCommandImageContent>(true))
+                {
+                    if (!c.gameObject.activeInHierarchy || n++ >= 6) continue;
+                    var key = c.keyIconController;
+                    string Img(UnityEngine.UI.Image i) => i == null ? "none" :
+                        $"{(i.gameObject.activeInHierarchy && i.enabled ? "on" : "off")} {(i.sprite != null ? i.sprite.name : "-")} a{Alpha(i.transform):0.##}";
+                    string keyText = "none";
+                    if (key != null)
+                    {
+                        var imgs = new List<string>();
+                        foreach (var i in key.GetComponentsInChildren<UnityEngine.UI.Image>(true)) imgs.Add($"{i.name}:{Img(i)}");
+                        keyText = $"{Path(key.transform)} active {key.gameObject.activeInHierarchy} a{Alpha(key.transform):0.##} [{string.Join(", ", imgs)}]";
+                    }
+                    parts.Add($"  slot {n}: up {Img(c.upArrowImage)}; diag {Img(c.diagonalArrowImage)}; key {keyText}");
+                }
+            }
+            return string.Join(" | ", parts);
+        }
+
+        static float Alpha(UnityEngine.Transform t)
+        {
+            float a = 1f;
+            for (; t != null; t = t.parent)
+            {
+                var g = t.GetComponent<UnityEngine.CanvasGroup>();
+                if (g != null) a *= g.alpha;
+            }
+            return a;
+        }
+
+        static string Path(UnityEngine.Transform t)
+        {
+            var names = new List<string>();
+            for (int k = 0; t != null && k < 8; t = t.parent, k++) names.Add(t.name);
+            names.Reverse();
+            return string.Join("/", names);
+        }
+#endif
+
         static string Find(string name)
         {
             var mm = Last.Data.Master.MasterManager.Instance;
