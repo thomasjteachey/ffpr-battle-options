@@ -251,6 +251,9 @@ namespace BattleOptions
                 // FF IV/V: the kit's state and encount commands use FF VI-only members (Integrator.IsMainCoreAlive,
                 // MasterManager.isInitialized), so these use only what every ATB PR has
                 if (args.Length >= 1 && args[0] == "where") return Where();
+                if (args.Length == 3 && args[0] == "place" && float.TryParse(args[1], out var placeX) && float.TryParse(args[2], out var placeY))
+                    return Place(placeX, placeY);
+                if (args.Length >= 1 && args[0] == "order") return Order();
                 if (args.Length == 3 && args[0] == "resolution" && TestRun.Headless &&
                     int.TryParse(args[1], out int width) && int.TryParse(args[2], out int height) &&
                     width > 0 && height > 0)
@@ -479,6 +482,52 @@ namespace BattleOptions
                 return $"camp state {menu.stateMachine?.Current}; focus {focus}; formation shortcut {formationShortcut}; key help {string.Join(", ", icons)}";
             }
             return "camp closed";
+        }
+
+        // bo place <x> <y>: the party leader onto a cell of the map, for a picture of a sprite against the tiles there
+        // (a test run only: the game still thinks the leader is where it was).
+        static string Place(float x, float y)
+        {
+            var fc = UnityEngine.Object.FindObjectOfType<FieldMap>()?.fieldController;
+            var player = fc?.player;
+            if (player == null) return "error: no field player";
+            var from = player.GetEntityPosition();
+            var here = fc.ConvertWorldPositionToCellPosition(player.transform.position);
+            var world = fc.ConvertCellPositionToWorldPosition(new UnityEngine.Vector3(x, y, here.z));
+            var t = player.transform;
+            t.position = new UnityEngine.Vector3(world.x, world.y, t.position.z);
+            var to = fc.ConvertWorldPositionToCellPosition(t.position);
+            return $"place: leader from ({from.x:0.#},{from.y:0.#}) [cell {here.x:0.#},{here.y:0.#},{here.z:0.#}] to cell ({to.x:0.#},{to.y:0.#},{to.z:0.#})";
+        }
+
+        // bo order: what decides whether a tile layer is drawn over the leader: every map mesh and the leader's renderers
+        // with their depth, sorting layer, order and render queue, and the camera's sorting rule.
+        static string Order()
+        {
+            var fc = UnityEngine.Object.FindObjectOfType<FieldMap>()?.fieldController;
+            var player = fc?.player;
+            if (player == null) return "error: no field player";
+            var text = new System.Text.StringBuilder();
+            var p = player.transform.position;
+            var cell = fc.ConvertWorldPositionToCellPosition(p);
+            text.Append($"order: leader at ({p.x:0.##},{p.y:0.##},{p.z:0.####}) cell ({cell.x:0.#},{cell.y:0.#},{cell.z:0.#})");
+            string Line(UnityEngine.Renderer r)
+            {
+                var b = r.bounds;
+                var m = r.sharedMaterial;
+                return $"{r.GetIl2CppType().Name} {r.gameObject.name} < {r.transform.parent?.name} z {r.transform.position.z:0.####} " +
+                       $"bounds z {b.min.z:0.####}..{b.max.z:0.####} y {b.min.y:0.#}..{b.max.y:0.#} sort {r.sortingLayerName}/{r.sortingOrder} " +
+                       $"queue {m?.renderQueue} shader {m?.shader?.name} on {r.enabled && r.gameObject.activeInHierarchy}";
+            }
+            foreach (var r in player.gameObject.GetComponentsInChildren<UnityEngine.Renderer>(true))
+                text.Append(" | " + Line(r));
+            foreach (var r in UnityEngine.Object.FindObjectsOfType<UnityEngine.MeshRenderer>())
+                if (r != null && r.enabled && r.gameObject.activeInHierarchy) text.Append(" || " + Line(r));
+            var cam = UnityEngine.Camera.main;
+            if (cam != null)
+                text.Append($" || camera {cam.gameObject.name} ortho {cam.orthographic} z {cam.transform.position.z:0.##} " +
+                            $"sort {cam.transparencySortMode} axis {cam.transparencySortAxis} opaque {cam.opaqueSortMode}");
+            return text.ToString();
         }
 
         static string Where()
