@@ -405,7 +405,7 @@ namespace BattleOptions
         // bo tree <file>: the open main menu's active UI objects (rects in canvas units, texts, window frames)
         static string Tree(string path)
         {
-            var root = ClassicMenuLayout.CampRoot();
+            var root = BattleWindowStyle.MenuRoot();
             if (root == null) return "error: no main menu open";
             var sb = new System.Text.StringBuilder();
             void Walk(UnityEngine.Transform node, int depth)

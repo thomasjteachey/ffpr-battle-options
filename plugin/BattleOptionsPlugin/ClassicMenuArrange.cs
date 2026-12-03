@@ -110,25 +110,34 @@ namespace BattleOptions
 
         internal static bool HasArrangement(string name) => name == "ff4" || name == "ff5" || name == "ff6";
 
-        // The SNES equip screens: the command bar (with the tab beside it), the slots window under it (the item list
-        // and the character take its place while choosing), then a box on the left (FF V's empty box; here the item's
-        // description) and the stats on the right, the PR's three columns of them folded into two
-        static Spot[] Equip(float x, float w, Spot? tab)
+        // The SNES equip screens differ per game (build/bo_menu_layouts/snes/ff*_equip.png):
+        //   FF IV: one window at the top with the character and the five slots, nothing above it. The PR's command bar
+        //          (Equip / Optimal / Remove All) goes under it, then the item's description and the stats.
+        //   FF V:  the command bar with the tab beside it, the slots window under it, then an empty box on the left
+        //          (here the item's description) and the stats on the right.
+        //   FF VI: the command bar, the slots window, and one wide window under them with the stats in its right half
+        //          (the description shares that window, on the left).
+        // While choosing, the item list and the character take the slots window's place. The PR's three columns of
+        // stats are folded into two.
+        static Spot[] Equip(string style, float x, float w, Spot? tab)
         {
-            const string stats = "root/equipment_status_window(Clone)";
+            const string stats = "root/equipment_status_window(Clone)", description = "root/equipment_description_window(Clone)";
             float bar = tab.HasValue ? w - tab.Value.Snes.width - 2 : w, side = 100f, right = x + side + 2;
+            bool top = style == "ff4", joined = style == "ff6";
+            float slots = top ? 3 : 27, low = top ? 127 : 143, lowHeight = 221 - low;
             return Spec(
-                W("menu", x, 3, bar, 22),
+                W("menu", x, top ? 101 : 3, bar, 22),
                 tab.HasValue ? new[] { tab.Value } : new Spot[0],
-                W("equip_window/equip_info", x, 27, w, 94),
-                W("equip_window/select_info/equip_select", x, 27, 118, 94),
-                W("equip_window/select_info/charactor_info", x + 120, 27, w - 120, 94),
-                X("root/equipment_description_window(Clone)", x, 143, side, 78),
-                W(stats + "/window", right, 143, x + w - right, 78),
+                W("equip_window/equip_info", x, slots, w, top ? 96 : 94),
+                W("equip_window/select_info/equip_select", x, slots, 118, top ? 96 : 94),
+                W("equip_window/select_info/charactor_info", x + 120, slots, w - 120, top ? 96 : 94),
+                X(description, joined ? x + 3 : x, joined ? low + 3 : low, joined ? side - 3 : side, joined ? lowHeight - 6 : lowHeight),
+                joined ? new[] { F(description) } : new Spot[0],
+                W(stats + "/window", joined ? x : right, low, joined ? w : x + w - right, lowHeight),
                 H(stats),
                 // FF IV's two groups of three side by side; FF V's and FF VI's base stats on the left and the other two
                 // groups stacked on the right
-                K(stats, right + 5, 149, x + w - right - 10, 66));
+                K(stats, right + 5, low + 6, x + w - right - 10, lowHeight - 12));
         }
 
         // every save file in a window of its own, as all three SNES games show them
@@ -172,9 +181,9 @@ namespace BattleOptions
                 // L/R as a pager in the bottom-right corner, clear of the columns
                 A("LR/L", 188, 186, 26, 16),
                 A("LR/R", 212, 186, 26, 16)),
-            ["ff4/Equip"] = Equip(3, 250, null),
-            ["ff5/Equip"] = Equip(9, 238, T(193, 3, 54, 22)),
-            ["ff6/Equip"] = Equip(8, 239, T(190, 3, 57, 22)),
+            ["ff4/Equip"] = Equip("ff4", 3, 250, null),
+            ["ff5/Equip"] = Equip("ff5", 9, 238, T(193, 3, 54, 22)),
+            ["ff6/Equip"] = Equip("ff6", 8, 239, T(190, 3, 57, 22)),
             ["ff4/Save"] = Save(),
             ["ff5/Save"] = Save(),
             ["ff6/Save"] = Save(),

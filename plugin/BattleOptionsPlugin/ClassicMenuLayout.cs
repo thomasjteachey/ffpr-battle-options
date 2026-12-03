@@ -82,6 +82,7 @@ namespace BattleOptions
                         if (arrangePending || NewGroupShown()) Arrange();
                         KeepPlaced();
                         SyncOverlays();
+                        WatchWindows();
                         if (Time.frameCount % 15 == 0) { Arrange(); StretchWindows(); }
                         return;
                     }
@@ -167,6 +168,11 @@ namespace BattleOptions
             Move(Find(statusGroup.parent, "icon_root"), new Vector2(0, growth / 2f + 6f));
             var auto = Rect(menu.view?.AutoButtonParent?.transform) ?? Find(root, "menu_parent(Clone)/notch_root/auto_icon");
             Move(auto, new Vector2(0, growth + 6f));
+            // the key hints over the windows (Auto-Battle, FF VI's More Commands) sit clear of the taller frames
+            // (the keyboard's Auto-Battle hint is the icon_root beside the command window)
+            // (the party window is measured where it is now and then moves up by half its growth: Align, each frame)
+            ClearOfFrame(Find(c.parent, "icon_root") ?? auto, p, p.rect.center.y + height / 2f + growth / 2f);
+            ClearOfFrame(Find(c, "arrow_root"), c, c.rect.center.y + (height - 2f) / 2f);
             BringInFront(c, statusGroup);
             var labels = !centered && placement != CommandPlacement.Raised ? info.enemyInfoController.view.ContentsParent : null;
             if (labels == null) return;
@@ -201,6 +207,23 @@ namespace BattleOptions
             undo.Add(() => { if (animator != null) animator.speed = speed; });
             animator.speed = SnapSpeed;
             snappedAnimators = 1;
+        }
+
+        // raise a key hint until its icons clear a window's top edge (top: in the window's own space). The hint's own
+        // rectangle may be a container of any size, so its pictures are what is measured.
+        static void ClearOfFrame(RectTransform hint, RectTransform window, float top)
+        {
+            if (hint == null || window == null) return;
+            float lowest = float.MaxValue;
+            foreach (var image in hint.GetComponentsInChildren<Image>(true))
+            {
+                if (image == null || image.sprite == null) continue;
+                var rect = image.rectTransform;
+                lowest = Mathf.Min(lowest, window.InverseTransformPoint(rect.TransformPoint(new Vector3(0f, rect.rect.yMin))).y);
+            }
+            if (lowest == float.MaxValue) lowest = window.InverseTransformPoint(hint.TransformPoint(new Vector3(0f, hint.rect.yMin))).y;
+            float need = top + 4f - lowest;
+            if (need > 0f && need < 200f) Move(hint, new Vector2(0, need));
         }
 
         static void Align(RectTransform panel, Vector3 center)
@@ -858,6 +881,36 @@ namespace BattleOptions
             }
         }
 
+        // A window that opens later (FF VI's Magic Acquired panel, a list for a slot) reaches the screen edge on the
+        // frame it shows, not at the next periodic pass (it used to open at its own width and then widen). The page's
+        // windows are listed when the page's tree changes; each frame only asks whether one has come on.
+        static readonly List<RectTransform> windowWatch = new List<RectTransform>();
+        static readonly HashSet<RectTransform> windowSeen = new HashSet<RectTransform>();
+        static int windowWatchTree;
+        static RectTransform windowWatchPanel;
+
+        static void WatchWindows()
+        {
+            var panel = pagePanel;
+            if (panel == null || pageExtra <= 1f) return;
+            int size = TreeSize(panel);
+            if (panel != windowWatchPanel || size != windowWatchTree || Time.frameCount % 15 == 7)
+            {
+                if (panel != windowWatchPanel) windowSeen.Clear();
+                windowWatchPanel = panel;
+                windowWatchTree = size;
+                windowWatch.Clear();
+                foreach (var node in panel.GetComponentsInChildren<RectTransform>(true))
+                    if (node != null && node.name == "window" && !stretched.Contains(node) && !windowSeen.Contains(node)) windowWatch.Add(node);
+            }
+            bool opened = false;
+            foreach (var node in windowWatch)
+                if (node != null && node.gameObject.activeInHierarchy && windowSeen.Add(node) && !stretched.Contains(node)) opened = true;
+            if (!opened) return;
+            Canvas.ForceUpdateCanvases();
+            StretchWindows();
+        }
+
         static void Widen(RectTransform node, float left, float right)
         {
             var offsetMin = node.offsetMin;
@@ -1070,6 +1123,8 @@ namespace BattleOptions
             for (int i = undo.Count - 1; i >= 0; i--) undo[i]();
             undo.Clear();
             stretched.Clear();
+            windowSeen.Clear();
+            windowWatchPanel = null;
             arranged.Clear();
             settling.Clear();
             overlays.Clear();

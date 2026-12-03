@@ -177,6 +177,10 @@ namespace BattleOptions
             (sprite == frame || sprite == outline || sprite == background || sprite == coveredBackground ||
              sprite.name == "UI_Common_WindowFrame01" || IsNativeFill(sprite));
 
+        // a window's border (one per window: its fill is a second image)
+        internal static bool IsBorderSprite(Sprite sprite) => sprite != null &&
+            (sprite == frame || sprite == outline || sprite.name == "UI_Common_WindowFrame01");
+
         internal static void DrawFrame(RectTransform parent)
         {
             if (frame == null) MakeSprites();

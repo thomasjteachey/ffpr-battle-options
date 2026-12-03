@@ -68,7 +68,7 @@ namespace BattleOptions
         internal static float PinFrame = -1f;
 
         internal static string DescribeMotion() =>
-            motionPanel == null ? "no transition" : $"transition {motionKind} frame {(PinFrame >= 0 ? PinFrame : motionFrames):0.#}{(PinFrame >= 0 ? " (pinned)" : "")}{(arrangePending ? " (held: settling)" : "")}";
+            motionPanel == null ? "no transition" : $"transition {motionKind} frame {(PinFrame >= 0 ? PinFrame : motionFrames):0.#}{(PinFrame >= 0 ? " (pinned)" : "")}{(arrangePending ? " (held: settling)" : "")}{(flightNote.Length > 0 ? "; " + flightNote : "")}";
 
         static void StartTransition(RectTransform panel, PageTransition kind)
         {
@@ -78,6 +78,7 @@ namespace BattleOptions
             motionKind = kind;
             motionFrames = motionAge = 0f;
             motionTickFrame = motionStartFrame = Time.frameCount;
+            flightNote = "";
             wipeTab = false;
             AdoptSnapshot(panel);
             if (kind != PageTransition.Wipe)
@@ -120,6 +121,9 @@ namespace BattleOptions
             var full = UnityEngine.Rect.MinMaxRect(area.xMin - pageExtraOf(motionPanel) / 2f, area.yMin, area.xMax + pageExtraOf(motionPanel) / 2f, area.yMax);
             switch (motionKind)
             {
+                case PageTransition.Wipe when FlightPage:
+                    TickFlight(frames, full);
+                    break;
                 case PageTransition.Wipe when !wipeTab:
                 case PageTransition.Cut:
                 case PageTransition.Fade:
@@ -173,7 +177,7 @@ namespace BattleOptions
         // where a transition may wait for the page to settle (see TickTransition)
         static float HoldFrame() => motionKind switch
         {
-            PageTransition.Wipe => wipeTab ? CloseFrames + RiseFrames : FadeFrames,
+            PageTransition.Wipe => wipeTab ? CloseFrames + RiseFrames : FlightPage ? FlightHold : FadeFrames,
             PageTransition.Cut => 1f,
             PageTransition.Fade => 5f,
             _ => 0f,
@@ -249,6 +253,7 @@ namespace BattleOptions
             veil = null;
             veilBack = veilDim = null;
             veilOld = null;
+            DropFlight();
         }
 
         static float pageExtraOf(RectTransform panel) => panel == pagePanel ? pageExtra : 0f;
@@ -280,6 +285,7 @@ namespace BattleOptions
             wipeTab = false;
             FreeSnapshot(ref oldScreen);
             FreeSnapshot(ref bareScreen);
+            FreeSnapshot(ref newScreen);
             motionPanel = null;
         }
 
@@ -310,9 +316,17 @@ namespace BattleOptions
             FreeSnapshot(ref pendingBare);
             pendingRows.Clear();
             pendingFaces.Clear();
-            pendingCommand = false;
+            pendingCommand = pendingRoster = false;
             var canvas = page.GetComponentInParent<Canvas>()?.rootCanvas;
             if (canvas == null) return;
+            // the party window itself (FF IV flies it into the page's window)
+            var partyWindow = Find(roster, "root/window");
+            if (partyWindow != null && partyWindow.rect.width > 0)
+            {
+                pendingRosterMin = partyWindow.TransformPoint(partyWindow.rect.min);
+                pendingRosterMax = partyWindow.TransformPoint(partyWindow.rect.max);
+                pendingRoster = true;
+            }
             bool rosterOn = roster.gameObject.activeSelf;
             var group = page.GetComponent<CanvasGroup>();
             bool added = group == null;
@@ -535,6 +549,10 @@ namespace BattleOptions
             commandMin = pendingMin;
             commandMax = pendingMax;
             haveCommand = pendingCommand && oldScreen != null;
+            rosterMin = pendingRosterMin;
+            rosterMax = pendingRosterMax;
+            haveRoster = pendingRoster && oldScreen != null;
+            pendingRoster = false;
             commandRows.Clear();
             commandRows.AddRange(pendingRows);
             pendingRows.Clear();
