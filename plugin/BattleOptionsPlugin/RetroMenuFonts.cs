@@ -16,11 +16,20 @@ namespace BattleOptions
     {
         // The bundled faces offered after the game's own font choices, in menu order: only fonts
         // taken from the referenced releases (Snes = Jersey 15 and Gba = Tiny5 are no longer offered).
+        // FF V's English menu letters are FF VI's and FF II's are FF I's, so those pairs share a face.
         internal static IReadOnlyList<(MenuFont Font, string Name)> Choices { get; } = new[]
         {
-            (MenuFont.Ff4Sfc, "FF4 SNES"), (MenuFont.Ff5Snes, "FF5 SNES"), (MenuFont.Ff6Snes, "FF6 SNES"),
+            (MenuFont.Ff4Sfc, "FF4 SNES"), (MenuFont.Ff6Snes, "FF5 + FF6 SNES"),
             (MenuFont.DawnOfSouls, "Dawn of Souls"), (MenuFont.AdvanceEu, "FF6 GBA"), (MenuFont.AdvanceDs, "Advance + DS"),
-            (MenuFont.Ff1Nes, "FF1 NES"), (MenuFont.Ff2Nes, "FF2 NES"), (MenuFont.Ff3Famicom, "FF3 NES"),
+            (MenuFont.Ff1Nes, "FF1 + FF2 NES"), (MenuFont.Ff3Famicom, "FF3 NES"),
+        };
+
+        // A saved face that now shares another's choice.
+        internal static MenuFont Merged(MenuFont font) => font switch
+        {
+            MenuFont.Ff5Snes => MenuFont.Ff6Snes,
+            MenuFont.Ff2Nes => MenuFont.Ff1Nes,
+            _ => font,
         };
 
         internal static int ChoiceOf(MenuFont font)
@@ -171,6 +180,7 @@ namespace BattleOptions
 
         internal static void Select(GameObject root, MenuFont mode)
         {
+            mode = Merged(mode);
             if (ChoiceOf(mode) < 0) mode = MenuFont.Current;   // Current, or a face no longer offered
             if (mode == MenuFont.Current || root == null) root = null;
             if (current == mode && (root == null ? ReferenceEquals(screen, null) : screen == root)) return;
@@ -319,13 +329,11 @@ namespace BattleOptions
                 }
                 var file = mode switch
                 {
-                    MenuFont.Ff6Snes => "tritoch-sans.ttf",
+                    MenuFont.Ff6Snes => "ff6-snes-menu.ttf",
                     MenuFont.AdvanceEu => "finest-fantasy-facelift-euro-pixel.ttf",
-                    MenuFont.Ff4Sfc => "troia-pixel.ttf",
-                    MenuFont.Ff5Snes => "final-fantasy-v.ttf",
-                    MenuFont.Ff1Nes => "coneria-pixel.ttf",
-                    MenuFont.Ff2Nes => "palakia-pixel.ttf",
-                    MenuFont.Ff3Famicom => "onion-pixel.ttf",
+                    MenuFont.Ff4Sfc => "ff4-snes-menu.ttf",
+                    MenuFont.Ff1Nes => "ff1-nes-menu.ttf",
+                    MenuFont.Ff3Famicom => "ff3-nes-menu.ttf",
                     MenuFont.DawnOfSouls => "lifespring-euro-pixel.ttf",
                     MenuFont.AdvanceDs => "final-fantasy-advance-ds.ttf",
                     _ => null,
