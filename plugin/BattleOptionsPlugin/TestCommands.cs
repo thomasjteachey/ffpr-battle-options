@@ -94,6 +94,18 @@ namespace BattleOptions
                 if (args.Length >= 1 && args[0] == "fontframes")
                     return RetroMenuFonts.Audit(args.Length >= 2 && int.TryParse(args[1], out var frames) ? frames : 0);
                 if (args.Length >= 1 && args[0] == "campstate") return CampState();
+                if (args.Length >= 2 && args[0] == "motionclock")
+                {
+                    ClassicMenuLayout.FrameClock = args[1] == "on";
+                    return $"menu transitions count {(ClassicMenuLayout.FrameClock ? "rendered frames" : "time")}";
+                }
+                if (args.Length >= 1 && args[0] == "cams") return DescribeCameras();
+                if (args.Length >= 2 && args[0] == "motion")
+                {
+                    ClassicMenuLayout.PinFrame = args[1] == "off" ? -1f : float.Parse(args[1], System.Globalization.CultureInfo.InvariantCulture);
+                    return ClassicMenuLayout.DescribeMotion();
+                }
+                if (args.Length >= 1 && args[0] == "motion") return ClassicMenuLayout.DescribeMotion();
                 if (args.Length >= 1 && args[0] == "snesmap")
                 {
                     if (!SnesArt.TilesOffered) return $"{GameFeatures.ArtSystem} tiles are unavailable in {Game.Describe()}";
@@ -415,6 +427,26 @@ namespace BattleOptions
             Walk(root.transform, 0);
             System.IO.File.WriteAllText(path, sb.ToString());
             return $"tree written to {path} ({sb.Length} chars)";
+        }
+
+        // bo cams: every active camera (depth, target, layers, clear) and root canvas (mode, camera, order)
+        static string DescribeCameras()
+        {
+            var lines = new List<string>();
+            foreach (var c in UnityEngine.Resources.FindObjectsOfTypeAll<UnityEngine.Camera>())
+            {
+                if (c == null || !c.gameObject.scene.IsValid() || !c.gameObject.activeInHierarchy) continue;
+                var t = c.targetTexture;
+                lines.Add($"camera {c.name} enabled {c.enabled} depth {c.depth} target {(t == null ? "screen" : $"{t.name} {t.width}x{t.height}")} " +
+                          $"mask 0x{c.cullingMask:x} clear {c.clearFlags}");
+            }
+            foreach (var cv in UnityEngine.Object.FindObjectsOfType<UnityEngine.Canvas>())
+            {
+                if (cv == null || !cv.isRootCanvas || !cv.gameObject.activeInHierarchy) continue;
+                lines.Add($"canvas {cv.name} mode {cv.renderMode} camera {(cv.worldCamera == null ? "none" : cv.worldCamera.name)} " +
+                          $"order {cv.sortingOrder} layer {cv.gameObject.layer} enabled {cv.enabled}");
+            }
+            return string.Join("\n", lines);
         }
 
         // bo where: the scene, the field, a script running, the menus there

@@ -241,6 +241,9 @@ namespace BattleOptions
             if (panel == null || !panel.gameObject.activeInHierarchy) return false;
             if (enabled && owner == panel && screen == layout) return true;
             if (enabled && ready != null && !ready(panel)) return false;
+            // FF IV wipes a page down over the old screen: keep a picture of the party list before it is undone
+            if (enabled && layout != "SNES Roster" && screen == "SNES Roster" && owner != null && theme.Transition == PageTransition.Wipe)
+                SnapOldScreen(Rect(owner), panel);
             Restore();
             if (!enabled) return true;
             owner = panel;
@@ -555,6 +558,15 @@ namespace BattleOptions
                 }
                 mainFrame = AddFrame(panel, new Vector2(x, mainTop - mainHeight / 2f),
                     new Vector2(width, mainHeight), "Menu commands", restore: false);
+            }
+
+            // the windows drawn for the rail (one, or the job window above the commands)
+            internal List<RectTransform> Frames()
+            {
+                var frames = new List<RectTransform>();
+                if (jobsFrame != null) frames.Add(jobsFrame);
+                if (mainFrame != null) frames.Add(mainFrame);
+                return frames;
             }
 
             internal void Restore()
