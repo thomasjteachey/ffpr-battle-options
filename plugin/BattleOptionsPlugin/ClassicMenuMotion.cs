@@ -19,7 +19,8 @@ namespace BattleOptions
     {
         static RectTransform motionPanel, curtain, tabMotion;
         static PageTransition motionKind;
-        static float motionStart, motionBegin;
+        static float motionFrames, motionAge; // SNES frames played, and frames since the page opened (holds included)
+        static int motionTickFrame, motionStartFrame;
         const float MaxHold = 40f; // frames a transition may wait for the page's groups to settle
         static Vector2 tabTo, tabSize;
         static CanvasGroup motionGroup;
@@ -60,12 +61,14 @@ namespace BattleOptions
         // test runs (bo motionclock on): a transition advances one frame per rendered frame, so per-frame shots line up
         // with the SNES recording however slow the headless frames are
         internal static bool FrameClock;
-        static float Now => FrameClock ? Time.frameCount * Frame : Time.unscaledTime;
+        // the clock counts rendered frames' time, at most two SNES frames a tick: the hitch as a page opens (a long
+        // frame) must not jump past the motion
+        const float MaxStep = 2f;
         // test runs (bo motion <frame>): a transition stands still at that frame, for one shot per SNES frame
         internal static float PinFrame = -1f;
 
         internal static string DescribeMotion() =>
-            motionPanel == null ? "no transition" : $"transition {motionKind} frame {(PinFrame >= 0 ? PinFrame : (Now - motionStart) / Frame):0.#}{(PinFrame >= 0 ? " (pinned)" : "")}{(arrangePending ? " (held: settling)" : "")}";
+            motionPanel == null ? "no transition" : $"transition {motionKind} frame {(PinFrame >= 0 ? PinFrame : motionFrames):0.#}{(PinFrame >= 0 ? " (pinned)" : "")}{(arrangePending ? " (held: settling)" : "")}";
 
         static void StartTransition(RectTransform panel, PageTransition kind)
         {
@@ -73,7 +76,8 @@ namespace BattleOptions
             if (kind == PageTransition.None || panel == null) return;
             motionPanel = panel;
             motionKind = kind;
-            motionStart = motionBegin = Now;
+            motionFrames = motionAge = 0f;
+            motionTickFrame = motionStartFrame = Time.frameCount;
             wipeTab = false;
             AdoptSnapshot(panel);
             if (kind != PageTransition.Wipe)
@@ -99,18 +103,19 @@ namespace BattleOptions
             if (motionPanel == null) { if (curtain != null || motionGroup != null) EndTransition(); return; }
             // while the page's groups are still settling into their SNES places the motion waits where the page is
             // still covered (black, or the old screen before FF IV's wipe), never with the page half drawn
-            float frames = (Now - motionStart) / Frame, hold = HoldFrame();
-            if (!(motionKind == PageTransition.Wipe && wipeTab) && oldScreen == null && frames < hold)
+            if (Time.frameCount != motionTickFrame)
             {
-                motionStart = Now - hold * Frame; // nothing to fade out from: straight to black
-                frames = hold;
+                float step = FrameClock ? 1f : Mathf.Min(Time.unscaledDeltaTime / Frame, MaxStep);
+                motionFrames += step;
+                motionAge += step;
+                motionTickFrame = Time.frameCount;
             }
-            if (arrangePending && (Now - motionBegin) / Frame < MaxHold && frames >= hold)
-            {
-                motionStart = Now - hold * Frame;
-                frames = hold;
-            }
-            if (PinFrame >= 0) frames = PinFrame;
+            float hold = HoldFrame();
+            if (!(motionKind == PageTransition.Wipe && wipeTab) && oldScreen == null && motionFrames < hold)
+                motionFrames = hold; // nothing to fade out from: straight to black
+            if (arrangePending && motionAge < MaxHold && motionFrames >= hold)
+                motionFrames = hold;
+            float frames = PinFrame >= 0 ? PinFrame : motionFrames;
             var area = motionPanel.rect;
             var full = UnityEngine.Rect.MinMaxRect(area.xMin - pageExtraOf(motionPanel) / 2f, area.yMin, area.xMax + pageExtraOf(motionPanel) / 2f, area.yMax);
             switch (motionKind)
@@ -681,10 +686,10 @@ namespace BattleOptions
             }
             // FF IV: the command window closes in around the chosen command and rises into this tab
             if (InterfaceThemes.Active?.Field.Transition == PageTransition.Wipe && motionPanel != null && motionKind == PageTransition.Wipe &&
-                (Now - motionStart) / Frame < 1f)
+                Time.frameCount == motionStartFrame)
             {
                 wipeTab = true;
-                motionStart = Now;
+                motionFrames = 0f;
                 DropVeil();
                 tabMotion = badge;
                 tabTo = badge.anchoredPosition;

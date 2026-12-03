@@ -65,18 +65,25 @@ namespace BattleOptions
             ClassicMenuLayout.Refresh(battle, field, theme);
             var parent = battle ?? field;
             RetroMenuFonts.Select(parent, font);
-            if (!enabled || parent == null)
+            // the dialogue windows (field and battle messages, their choices) wear the style's frame too
+            var talk = enabled ? TalkRoots() : null;
+            if (!enabled || (parent == null && talk.Count == 0))
             {
                 if (changed.Count != 0) Restore();
                 return;
             }
             if (parent != styled) { Restore(); styled = parent; refresh = true; }
             // a window the game has just created gets its SNES frame on its first frame, not at the next refresh
-            int size = ClassicMenuLayout.TreeSize(parent.transform);
+            int size = parent == null ? 0 : ClassicMenuLayout.TreeSize(parent.transform);
+            foreach (var root in talk) size += ClassicMenuLayout.TreeSize(root.transform);
             if (size != treeSize) { treeSize = size; refresh = true; }
             if (!refresh) return;
             if (frame == null) MakeSprites();
-            var images = parent.GetComponentsInChildren<Image>(true);
+            var images = new List<Image>();
+            if (parent != null) images.AddRange(parent.GetComponentsInChildren<Image>(true));
+            int menuImages = images.Count;
+            foreach (var root in talk) images.AddRange(root.GetComponentsInChildren<Image>(true));
+            talkImages = images.Count - menuImages;
             var borders = new HashSet<Transform>();
             var fills = new HashSet<Transform>();
             foreach (var image in images)
@@ -105,6 +112,49 @@ namespace BattleOptions
                 image.color = Color.white;
                 image.fillCenter = true;
             }
+        }
+
+        // The game's message windows: the field's and the battle's, with the choice lists that open beside them.
+        // They exist from the scene's start (off until a line shows), so they are framed before the first line.
+        static readonly List<GameObject> talkRoots = new List<GameObject>();
+        static int talkImages;
+
+        static List<GameObject> TalkRoots()
+        {
+            talkRoots.Clear();
+            try
+            {
+                var manager = Last.Message.MessageWindowManager.Instance;
+                if (manager == null) return talkRoots;
+                // (not BattleParentObject: that is the whole battle and menu UI, thousands of images)
+                foreach (var root in new[] { manager.FieldParentObject, manager.battleWindowController?.gameObject, manager.SelectedParent, manager.MultipleParent })
+                {
+                    if (root == null) continue;
+                    bool held = false;
+                    foreach (var other in talkRoots)
+                        if (other == root || root.transform.IsChildOf(other.transform)) { held = true; break; }
+                    if (!held) talkRoots.Add(root);
+                }
+            }
+            catch (Exception e) { Hooks.WarnOnce("dialogue windows", e); }
+            return talkRoots;
+        }
+
+        // test runs (bo talk): the dialogue roots and every window-like sprite under them
+        internal static string TalkStatus()
+        {
+            var parts = new List<string>();
+            foreach (var root in TalkRoots())
+            {
+                var names = new Dictionary<string, int>();
+                foreach (var image in root.GetComponentsInChildren<Image>(true))
+                    if (image != null && image.sprite != null)
+                        names[image.sprite.name] = names.TryGetValue(image.sprite.name, out var n) ? n + 1 : 1;
+                var list = new List<string>();
+                foreach (var pair in names) list.Add($"{pair.Key} x{pair.Value}");
+                parts.Add($"{root.name} ({(root.activeInHierarchy ? "on" : "off")}): {string.Join(", ", list)}");
+            }
+            return $"dialogue roots {parts.Count}, images {talkImages}; {string.Join(" | ", parts)}";
         }
 
         static void Restore()

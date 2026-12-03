@@ -229,10 +229,12 @@ namespace BattleOptions
         {
             var rows = controller.contentList;
             if (rows == null) return;
-            const float pad = 14f;
-            float countWidth = Mathf.Min(panel.rect.width * .22f, 64f);
-            float nameWidth = panel.rect.width - 2f * pad - countWidth;
-            float left = panel.rect.xMin + pad;
+            // a tile clear of the left border, as the SNES lists start (the names sat against it); the count keeps
+            // room for two digits, so the names lose no width
+            const float padLeft = 30f, padRight = 14f;
+            float countWidth = Mathf.Min(panel.rect.width * .16f, 48f);
+            float nameWidth = panel.rect.width - padLeft - padRight - countWidth;
+            float left = panel.rect.xMin + padLeft;
             foreach (var row in rows)
             {
                 var view = row?.view;

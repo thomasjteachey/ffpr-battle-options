@@ -100,6 +100,7 @@ namespace BattleOptions
                     return $"menu transitions count {(ClassicMenuLayout.FrameClock ? "rendered frames" : "time")}";
                 }
                 if (args.Length >= 1 && args[0] == "cams") return DescribeCameras();
+                if (args.Length >= 1 && args[0] == "talk") return BattleWindowStyle.TalkStatus();
                 if (args.Length >= 1 && args[0] == "record")
                 {
                     if (args.Length < 3) return ClassicMenuLayout.RecordStatus();
