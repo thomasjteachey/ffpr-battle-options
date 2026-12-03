@@ -30,7 +30,7 @@ namespace BattleOptions
     {
         const int TileSize = 16;
         const string WaterShader = "Last/MapWaterOpaqueTileShader", PlainShader = "Last/MapOpaqueTileShader";
-        sealed record Redirected(MapTileUVData Tile, int NativeId, int SnesId, Il2CppReferenceArray<TileMapTileAnimData> Frames, int Cell);
+        sealed record Redirected(MapTileUVData Tile, int NativeId, int SnesId, Il2CppReferenceArray<TileMapTileAnimData> Frames, int Cell, IntPtr Data);
         sealed record Binding(Material Material, Texture Source, Texture2D Replacement, SnesTileRom.Atlas Patch, IntPtr? LayerData);
         sealed record Loaded(SnesTileRom.Table Table, byte[] Rom, SnesTileRom.Art Art, string Status);
 
@@ -53,7 +53,10 @@ namespace BattleOptions
         static readonly Dictionary<(IntPtr Frames, int Id), Il2CppReferenceArray<TileMapTileAnimData>> stills = new();
         static readonly HashSet<SnesTileRom.Atlas> mismatched = new();     // this map's layout is not the table's
         static readonly HashSet<IntPtr> redirectedLayerData = new();
-        static readonly HashSet<int> redirectedMeshes = new();
+        // mesh -> the tile data it was last redirected and redrawn for (the game gives a mesh other data at times)
+        static readonly Dictionary<int, IntPtr> redirectedMeshes = new();
+        // a texture's layer -> the tile data redirected for it last: other data for that layer has replaced it
+        static readonly Dictionary<(SnesTileRom.Atlas Atlas, string Layer), IntPtr> layerData = new();
         static readonly List<Redirected> redirected = new();
         // Cells where an event plays the tile of one layer (a door, a chest): every layer keeps its own tile there.
         static readonly HashSet<int> held = new();
@@ -173,6 +176,7 @@ namespace BattleOptions
                 {
                     dressAt = now + (now < dressFastUntil ? .1f : 1f);
                     Dress();
+                    if (!applied) Verify();
                 }
                 Animate();
             }
@@ -301,10 +305,17 @@ namespace BattleOptions
         {
             var data = layer.LayerData;
             string layerName = data?.LayerName;
-            if (layerName == null || !atlas.Cells.TryGetValue(layerName, out var edits) || edits.Length == 0 ||
-                !redirectedMeshes.Add(layer.GetInstanceID())) return;
+            if (layerName == null || !atlas.Cells.TryGetValue(layerName, out var edits) || edits.Length == 0) return;
             var tiles = data.MapTileUvDatas;
             if (tiles == null) return;
+            int mesh = layer.GetInstanceID();
+            if (redirectedMeshes.TryGetValue(mesh, out var done) && done == tiles.Pointer) return;
+            // Other tile data than this layer had, or data that only looks known: see Drop.
+            var key = (atlas, layerName);
+            if (layerData.TryGetValue(key, out var old) && old != tiles.Pointer && !InUse(old)) Drop(old);
+            if (redirectedLayerData.Contains(tiles.Pointer) && Lost(tiles, edits)) Drop(tiles.Pointer);
+            layerData[key] = tiles.Pointer;
+            redirectedMeshes[mesh] = tiles.Pointer;
             if (redirectedLayerData.Add(tiles.Pointer))
             {
                 int previous = redirected.Count;
@@ -379,14 +390,85 @@ namespace BattleOptions
                         if (frames != null) tile.tileAnimDatas = Still(frames, edits[i + 2]);
                     }
                     tile.tileId = edits[i + 2];
-                    redirected.Add(new Redirected(tile, edits[i + 1], edits[i + 2], frames, edits[i]));
+                    redirected.Add(new Redirected(tile, edits[i + 1], edits[i + 2], frames, edits[i], tiles.Pointer));
                 }
                 if (undone)
-                    foreach (int id in redirectedMeshes)
+                    foreach (int id in redirectedMeshes.Keys)
                         if (id != layer.GetInstanceID() && layers.TryGetValue(id, out var other) && other != null) Refresh(other);
                 Kit.Info($"[snes tiles] map {mapId} {layerName}: {redirected.Count - previous} of {edits.Length / 3} cells redirected in {clock.Elapsed.TotalMilliseconds:0.0} ms");
             }
             Refresh(layer);
+        }
+
+        // The game makes a map's tile data anew now and then (the world's, each time the airship lands) and
+        // gives it to the meshes it has. The new data holds the PR's tile ids, and under the SNES texture those
+        // point at other pictures: the map is a jumble of tiles. So a mesh is done only for the data it was
+        // redirected for, and the data a layer had before is let go of here: what is left of its redirects is
+        // undone (the game may keep it and bring it back), and the meshes drawn for it come back for their
+        // cells and a redraw.
+        static void Drop(IntPtr data)
+        {
+            int cells = redirected.RemoveAll(entry =>
+            {
+                if (entry.Data != data) return false;
+                if (entry.Tile.TileId == entry.SnesId) entry.Tile.tileId = entry.NativeId;
+                if (entry.Frames != null) entry.Tile.tileAnimDatas = entry.Frames;
+                return true;
+            });
+            redirectedLayerData.Remove(data);
+            foreach (int id in new List<int>(redirectedMeshes.Keys))
+                if (redirectedMeshes[id] == data) redirectedMeshes.Remove(id);
+            foreach (var key in new List<(SnesTileRom.Atlas, string)>(layerData.Keys))
+                if (layerData[key] == data) layerData.Remove(key);
+            dirty = true;
+            Kit.Info($"[snes tiles] map {mapId}: the game made a layer's tiles anew ({cells} redirects let go)");
+        }
+
+        static bool InUse(IntPtr data)
+        {
+            foreach (var layer in layers.Values)
+                if (layer != null && layer.LayerData?.MapTileUvDatas?.Pointer == data) return true;
+            return false;
+        }
+
+        // Tile data is known by its address, and new data may sit where data now gone was. So what counts as
+        // redirected is looked at again, about sixty-four of its cells: most of them holding the PR's tile
+        // where a SNES one was put says it is other data, or that the game put its own tiles back.
+        static bool Lost(Il2CppReferenceArray<MapTileUVData> tiles, int[] edits)
+        {
+            var (ours, native) = Standing(tiles, edits, Math.Max(1, edits.Length / 3 / 64));
+            return native > ours;
+        }
+
+        // That look, about once a second, at everything redirected: data whose cells are the PR's again, data
+        // no mesh draws that its layer has other data for, and a mesh that has not had its turn with its data.
+        static void Verify()
+        {
+            if (redirectedLayerData.Count == 0 && bindings.Count == 0) return;
+            var drawn = new Dictionary<IntPtr, (Il2CppReferenceArray<MapTileUVData> Tiles, int[] Edits)>();
+            foreach (var (id, layer) in layers)
+            {
+                if (layer == null) continue;
+                var data = layer.LayerData;
+                var tiles = data?.MapTileUvDatas;
+                if (tiles == null) continue;
+                if (!drawn.TryGetValue(tiles.Pointer, out var use))
+                {
+                    int[] edits = null;
+                    var material = layer.meshRenderer?.sharedMaterial;
+                    if (material != null && bindings.TryGetValue(material.GetInstanceID(), out var binding))
+                        binding.Patch.Cells.TryGetValue(data.LayerName ?? "", out edits);
+                    drawn[tiles.Pointer] = use = (tiles, edits);
+                }
+                if (use.Edits != null && use.Edits.Length > 0 && !(redirectedMeshes.TryGetValue(id, out var done) && done == tiles.Pointer))
+                    dirty = true;
+            }
+            foreach (var data in new List<IntPtr>(redirectedLayerData))
+                if (drawn.TryGetValue(data, out var use))
+                {
+                    if (use.Edits != null && use.Edits.Length > 0 && Lost(use.Tiles, use.Edits)) Drop(data);
+                }
+                else if (!layerData.ContainsValue(data)) Drop(data);
         }
 
         // The frames of a cell the PR animates, all showing one tile: the cell keeps its timing and the
@@ -420,18 +502,19 @@ namespace BattleOptions
         static void RestoreCells()
         {
             if (redirectedMeshes.Count == 0) return;
-            foreach (var (tile, nativeId, snesId, frames, _) in redirected)
+            foreach (var (tile, nativeId, snesId, frames, _, _) in redirected)
             {
                 if (tile.TileId == snesId) tile.tileId = nativeId;
                 if (frames != null) tile.tileAnimDatas = frames;
             }
             redirected.Clear();
             stills.Clear();
-            foreach (int id in redirectedMeshes)
+            foreach (int id in redirectedMeshes.Keys)
                 if (layers.TryGetValue(id, out var layer) && layer != null)
                     Refresh(layer);
             redirectedLayerData.Clear();
             redirectedMeshes.Clear();
+            layerData.Clear();
             held.Clear();
         }
 
@@ -688,6 +771,7 @@ namespace BattleOptions
                 if (args[1] == "redo") dirty = true;
                 if (args[1] == "dump" && args.Length > 2) return Dump(args[2]);
                 if (args[1] == "mesh") return DescribeMeshes();
+                if (args[1] == "drawn") return CheckMeshes();
                 if (args[1] == "anim") return DescribeAnimations();
                 if (args[1] == "effects") return DescribeEffects();
             }
@@ -788,6 +872,88 @@ namespace BattleOptions
                 text.Append(" || ");
             }
             return text.ToString();
+        }
+
+        // Is every layer mesh drawing the tile its cell holds now? Per map renderer of the game and per layer:
+        // the quads whose UVs are not the game's own for the tile in the view cell the renderer has there
+        // (cells the game animates are passed over: their frame is the clock's). A mesh drawn from another
+        // list of view cells than its renderer's shows up here, and on screen as a jumble of tiles.
+        static string CheckMeshes()
+        {
+            var text = new System.Text.StringBuilder();
+            int total = 0, off = 0;
+            foreach (var renderer in Object.FindObjectsOfType<Last.Map.Renderer.BaseMapRenderer>())
+            {
+#if FF6_BUILD
+                var view = renderer == null ? null : renderer.cellArray;
+#else
+                var view = renderer == null ? null : renderer.cellList;
+#endif
+                var meshes = renderer == null ? null : renderer.mainBGLayerMeshList;
+                if (view == null || meshes == null) continue;
+                for (int n = 0; n < meshes.Count; n++)
+                {
+                    var layer = meshes[n];
+                    if (layer == null || !layer.gameObject.activeInHierarchy) continue;
+                    var tiles = layer.LayerData?.MapTileUvDatas;
+                    var uvTable = layer.mapTileGroupData?.TexUVTable;
+                    var drawn = layer.mesh == null ? null : layer.mesh.uv;
+                    var own = layer.cellList;
+                    if (tiles == null || uvTable == null || drawn == null) continue;
+                    int quads = Math.Min(view.Length, drawn.Length / 4), wrong = 0, otherCells = 0;
+                    for (int i = 0; i < quads; i++)
+                    {
+                        int cell = view[i];
+                        if (own != null && i < own.Length && own[i] != cell) otherCells++;
+                        var tile = cell >= 0 && cell < tiles.Length ? tiles[cell] : null;
+                        if (tile == null || tile.TileId <= 0 || tile.IsExistAnimation) continue;
+                        var entry = tile.TileId < uvTable.Length ? uvTable[tile.TileId] : null;
+                        if (entry == null) continue;
+                        for (int k = 0; k < 4 && k < entry.Length; k++)
+                            if (Mathf.Abs(drawn[4 * i + k].x - entry[k].x) > 1e-4f || Mathf.Abs(drawn[4 * i + k].y - entry[k].y) > 1e-4f)
+                            {
+                                wrong++;
+                                break;
+                            }
+                    }
+                    total++;
+                    if (wrong > 0) off++;
+                    text.Append($" | {renderer.gameObject.name}/{layer.gameObject.name}: {wrong} of {quads} quads off; view cells {view.Length}, " +
+                                $"the mesh's own {(own == null ? -1 : own.Length)} ({otherCells} others), uv {drawn.Length}");
+                }
+            }
+            // and do the cells still hold the tiles they were redirected to?
+            var looked = new HashSet<IntPtr>();
+            foreach (var layer in layers.Values)
+            {
+                if (layer == null) continue;
+                var material = layer.meshRenderer?.sharedMaterial;
+                var data = layer.LayerData;
+                var tiles = data?.MapTileUvDatas;
+                if (material == null || tiles == null || !bindings.TryGetValue(material.GetInstanceID(), out var binding) ||
+                    !binding.Patch.Cells.TryGetValue(data.LayerName ?? "", out var edits) || !looked.Add(tiles.Pointer)) continue;
+                var (ours, native) = Standing(tiles, edits, 1);
+                total++;
+                if (native > 0) off++;
+                text.Append($" | {data.LayerName}: {ours} cells hold their SNES tile, {native} the PR's again");
+            }
+            return $"SNES tiles drawn: {off} of {total} layers off{text}";
+        }
+
+        // Of every step-th cell the table redirects on a layer (the held ones aside): how many hold the
+        // SNES picture's tile, and how many the PR's own.
+        static (int Ours, int Native) Standing(Il2CppReferenceArray<MapTileUVData> tiles, int[] edits, int step)
+        {
+            int ours = 0, native = 0;
+            for (int i = 0; i + 2 < edits.Length; i += 3 * step)
+            {
+                if (edits[i] >= tiles.Length || held.Contains(edits[i]) || edits[i + 1] == edits[i + 2]) continue;
+                var tile = tiles[edits[i]];
+                int id = tile == null ? 0 : tile.TileId;
+                if (id == edits[i + 2]) ours++;
+                else if (id == edits[i + 1]) native++;
+            }
+            return (ours, native);
         }
 
         // How the game holds each layer's cells: empty ones, animated ones (how many frames, how long,
