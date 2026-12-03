@@ -10,9 +10,10 @@ using Object = UnityEngine.Object;
 
 namespace BattleOptions
 {
-    // SNES tiles on field and world maps, drawn from the player's own SNES ROM. snes_tiles.bin (made by
-    // tools/snes_tile_retile.py, no art in it) names the SNES tile each cell of a PR map shows.
-    // For the map on screen: each named tile is drawn from the ROM (SnesTileRom) into a spare slot of
+    // SNES tiles on field and world maps. snes_tiles.bin (made by tools/snes_tile_retile.py, no art
+    // in it) names the SNES tile each cell of a PR map shows; snes_tiles_art.bin beside it holds the
+    // tiles, so no ROM is needed (without that file a SNES ROM in BepInEx/BattleOptions is read instead).
+    // For the map on screen: each named tile is drawn (SnesTileRom) into a spare slot of
     // a copy of the map's texture, and the cell is pointed at that slot on whichever layer holds it.
     // The PR still decides which layers are above the player. Its water cells go blank and the SNES
     // picture is drawn under them; a cell it animates (a torch, a waterfall) shows the SNES picture
@@ -31,7 +32,7 @@ namespace BattleOptions
         const string WaterShader = "Last/MapWaterOpaqueTileShader", PlainShader = "Last/MapOpaqueTileShader";
         sealed record Redirected(MapTileUVData Tile, int NativeId, int SnesId, Il2CppReferenceArray<TileMapTileAnimData> Frames, int Cell);
         sealed record Binding(Material Material, Texture Source, Texture2D Replacement, SnesTileRom.Atlas Patch, IntPtr? LayerData);
-        sealed record Loaded(SnesTileRom.Table Table, byte[] Rom, string Status);
+        sealed record Loaded(SnesTileRom.Table Table, byte[] Rom, SnesTileRom.Art Art, string Status);
 
         // The moving pictures of one replacement texture: each frame of each is written over the picture's
         // slot when its turn comes. (Not Graphics.CopyTexture: it scales a region by the texture quality
@@ -66,14 +67,16 @@ namespace BattleOptions
         static Task<Loaded> loading;
         static SnesTileRom.Table table;
         static byte[] rom;
+        static SnesTileRom.Art art;
         static bool enabled, dirty, showPr;
         static string status = "not loaded";
         static int mapId = -1;
 
-        // The row is offered when the table is installed and some SNES ROM is beside it; whether the
-        // ROM is the right one is checked when the option is first turned on.
+        // The row is offered when the table is installed with its tile art, or with some SNES ROM to
+        // draw from; whether the ROM is the right one is checked when the option is first turned on.
         internal static bool Offered(string folder, string romFolder) =>
-            File.Exists(Path.Combine(folder, SnesTileRom.TableName)) && RomFiles(romFolder).Count > 0;
+            File.Exists(Path.Combine(folder, SnesTileRom.TableName)) &&
+            (File.Exists(Path.Combine(folder, SnesTileRom.ArtName)) || RomFiles(romFolder).Count > 0);
 
         static List<string> RomFiles(string romFolder)
         {
@@ -150,6 +153,7 @@ namespace BattleOptions
                 Kit.Info($"[snes tiles] {status}");
                 table = loaded.Table ?? new SnesTileRom.Table { Atlases = new Dictionary<string, SnesTileRom.Atlas>() };
                 rom = loaded.Rom;
+                art = loaded.Art;
                 dirty = true;
             }
             int nextMap = MapScripts.MapId;
@@ -189,28 +193,42 @@ namespace BattleOptions
             }
         }
 
-        // The table and the first ROM beside it that is the game the table was made from.
+        // The table and its tile art, or without the art the first ROM that is the game the table was made from.
         static Loaded Load(string folder, string romFolder)
         {
             try
             {
                 var path = Path.Combine(folder, SnesTileRom.TableName);
-                if (!File.Exists(path)) return new Loaded(null, null, $"no {SnesTileRom.TableName} in {folder}");
+                if (!File.Exists(path)) return new Loaded(null, null, null, $"no {SnesTileRom.TableName} in {folder}");
                 var read = SnesTileRom.Read(path);
-                if (read.Game != (int)Game.Current) return new Loaded(null, null, $"{SnesTileRom.TableName} is for FF{read.Game}");
+                if (read.Game != (int)Game.Current) return new Loaded(null, null, null, $"{SnesTileRom.TableName} is for FF{read.Game}");
+                var artPath = Path.Combine(folder, SnesTileRom.ArtName);
+                string artFault = null;
+                if (File.Exists(artPath))
+                {
+                    try
+                    {
+                        var bundled = SnesTileRom.ReadArt(artPath);
+                        if (SnesTileRom.Matches(read, bundled))
+                            return new Loaded(read, null, bundled, $"{read.Atlases.Count} texture atlases ready (bundled tiles)");
+                        artFault = $"{SnesTileRom.ArtName} is not this tile table's art";
+                    }
+                    catch (Exception e) when (e is IOException || e is InvalidDataException) { artFault = $"{SnesTileRom.ArtName}: {e.Message}"; }
+                }
                 var files = RomFiles(romFolder);
                 foreach (var file in files)
                 {
                     var image = SnesTileRom.Unheadered(File.ReadAllBytes(file));
                     if (SnesTileRom.Matches(read, image))
-                        return new Loaded(read, image, $"{read.Atlases.Count} texture atlases ready (ROM {Path.GetFileName(file)})");
+                        return new Loaded(read, image, null, $"{read.Atlases.Count} texture atlases ready (ROM {Path.GetFileName(file)})");
                 }
-                return new Loaded(null, null, files.Count == 0 ? $"no SNES ROM in {romFolder}"
+                if (artFault != null && files.Count == 0) return new Loaded(null, null, null, artFault);
+                return new Loaded(null, null, null, files.Count == 0 ? $"no {SnesTileRom.ArtName} in {folder}"
                     : $"none of the {files.Count} ROM files in {romFolder} is the game the tile table was made from");
             }
             catch (Exception e)
             {
-                return new Loaded(null, null, $"failed to load: {e.Message}");
+                return new Loaded(null, null, null, $"failed to load: {e.Message}");
             }
         }
 
@@ -275,10 +293,10 @@ namespace BattleOptions
             Object.Destroy(replacement);
         }
 
-        // This map's part of the table for a texture, if the ROM draws every look it names.
+        // This map's part of the table for a texture, if every look it names can be drawn.
         static SnesTileRom.Atlas AtlasFor(Texture source)
         {
-            if (source == null || table == null || rom == null) return null;
+            if (source == null || table == null || (rom == null && art == null)) return null;
             if (!table.Atlases.TryGetValue($"{source.name}#{mapId}", out var atlas) ||
                 source.width != atlas.Width || source.height != atlas.Height || mismatched.Contains(atlas)) return null;
             if (!usable.TryGetValue(atlas, out bool ok))
@@ -287,7 +305,7 @@ namespace BattleOptions
                 foreach (var picture in atlas.Pictures)
                     if (picture.Kind != SnesTileRom.Blank && LookFor(picture.Look) == null) { ok = false; break; }
                 usable[atlas] = ok;
-                if (!ok) Kit.Warn($"[snes tiles] {source.name} on map {mapId}: this ROM's tiles differ from the table's; the map keeps its own tiles");
+                if (!ok) Kit.Warn($"[snes tiles] {source.name} on map {mapId}: {(art != null ? "the bundled tiles are damaged" : "this ROM's tiles differ from the table's")}; the map keeps its own tiles");
             }
             return ok ? atlas : null;
         }
@@ -295,7 +313,7 @@ namespace BattleOptions
         static SnesTileRom.Look LookFor(int index)
         {
             if (!looks.TryGetValue(index, out var look))
-                looks[index] = look = SnesTileRom.Draw(table, rom, index);
+                looks[index] = look = art != null ? SnesTileRom.Baked(table, art, index) : SnesTileRom.Draw(table, rom, index);
             return look;
         }
 
