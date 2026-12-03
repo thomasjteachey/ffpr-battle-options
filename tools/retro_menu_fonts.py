@@ -10,8 +10,11 @@ into retro-fonts.bundle (see Fonts/README.md). Players never run it and never ne
 Each font is the menu font as the console stores it: 8x8 tiles indexed by the game's text code. On the
 SNES (2bpp) colour 3 is the letter and colour 2 its drop shadow; on the NES the letter is the first
 plane. Only the letter pixels become the outline, because the Pixel Remaster draws its own shadow.
-Every glyph gets the same 8-pixel cell, as on the console. One pixel is 256 font units and the em is
-8 pixels, the scale of the FontStruct faces these replaced, so labels keep their size.
+The pixels are the console's; the spacing is not. The consoles give every character an 8-pixel cell,
+but the Pixel Remaster's menus are laid out for proportional text (a fixed cell runs "Lv. 10" into
+"Next Level in"), so each glyph is spaced like the FontStruct faces these replaced: its own width plus
+one pixel, and 3 pixels for a space. One pixel is 256 font units and the em is 8 pixels, the same scale
+as those faces, so labels keep their size.
 
 Games whose letters are the same tiles share a font. FF V's English (RPGe) menu letters and digits are
 FF III (USA)'s, and FF II's English patch has FF I's: those fonts are built from the official release,
@@ -27,6 +30,7 @@ ROOT = Path(__file__).resolve().parents[1]
 FONTS = ROOT / "plugin" / "BattleOptionsPlugin" / "Fonts"
 PX = 256
 CELL = 8
+SPACE = 3          # pixels, as the FontStruct faces
 
 UPPER = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 LOWER = UPPER.lower()
@@ -106,8 +110,16 @@ def glyphs(game, rom):
     return out
 
 
+def columns(pixels):
+    """The first and last columns with ink."""
+    used = [x for x in range(CELL) if any(row[x] for row in pixels)]
+    return used[0], used[-1]
+
+
 def outline(pixels, baseline):
-    """One rectangle per horizontal run of pixels, rows counted down from the top of the cell."""
+    """One rectangle per horizontal run of pixels, rows counted down from the top of the cell, the glyph
+    moved left to its first column of ink."""
+    left = columns(pixels)[0]
     pen = TTGlyphPen(None)
     for y, row in enumerate(pixels):
         x = 0
@@ -119,13 +131,19 @@ def outline(pixels, baseline):
             while end < CELL and row[end]:
                 end += 1
             top, bottom = (baseline - y) * PX, (baseline - y - 1) * PX
-            pen.moveTo((x * PX, bottom))
-            pen.lineTo((x * PX, top))
-            pen.lineTo((end * PX, top))
-            pen.lineTo((end * PX, bottom))
+            pen.moveTo(((x - left) * PX, bottom))
+            pen.lineTo(((x - left) * PX, top))
+            pen.lineTo(((end - left) * PX, top))
+            pen.lineTo(((end - left) * PX, bottom))
             pen.closePath()
             x = end
     return pen.glyph()
+
+
+def advance(pixels):
+    """The glyph's width plus one pixel of space, as the FontStruct faces were spaced."""
+    left, right = columns(pixels)
+    return (right - left + 2) * PX
 
 
 def write(stem, name, description, pixels):
@@ -142,14 +160,15 @@ def write(stem, name, description, pixels):
     fb.setupGlyphOrder(order)
     fb.setupCharacterMap({ord(" "): "space", 0xA0: "space", **{ord(ch): names[ch] for ch in pixels}})
     fb.setupGlyf(shapes)
-    fb.setupHorizontalMetrics({glyph: (CELL * PX, 0) for glyph in order})
+    fb.setupHorizontalMetrics({".notdef": (SPACE * PX, 0), "space": (SPACE * PX, 0),
+                               **{names[ch]: (advance(p), 0) for ch, p in pixels.items()}})
     fb.setupHorizontalHeader(ascent=11 * PX, descent=-3 * PX)                 # as the FontStruct faces
     fb.setupOS2(sTypoAscender=7 * PX, sTypoDescender=-PX, sTypoLineGap=0, usWinAscent=11 * PX,
                 usWinDescent=3 * PX, sxHeight=5 * PX, sCapHeight=7 * PX, achVendID="NONE")
     fb.setupNameTable({"familyName": name, "styleName": "Regular", "uniqueFontIdentifier": f"{name} Regular",
                        "fullName": name, "psName": name.replace(" ", ""), "version": "Version 1.000",
                        "description": description})
-    fb.setupPost(isFixedPitch=1)
+    fb.setupPost()
     fb.setupHead(unitsPerEm=CELL * PX)
     out = FONTS / f"{stem}.ttf"
     fb.save(out)
