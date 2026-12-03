@@ -63,7 +63,12 @@ namespace BattleOptions
                     foreach (var f in Sorted(e.GetProperty("frames")))
                     {
                         int w = f.Value[1].GetInt32(), h = f.Value[2].GetInt32();
-                        idx[f.Name] = (Frame(tiles, specs[f.Value[0].GetInt32()], poses, w, h), w, h);
+                        var spec = specs[f.Value[0].GetInt32()];
+                        // A walker's pose its sheet holds only part of is not drawn, and the frame stays the PR's
+                        // like one with no SNES pose. The townsfolk's sheets end before the tiles of raised hands,
+                        // a bowed head or closed eyes: Narshe's old man bowed as a pair of feet.
+                        if (!objects && !Whole(tiles, spec, poses)) continue;
+                        idx[f.Name] = (Frame(tiles, spec, poses, w, h), w, h);
                     }
                     if (objects) ObjectFrames(idx);
                     var names = new List<string>(idx.Keys);
@@ -293,6 +298,15 @@ namespace BattleOptions
                 for (int x = sh[0].GetInt32(); x < sh[1].GetInt32(); x++)
                     if (outPx[(h - 1) * w + x] == 0) outPx[(h - 1) * w + x] = 1;
             return outPx;
+        }
+
+        // every tile of the frame's pose is in the sheet (tools/snes_art.py whole())
+        static bool Whole(byte[][] tiles, JsonElement spec, JsonElement poses)
+        {
+            var pose = poses.GetProperty(spec.GetProperty("pose").GetInt32().ToString());
+            foreach (var t in pose.GetProperty("tiles").EnumerateArray())
+                if (t.GetInt32() >= tiles.Length) return false;
+            return true;
         }
 
         static int FloorDiv(int a, int b) => (int)Math.Floor(a / (double)b);
