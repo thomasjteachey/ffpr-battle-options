@@ -27,7 +27,7 @@ namespace BattleOptions
     {
         const int TileSize = 16;
         const string WaterShader = "Last/MapWaterOpaqueTileShader", PlainShader = "Last/MapOpaqueTileShader";
-        sealed record Redirected(MapTileUVData Tile, int NativeId, int SnesId, Il2CppReferenceArray<TileMapTileAnimData> Frames);
+        sealed record Redirected(MapTileUVData Tile, int NativeId, int SnesId, Il2CppReferenceArray<TileMapTileAnimData> Frames, int Cell);
         sealed record Binding(Material Material, Texture Source, Texture2D Replacement, SnesTileRom.Atlas Patch, IntPtr? LayerData);
         sealed record Loaded(SnesTileRom.Table Table, byte[] Rom, string Status);
 
@@ -52,6 +52,8 @@ namespace BattleOptions
         static readonly HashSet<IntPtr> redirectedLayerData = new();
         static readonly HashSet<int> redirectedMeshes = new();
         static readonly List<Redirected> redirected = new();
+        // Cells where an event plays the tile of one layer (a door, a chest): every layer keeps its own tile there.
+        static readonly HashSet<int> held = new();
         static readonly Dictionary<int, SnesTileRom.Look> looks = new();          // null: the ROM draws it differently
         static readonly Dictionary<SnesTileRom.Atlas, bool> usable = new();
         static readonly Dictionary<int, (Material Material, Shader Shader)> plained = new();   // material -> its water shader
@@ -155,6 +157,7 @@ namespace BattleOptions
                 ShowEffects();
                 mapId = nextMap;
                 mismatched.Clear();
+                held.Clear();
                 looks.Clear();
                 dirty = true;
             }
@@ -324,21 +327,45 @@ namespace BattleOptions
                     dirty = true;
                     return;
                 }
+                // A door or a chest: an event plays its tile, so it keeps the PR's. A cell is one picture across
+                // its layers (the table may have put the SNES picture on another layer and blanked this one), so
+                // every layer keeps its own tile there, also a layer that was redirected before this one came.
+                int heldBefore = held.Count;
                 for (int i = 0; i < edits.Length; i += 3)
                 {
                     if (edits[i] >= tiles.Length) continue;
+                    var tile = tiles[edits[i]];
+                    if (tile != null && tile.TileId == edits[i + 1] && tile.IsExistAnimation && tile.isTrigger) held.Add(edits[i]);
+                }
+                bool undone = false;
+                if (held.Count > heldBefore)
+                    for (int n = redirected.Count - 1; n >= 0; n--)
+                    {
+                        var entry = redirected[n];
+                        if (!held.Contains(entry.Cell)) continue;
+                        if (entry.Tile.TileId == entry.SnesId) entry.Tile.tileId = entry.NativeId;
+                        if (entry.Frames != null) entry.Tile.tileAnimDatas = entry.Frames;
+                        redirected.RemoveAt(n);
+                        undone = true;
+                    }
+                previous = redirected.Count;
+                for (int i = 0; i < edits.Length; i += 3)
+                {
+                    if (edits[i] >= tiles.Length || held.Contains(edits[i])) continue;
                     var tile = tiles[edits[i]];
                     if (tile == null || tile.TileId != edits[i + 1]) continue;
                     Il2CppReferenceArray<TileMapTileAnimData> frames = null;
                     if (tile.IsExistAnimation)
                     {
-                        if (tile.isTrigger) continue;          // a door or a chest: an event plays it
                         frames = tile.tileAnimDatas;
                         if (frames != null) tile.tileAnimDatas = Still(frames, edits[i + 2]);
                     }
                     tile.tileId = edits[i + 2];
-                    redirected.Add(new Redirected(tile, edits[i + 1], edits[i + 2], frames));
+                    redirected.Add(new Redirected(tile, edits[i + 1], edits[i + 2], frames, edits[i]));
                 }
+                if (undone)
+                    foreach (int id in redirectedMeshes)
+                        if (id != layer.GetInstanceID() && layers.TryGetValue(id, out var other) && other != null) Refresh(other);
                 Kit.Info($"[snes tiles] map {mapId} {layerName}: {redirected.Count - previous} of {edits.Length / 3} cells redirected in {clock.Elapsed.TotalMilliseconds:0.0} ms");
             }
             Refresh(layer);
@@ -356,17 +383,26 @@ namespace BattleOptions
             return stills[key] = still;
         }
 
-        // The game's own redraw of the cells in view (it runs this whenever the view moves).
+        // The game's own redraw of the cells in view (it runs this whenever the view moves). A layer that is
+        // still being set up, or is on its way out with its map, has no view to redraw and throws: it draws
+        // its cells itself when it is ready, and the other layers must still get their turn.
         static void Refresh(MapLayerMesh layer)
         {
-            var cells = layer.cellList;
-            if (cells != null) layer.UpdateScroll(cells);
+            try
+            {
+                var cells = layer.cellList;
+                if (cells != null) layer.UpdateScroll(cells);
+            }
+            catch (Exception e)
+            {
+                Kit.Info($"[snes tiles] a layer was not redrawn ({e.GetType().Name}); it redraws itself when the view moves");
+            }
         }
 
         static void RestoreCells()
         {
             if (redirectedMeshes.Count == 0) return;
-            foreach (var (tile, nativeId, snesId, frames) in redirected)
+            foreach (var (tile, nativeId, snesId, frames, _) in redirected)
             {
                 if (tile.TileId == snesId) tile.tileId = nativeId;
                 if (frames != null) tile.tileAnimDatas = frames;
@@ -378,6 +414,7 @@ namespace BattleOptions
                     Refresh(layer);
             redirectedLayerData.Clear();
             redirectedMeshes.Clear();
+            held.Clear();
         }
 
         static Texture2D MakeTexture(Texture source, SnesTileRom.Atlas patch)
@@ -649,7 +686,7 @@ namespace BattleOptions
             return $"SNES tiles: {status}; enabled {enabled}; map {MapScripts.MapId}; {bindings.Count} materials replaced; " +
                    $"{redirected.Count} cells redirected ({still} the PR animates); {moving} moving pictures; " +
                    $"{hiddenEffects.Count} PR effects hidden; {plained.Count} layers without water highlights; " +
-                   $"{(mismatched.Count > 0 ? "layout differs from the table's; " : "")}textures [{string.Join(", ", names)}]";
+                   $"{(enabled && mismatched.Count > 0 ? "layout differs from the table's; " : "")}textures [{string.Join(", ", names)}]";
         }
 
         // What the map is drawing right now: every layer's tile id per cell, and each texture in use
@@ -662,7 +699,8 @@ namespace BattleOptions
             var text = new System.Text.StringBuilder();
             text.Append("{\"map\":").Append(MapScripts.MapId).Append(",\"enabled\":").Append(enabled ? "true" : "false")
                 .Append(",\"effects_hidden\":").Append(hiddenEffects.Count).Append(",\"plain_water\":").Append(plained.Count)
-                .Append(",\"layers\":[");
+                .Append(",\"layout_differs\":").Append(enabled && mismatched.Count > 0 ? "true" : "false")
+                .Append(",\"held\":[").Append(string.Join(",", held)).Append("],\"layers\":[");
             var saved = new HashSet<int>();
             int count = 0;
             foreach (var layer in layers.Values)
