@@ -72,21 +72,11 @@ namespace BattleOptions
         static string status = "not loaded";
         static int mapId = -1;
 
-        // The row is offered when the table is installed with its tile art, or with some SNES ROM to
-        // draw from; whether the ROM is the right one is checked when the option is first turned on.
-        internal static bool Offered(string folder, string romFolder) =>
+        // The row is offered when the table is installed with its tile art (both come with the mod;
+        // no ROM is ever read).
+        internal static bool Offered(string folder) =>
             File.Exists(Path.Combine(folder, SnesTileRom.TableName)) &&
-            (File.Exists(Path.Combine(folder, SnesTileRom.ArtName)) || RomFiles(romFolder).Count > 0);
-
-        static List<string> RomFiles(string romFolder)
-        {
-            var files = new List<string>();
-            if (!Directory.Exists(romFolder)) return files;
-            foreach (var pattern in new[] { "*.sfc", "*.smc" })
-                foreach (var file in Directory.GetFiles(romFolder, pattern))
-                    if (new FileInfo(file).Length <= (8 << 20) + 0x200) files.Add(file);
-            return files;
-        }
+            File.Exists(Path.Combine(folder, SnesTileRom.ArtName));
 
         internal static void Install(Harmony h)
         {
@@ -134,7 +124,7 @@ namespace BattleOptions
             if (__instance != null && layers.Remove(__instance.GetInstanceID())) dirty = true;
         }
 
-        internal static void Update(bool setting, string folder, string romFolder)
+        internal static void Update(bool setting, string folder)
         {
             bool wanted = setting && !showPr;
             if (enabled != wanted)
@@ -146,7 +136,7 @@ namespace BattleOptions
             if (!enabled) return;
             if (table == null)
             {
-                if (loading == null) loading = Task.Run(() => Load(folder, romFolder));
+                if (loading == null) loading = Task.Run(() => Load(folder));
                 if (!loading.IsCompleted) return;
                 var loaded = loading.Result;
                 status = loaded.Status;
@@ -193,8 +183,8 @@ namespace BattleOptions
             }
         }
 
-        // The table and its tile art, or without the art the first ROM that is the game the table was made from.
-        static Loaded Load(string folder, string romFolder)
+        // The table and its tile art.
+        static Loaded Load(string folder)
         {
             try
             {
@@ -203,28 +193,18 @@ namespace BattleOptions
                 var read = SnesTileRom.Read(path);
                 if (read.Game != (int)Game.Current) return new Loaded(null, null, null, $"{SnesTileRom.TableName} is for FF{read.Game}");
                 var artPath = Path.Combine(folder, SnesTileRom.ArtName);
-                string artFault = null;
-                if (File.Exists(artPath))
+                if (!File.Exists(artPath)) return new Loaded(null, null, null, $"no {SnesTileRom.ArtName} in {folder}");
+                try
                 {
-                    try
-                    {
-                        var bundled = SnesTileRom.ReadArt(artPath);
-                        if (SnesTileRom.Matches(read, bundled))
-                            return new Loaded(read, null, bundled, $"{read.Atlases.Count} texture atlases ready (bundled tiles)");
-                        artFault = $"{SnesTileRom.ArtName} is not this tile table's art";
-                    }
-                    catch (Exception e) when (e is IOException || e is InvalidDataException) { artFault = $"{SnesTileRom.ArtName}: {e.Message}"; }
+                    var bundled = SnesTileRom.ReadArt(artPath);
+                    if (SnesTileRom.Matches(read, bundled))
+                        return new Loaded(read, null, bundled, $"{read.Atlases.Count} texture atlases ready (bundled tiles)");
+                    return new Loaded(null, null, null, $"{SnesTileRom.ArtName} is not this tile table's art");
                 }
-                var files = RomFiles(romFolder);
-                foreach (var file in files)
+                catch (Exception e) when (e is IOException || e is InvalidDataException)
                 {
-                    var image = SnesTileRom.Unheadered(File.ReadAllBytes(file));
-                    if (SnesTileRom.Matches(read, image))
-                        return new Loaded(read, image, null, $"{read.Atlases.Count} texture atlases ready (ROM {Path.GetFileName(file)})");
+                    return new Loaded(null, null, null, $"{SnesTileRom.ArtName}: {e.Message}");
                 }
-                if (artFault != null && files.Count == 0) return new Loaded(null, null, null, artFault);
-                return new Loaded(null, null, null, files.Count == 0 ? $"no {SnesTileRom.ArtName} in {folder}"
-                    : $"none of the {files.Count} ROM files in {romFolder} is the game the tile table was made from");
             }
             catch (Exception e)
             {
