@@ -142,6 +142,8 @@ namespace BattleOptions
         internal static string SnesTilesName => $"{GameFeatures.ArtSystem} Tiles";
         internal static string SnesBackgroundsName => $"{GameFeatures.ArtSystem} Battle Backgrounds";
         internal const string InterfaceStyleName = "Interface Style";
+        internal const string ExtraOptionsName = "Extra Options";
+        internal const string ExtraOptionsHelp = "Open the Extra Options mod's settings: battle displays, original art and interface styles.";
         internal static string SnesPartyHelp => GameFeatures.HasNesArt
             ? "Use the installed pack's party battle sprites, field character sprites and portraits where available."
             : $"Show original {GameFeatures.ArtSystem} party sprites in battle and on the field, plus portraits where available.";

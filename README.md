@@ -1,7 +1,8 @@
 # Extra Options for the FINAL FANTASY Pixel Remaster
 
 Battle and interface settings in the game's own **Config** menu for the FINAL FANTASY Pixel
-Remasters on Steam. The available options depend on the game. Extra Options installs beside the
+Remasters on Steam: choose **Extra Options**, the first row of Configuration, to open them (Back returns
+to Configuration). Font Style stays among the game's own rows. The available options depend on the game. Extra Options installs beside the
 unmodded game or other mods and changes no game data.
 
 Extra Options was called **Battle Options** before 0.4.36. Its files keep their old names
@@ -157,7 +158,8 @@ against those assemblies and compiles in the shared code from `plugin/PrKit`.
 - `ConfigMenu.cs`: the Config menu's rows are `ConfigCommandController`s whose `ConfigCommandsData`
   names their setting. Battle Mode gets a third choice; Cast Bars and Enemy ATB are copies of an
   On/Off row with setting types of their own, handled by hooks on the game's row set-up, Left/Right
-  and help-line methods.
+  and help-line methods. They sit on an Extra Options page: one row at the top of the list swaps
+  `commandList` for the page's rows on Confirm, and Cancel swaps it back.
 - `PauseAtb.cs`: time is held while the game's queue of characters waiting for a command
   (`BattleProgressATB.battleATBOrderUiStack`) isn't empty or an action is being prepared, played or
   finished (`BattleActExection.GetStatingAct()`): every gauge increase (`ATBCalc`) is zero, the cast
