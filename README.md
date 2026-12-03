@@ -27,14 +27,15 @@ keeps your settings.
 | **NES Party Sprites** | Off / On | FF I, II and III: the original NES party in battle and on the map, the townspeople and vehicles, and FF II's faces. Bundled art ([see below](#nes-graphics-for-ff-i-ii-and-iii)). |
 | **NES Enemy Sprites** | Off / On | FF I, II and III: the original NES monsters in battle and in the bestiary, on black as the NES showed them. Bundled art. |
 | **NES Tiles** | Off / On | FF I, II and III: the original NES tiles on the world maps and on the rooms that are the NES rooms cell for cell. Bundled art, no ROM needed. |
-| **Interface Style** | Default / FF4 SNES / FF5 SNES / FF6 SNES | Changes the battle HUD and every field menu: roster, Items, Magic, Equip, Status, Save and Configuration, laid out and opened as that SNES game does. Any style works in any of the three games. [Create an interface pack](plugin/BattleOptionsPlugin/Interfaces/README.md). |
+| **Interface Style** | Default / FF4 SNES / FF5 SNES / FF6 SNES | Changes the battle HUD and every field menu: roster, Items, Magic, Equip, Status, Save and Configuration, laid out and opened as that SNES game does. Any style works in any of the three games. Under the SNES styles the battle's key hints are hidden, but Sabin's Blitz bar keeps its button icons (0.4.58). [Create an interface pack](plugin/BattleOptionsPlugin/Interfaces/README.md). |
 | **Font Style** | The game's own choices / fonts from the NES, SNES, GBA and DS releases | Adds the bundled faces to the game's existing Font Style setting. Every choice, the game's own included, applies at once with no "Apply changes" prompt. [Font credits and licenses](plugin/BattleOptionsPlugin/Fonts/README.md). |
 
 SNES options automatically use available packs for their categories. Turning a sprite option Off restores Pixel Remaster sprites during play. FFIV includes Yoshitsune's party sprite pack.
 In FF VI the SNES draws both steps of a walk up or down with the same feet, which limps at the Pixel
 Remaster's pace; the SNES party and townsfolk sprites step with alternating legs instead (the second step
 is the SNES's own, with only its feet mirrored: since 0.4.56 the face and arms are never flipped). Flying
-dragons keep the SNES's own wing beats.
+dragons keep the SNES's own wing beats. Walking left or right, a character no longer holds the standing
+pose longer than the stride: each step is half standing, half stride, as on the SNES (0.4.58).
 FF V's SNES party walks with the SNES's own poses in all four directions (0.4.57; before, the down and
 up walks showed side and back views).
 
@@ -72,6 +73,8 @@ game keeps its room layouts, tile layers and scripted tiles (doors, chests).
 - Doors, chests, switches and tiles a story event changes show the SNES picture while they rest
   (0.4.56). Once the event plays (a chest is opened, a house burns), that tile is the Pixel
   Remaster's.
+- Where the SNES draws a town's river or lake on a layer of its own (Kohlingen, Mobliz), the Pixel
+  Remaster's water stays over the SNES's river bed (0.4.58; before, the river looked dry).
 - Where the SNES drew part of a room as a backdrop that scrolls by itself and the Pixel Remaster drew
   it as tiles (the wall of the tower FF VI opens on), the Pixel Remaster's pixels stay behind the SNES
   tiles, so nothing shows through.
