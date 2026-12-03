@@ -35,6 +35,8 @@ In FF VI the SNES draws both steps of a walk up or down with the same feet, whic
 Remaster's pace; the SNES party and townsfolk sprites step with alternating legs instead (the second step
 is the SNES's own, with only its feet mirrored: since 0.4.56 the face and arms are never flipped). Flying
 dragons keep the SNES's own wing beats.
+FF V's SNES party walks with the SNES's own poses in all four directions (0.4.57; before, the down and
+up walks showed side and back views).
 
 **Smooth walking** (a fix, always on, no Config row): the Pixel Remasters move the party a little more
 than a pixel a frame, so every few frames a step jumps two pixels and walking stutters. With the mod every
