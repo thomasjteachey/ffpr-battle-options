@@ -65,7 +65,8 @@ namespace BattleOptions
             Offered = true;
             PartyOffered = EnemiesOffered = true;
             BackgroundsOffered = RomPath != null || (Directory.Exists(folder) && Directory.GetFiles(folder, $"g_bg_ff{(int)Game.Current}_*.png").Length > 0);
-            TilesOffered = File.Exists(Path.Combine(folder, SnesMaps.PackName));
+            // Tiles are drawn from the player's own SNES ROM: offered when one is beside the tile table.
+            TilesOffered = SnesMaps.Offered(folder, Dir);
             var fieldAtlasPrefix = $"MO_FF{(int)Game.Current}_";
             ArtSwap.Install(h, name => name.StartsWith(fieldAtlasPrefix, StringComparison.OrdinalIgnoreCase));
             if (TilesOffered) SnesMaps.Install(h);
@@ -136,7 +137,7 @@ namespace BattleOptions
                 externalEnemyApplied = externalEnemy;
             }
             if (TilesOffered)
-                SnesMaps.Update(tiles, folder);
+                SnesMaps.Update(tiles, folder, Dir);
             SnesBattleBg.Mode = backgroundMode;
             SnesBattleBg.Update(folder);
             ArtSwap.Tick();   // what's on screen put right for a while after a switch
