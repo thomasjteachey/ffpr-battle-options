@@ -552,24 +552,32 @@ namespace BattleOptions
                 int columns = patch.Width / TileSize;
                 // The map renderer's tile coordinates use the texture's stored row order: a tile's
                 // first row of pixels is its lowest stored row.
-                // Which pixels of the PR's own tiles have something in them, read before any slot is drawn over.
-                var solids = new Dictionary<int, bool[]>();
+                // The PR's own tiles that pictures take something from (an outline, or the pixels the SNES
+                // picture has none for), read before any slot is drawn over.
+                var natives = new Dictionary<int, byte[]>();
                 foreach (var picture in patch.Pictures)
                     foreach (int slot in picture.Slots)
                     {
-                        if (solids.ContainsKey(slot)) continue;
+                        if (natives.ContainsKey(slot)) continue;
                         int x = slot % columns * TileSize, y = slot / columns * TileSize;
-                        if (y + TileSize > patch.Height) { solids[slot] = null; continue; }
-                        var solid = new bool[TileSize * TileSize];
+                        if (y + TileSize > patch.Height) { natives[slot] = null; continue; }
+                        var native = new byte[TileSize * TileSize * 4];
                         for (int row = 0; row < TileSize; row++)
                             for (int col = 0; col < TileSize; col++)
-                                solid[row * TileSize + col] = pixels[(y + row) * patch.Width + x + col].a > 32;
-                        solids[slot] = solid;
+                            {
+                                var pixel = pixels[(y + row) * patch.Width + x + col];
+                                int offset = (row * TileSize + col) * 4;
+                                native[offset] = pixel.r;
+                                native[offset + 1] = pixel.g;
+                                native[offset + 2] = pixel.b;
+                                native[offset + 3] = pixel.a;
+                            }
+                        natives[slot] = native;
                     }
-                bool[] Solid(int slot) => solids.TryGetValue(slot, out var solid) ? solid : null;
+                byte[] Native(int slot) => natives.TryGetValue(slot, out var native) ? native : null;
                 foreach (var picture in patch.Pictures)
                 {
-                    var tile = SnesTileRom.Compose(picture.Kind == SnesTileRom.Blank ? null : LookFor(picture.Look), picture, Solid);
+                    var tile = SnesTileRom.Compose(picture.Kind == SnesTileRom.Blank ? null : LookFor(picture.Look), picture, Native);
                     int x = picture.Slot % columns * TileSize, y = picture.Slot / columns * TileSize;
                     if (picture.Slot == 0 || y + TileSize > patch.Height) continue;
                     for (int row = 0; row < TileSize; row++)
@@ -581,7 +589,7 @@ namespace BattleOptions
                         }
                 }
                 result.SetPixels32(pixels);
-                var motion = MakeMotion(patch, columns, Solid);
+                var motion = MakeMotion(patch, columns, Native);
                 result.Apply(false, motion == null);         // moving pictures are written into it later
                 if (motion != null) motions[result] = motion;
                 return result;
@@ -594,7 +602,7 @@ namespace BattleOptions
         }
 
         // Every frame of the pictures whose SNES tiles move, ready to be written over their slots.
-        static Motion MakeMotion(SnesTileRom.Atlas patch, int columns, Func<int, bool[]> solid)
+        static Motion MakeMotion(SnesTileRom.Atlas patch, int columns, Func<int, byte[]> native)
         {
             var pictures = new List<SnesTileRom.Picture>();
             foreach (var picture in patch.Pictures)
@@ -622,7 +630,7 @@ namespace BattleOptions
                 var frames = new List<byte[]>();
                 for (int tick = 0; tick < ticks; tick++)
                 {
-                    var frame = SnesTileRom.Compose(look.Ticks[tick % look.Ticks.Length], picture, solid);
+                    var frame = SnesTileRom.Compose(look.Ticks[tick % look.Ticks.Length], picture, native);
                     int at = frames.FindIndex(other => ((ReadOnlySpan<byte>)other).SequenceEqual(frame));
                     if (at < 0)
                     {

@@ -61,6 +61,9 @@ game keeps its room layouts, tile layers and scripted tiles (doors, chests).
   HERE.txt" note) left in `BepInEx/BattleOptions/` can be deleted.
 - A room keeps the Pixel Remaster's tiles where its SNES counterpart is not known for sure, and so does
   a map another mod has changed.
+- Where the SNES drew part of a room as a backdrop that scrolls by itself and the Pixel Remaster drew
+  it as tiles (the wall of the tower FF VI opens on), the Pixel Remaster's pixels stay behind the SNES
+  tiles, so nothing shows through.
 - World maps are the SNES ones tile for tile. Land that an event changes (FF VI's Floating Continent,
   FF IV's Damcyan) is in SNES tiles before and after. In FF V, a spot that an event turns to open
   water shows the Pixel Remaster's own water afterwards. The sea is drawn still.

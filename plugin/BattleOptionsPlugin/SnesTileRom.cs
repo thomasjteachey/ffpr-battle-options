@@ -18,6 +18,8 @@ namespace BattleOptions
     {
         internal const string TableName = "snes_tiles.bin";
         internal const int Blank = 0, Full = 1, Low = 2, High = 3, Outline = 4;
+        // A Full, Low or High picture's flag: the PR's tiles in its slots show where the picture has nothing.
+        internal const int Fill = 2;
 
         internal sealed class Look
         {
@@ -283,9 +285,11 @@ namespace BattleOptions
             return crc;
         }
 
-        // One cell's picture, 16 x 16 RGBA, top row first. nativeSolid(slot) says which pixels of a PR slot have
-        // something in them (for the Outline kind); it may be null for the others.
-        internal static byte[] Compose(Look look, Picture picture, Func<int, bool[]> nativeSolid)
+        // One cell's picture, 16 x 16 RGBA, top row first. native(slot) gives a PR slot's own pixels, laid out the
+        // same way, for the pictures that take something from them: the Outline kind (its shape) and the
+        // pictures with the Fill flag (what shows where the SNES picture has nothing). A pixel of a PR tile
+        // counts if its alpha is over 32. It may be null for the other pictures.
+        internal static byte[] Compose(Look look, Picture picture, Func<int, byte[]> native)
         {
             var result = new byte[1024];
             if (picture.Kind == Blank || look == null) return result;
@@ -293,14 +297,27 @@ namespace BattleOptions
             bool back = picture.Lower >= 0;
             byte[] low0 = look.Low[0], high0 = look.High[0], low1 = look.Low[1], high1 = look.High[1];
             bool[] outline = null;
+            byte[] under = null;
             if (picture.Kind == Outline)
             {
                 outline = new bool[256];
                 foreach (int slot in picture.Slots)
                 {
-                    var solid = nativeSolid?.Invoke(slot);
-                    if (solid == null) continue;
-                    for (int i = 0; i < 256; i++) outline[i] |= solid[i];
+                    var tile = native?.Invoke(slot);
+                    if (tile == null) continue;
+                    for (int i = 0; i < 256; i++) outline[i] |= tile[i * 4 + 3] > 32;
+                }
+            }
+            else if ((picture.Flags & Fill) != 0)
+            {
+                // the PR's tiles one over the other, the last slot on top
+                under = new byte[1024];
+                foreach (int slot in picture.Slots)
+                {
+                    var tile = native?.Invoke(slot);
+                    if (tile == null) continue;
+                    for (int at = 0; at < 1024; at += 4)
+                        if (tile[at + 3] > 32) Buffer.BlockCopy(tile, at, under, at, 4);
                 }
             }
             for (int i = 0; i < 256; i++)
@@ -323,6 +340,7 @@ namespace BattleOptions
                         if (picture.Kind == Outline && (!outline[i] || ((picture.Flags & 1) != 0 && !mine))) continue;
                         break;
                 }
+                if (under != null && from[fromAt + 3] == 0) { from = under; fromAt = at; }
                 result[at] = from[fromAt];
                 result[at + 1] = from[fromAt + 1];
                 result[at + 2] = from[fromAt + 2];
