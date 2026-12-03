@@ -7,9 +7,8 @@
 - **FF1 NES**, **FF2 NES**, and **FF3 NES** use [Coneria Pixel](https://fontstruct.com/fontstructions/show/2329508/coneria-pixel), [Palakia Pixel](https://fontstruct.com/fontstructions/show/2333773/palakia-pixel), and [Onion Pixel](https://fontstruct.com/fontstructions/show/2451457/onion-pixel) by Yosituna. Palakia is based on the English FFII prototype. Onion is based on the Chaos Rush FFIII fan translation.
 - **Dawn of Souls** uses [Lifespring Euro Pixel](https://fontstruct.com/fontstructions/show/2677762/lifespring-euro-pixel) by Yosituna, based on the European GBA release of FFI+II.
 - **Advance + DS** uses [Final Fantasy Advance & DS](https://fontstruct.com/fontstructions/show/1781197/final-fantasy-advance-ds) by Craig Frane, based on the FFIV DS face.
-- **Jersey 15** uses [Jersey 15](https://github.com/scfried/soft-type-jersey) under the [SIL Open Font License](jersey15-OFL.txt). Existing `MenuFont = Snes` settings select Jersey 15.
-- **Tiny5** uses the [static Tiny5 release](https://github.com/google/fonts/tree/b2723573ff4dd21b37158d1d549269e21a559df9/ofl/tiny5) under the [SIL Open Font License](tiny5-OFL.txt). Existing `MenuFont = Gba` settings select Tiny5.
-- **Current** uses the game's active fonts, including fonts supplied by installed font packs.
+- The game's own **Modern** and **Classic** choices use its active fonts, including fonts supplied by installed font packs (`MenuFont = Current`). Like the bundled faces, they now apply as soon as they are chosen, without the game's "Apply changes" prompt.
+- [Jersey 15](https://github.com/scfried/soft-type-jersey) and [Tiny5](https://github.com/google/fonts/tree/b2723573ff4dd21b37158d1d549269e21a559df9/ofl/tiny5) (both under the SIL Open Font License: [Jersey 15](jersey15-OFL.txt), [Tiny5](tiny5-OFL.txt)) are still inside the Unity bundle but are no longer offered, because they are not taken from a Final Fantasy release. `MenuFont = Snes` or `Gba` settings go back to the game's own font.
 
 The faces by Yosituna and Craig Frane are available under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). The original archives, readmes, licenses, and unmodified TrueType files are embedded alongside the Unity bundle. The plugin falls back to the current game font for labels that contain unsupported characters.
 
