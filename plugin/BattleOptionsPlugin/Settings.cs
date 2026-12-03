@@ -73,7 +73,10 @@ namespace BattleOptions
                 SnesBattleUi?.Value == true ? InterfaceThemes.LegacyId : InterfaceThemes.DefaultId,
                 "Menu layout and frame: pr, ff6, ff5, ff4, or an installed interface pack's ID.");
             RetroMenuFont = cfg.Bind("Settings", "MenuFont", MenuFont.Current,
-                "Current uses the installed font pack. Snes and Gba are the original setting names for Jersey 15 and Tiny5.");
+                "Current uses the game's own font (Modern or Classic in its Config). The others are fonts from the original releases.");
+            // Snes (Jersey 15) and Gba (Tiny5) are no longer offered: back to the game's own font
+            if (RetroMenuFonts.ChoiceOf(RetroMenuFont.Value) < 0 && RetroMenuFont.Value != MenuFont.Current)
+                RetroMenuFont.Value = MenuFont.Current;
         }
 
         static void BindArt(ConfigFile cfg)
@@ -144,7 +147,7 @@ namespace BattleOptions
         internal static string SnesTilesHelp => $"Draw field maps with the original tiles, read from your own {GameFeatures.ArtSystem} ROM.";
         internal static string SnesBackgroundsHelp => $"Show the full {GameFeatures.ArtSystem} battle background as supplied.";
         internal const string InterfaceStyleHelp = "Choose the Pixel Remaster interface, a classic FFIV, FFV or FFVI style, or an installed interface pack.";
-        internal const string MenuFontHelp = "Choose a bundled SNES, NES, Advance, DS or modern pixel font.";
+        internal const string MenuFontHelp = "Choose a font from the original NES, SNES, Game Boy Advance or DS releases. It applies at once.";
         internal const string FreeRespecHelp ="On an esper's EL row, press Shortcut twice to refund every EL that character has spent, for free, and spend them again.";
 
         internal static string On => Msg("MENU_CONFIG_ITEMS_DETAIL_OPTION_1", "On");

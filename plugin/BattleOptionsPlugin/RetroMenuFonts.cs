@@ -14,11 +14,20 @@ namespace BattleOptions
     // supply any strings that the selected face can't render (including script and icon glyphs).
     static class RetroMenuFonts
     {
-        internal static IReadOnlyList<string> Names { get; } = new[]
+        // The bundled faces offered after the game's own font choices, in menu order: only fonts
+        // taken from the referenced releases (Snes = Jersey 15 and Gba = Tiny5 are no longer offered).
+        internal static IReadOnlyList<(MenuFont Font, string Name)> Choices { get; } = new[]
         {
-            "Current", "Jersey 15", "Tiny5", "FF6 SNES", "FF6 GBA",
-            "FF4 SNES", "FF5 SNES", "FF1 NES", "FF2 NES", "FF3 NES", "Dawn of Souls", "Advance + DS",
+            (MenuFont.Ff4Sfc, "FF4 SNES"), (MenuFont.Ff5Snes, "FF5 SNES"), (MenuFont.Ff6Snes, "FF6 SNES"),
+            (MenuFont.DawnOfSouls, "Dawn of Souls"), (MenuFont.AdvanceEu, "FF6 GBA"), (MenuFont.AdvanceDs, "Advance + DS"),
+            (MenuFont.Ff1Nes, "FF1 NES"), (MenuFont.Ff2Nes, "FF2 NES"), (MenuFont.Ff3Famicom, "FF3 NES"),
         };
+
+        internal static int ChoiceOf(MenuFont font)
+        {
+            for (int i = 0; i < Choices.Count; i++) if (Choices[i].Font == font) return i;
+            return -1;
+        }
         static readonly Dictionary<MenuFont, Font> fonts = new Dictionary<MenuFont, Font>();
         static readonly Dictionary<(MenuFont, char), bool> coverage = new Dictionary<(MenuFont, char), bool>();
         static readonly Dictionary<Text, LabelStyle> originals = new();
@@ -160,6 +169,7 @@ namespace BattleOptions
 
         internal static void Select(GameObject root, MenuFont mode)
         {
+            if (ChoiceOf(mode) < 0) mode = MenuFont.Current;   // Current, or a face no longer offered
             if (mode == MenuFont.Current || root == null) root = null;
             if (current == mode && (root == null ? ReferenceEquals(screen, null) : screen == root)) return;
 
@@ -307,8 +317,6 @@ namespace BattleOptions
                 }
                 var file = mode switch
                 {
-                    MenuFont.Snes => "Jersey15-Regular.ttf",
-                    MenuFont.Gba => "Tiny5-Regular.ttf",
                     MenuFont.Ff6Snes => "tritoch-sans.ttf",
                     MenuFont.AdvanceEu => "finest-fantasy-facelift-euro-pixel.ttf",
                     MenuFont.Ff4Sfc => "troia-pixel.ttf",

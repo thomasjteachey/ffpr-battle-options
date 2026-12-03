@@ -55,7 +55,8 @@ namespace BattleOptions
             if (Patching.Patch(h, Patching.Find(game, "SwitchArrowSelectTypeProcess", 2), typeof(ConfigMenu), prefix: nameof(Arrow_Prefix), postfix: nameof(Arrow_Postfix))) n++;
             if (GameFeatures.HasAtb && Patching.Patch(h, Patching.Find(game, "SetDescriptionText", 2), typeof(ConfigMenu), postfix: nameof(ModeText_Postfix))) n++;
             if (Patching.Patch(h, Patching.Find(game, "SwitchDescriptionText", 2), typeof(ConfigMenu), postfix: nameof(Describe_Postfix))) n++;
-            Kit.Info($"[config] {n} of {(GameFeatures.HasAtb ? 6 : 5)} Config menu hooks on {game.FullName}");
+            if (Patching.Patch(h, AccessTools.Method(typeof(Menu), "SetSwitchFontDefaultSelect"), typeof(ConfigMenu), postfix: nameof(DefaultFont_Postfix))) n++;
+            Kit.Info($"[config] {n} of {(GameFeatures.HasAtb ? 7 : 6)} Config menu hooks on {game.FullName}");
         }
 
         internal static int TypeOf(Row r)
@@ -199,10 +200,8 @@ namespace BattleOptions
                     int native = names.Count;
                     if (native == 0) return;
                     nativeFontCounts[__0.Pointer] = native;
-                    for (int i = 1; i < RetroMenuFonts.Names.Count; i++) names.Add(RetroMenuFonts.Names[i]);
-                    int selected = (int)Settings.RetroMenuFont.Value;
-                    if (selected > 0 && selected < RetroMenuFonts.Names.Count)
-                        __0.targetIndex = native + selected - 1;
+                    foreach (var choice in RetroMenuFonts.Choices) names.Add(choice.Name);
+                    ShowBundledFont(__0, native);
                     __0.SetArrowChangeText(names[__0.targetIndex]);
                 }
                 else if (Ours(t)) OnOff(__0, OurRows[OurRow(t)].Entry().Value);
@@ -248,26 +247,65 @@ namespace BattleOptions
             else if (r.targetIndex == Active) Settings.Set(Settings.Pause, false);   // Active was chosen another way
         }
 
-        // The game's font switch only understands its native choices. It handles moves that
-        // land on those choices; bundled choices update Battle Options without passing an
-        // out-of-range font index into the game.
+        // A bundled face is in use: the row shows it, not the game's font underneath
+        static void ShowBundledFont(Row row, int native)
+        {
+            int choice = RetroMenuFonts.ChoiceOf(Settings.RetroMenuFont.Value);
+            if (choice >= 0) row.targetIndex = native + choice;
+        }
+
+        // Every Font Style choice applies at once. The game's own choices (Modern/Classic) would
+        // ask "Apply changes?" (SwichFont's popup) and then fade the screen out and in
+        // (FastSwitchFont), or in a game save and reload the slot (LoadStart); the bundled
+        // ones never did. Both now take the step straight away: the game's own choices through
+        // the popup's Yes work (SetFont, SystemConfigManager.Save, FontManager.UpdateFont)
+        // without the popup, the fade or the reload (decompiled, tools/decomp/font_switch).
         public static bool Arrow_Prefix(Menu __instance, Row __0, MenuKey __1)
         {
             try
             {
                 if (TypeOf(__0) != FontStyleType || !nativeFontCounts.TryGetValue(__0.Pointer, out int native)) return true;
                 var names = __0.NameList;
-                if (names == null || names.Count <= native || __1 == null) return true;
+                if (names == null || names.Count < native || __1 == null) return true;
                 int direction = __1.Pointer == MenuKey.Left.Pointer ? -1 :
                     __1.Pointer == MenuKey.Right.Pointer ? 1 : 0;
                 if (direction == 0) return __0.targetIndex < native;
                 int next = (__0.targetIndex + direction + names.Count) % names.Count;
-                if (next < native) return true;
                 __0.targetIndex = next;
                 __0.SetArrowChangeText(names[next]);
+                if (next < native) UseNativeFont(__instance, next, names[next]);
                 return false;
             }
             catch (Exception e) { Hooks.WarnOnce("config.fontarrow", e); return false; }
+        }
+
+        static void UseNativeFont(Menu menu, int index, string name)
+        {
+            var config = SystemConfig.Instance();
+            var before = config?.FontType;
+            menu.SelectedFontTypeIndex = index;
+            menu.SelectedFontTypeName = name;
+            menu.SetFont();                                    // SystemConfig.FontType, the game's mapping
+            if (config == null || config.FontType == before) return;
+            SystemConfigManager.Instance()?.Save();
+            var fonts = FontManager.Instance;
+            if (fonts != null) fonts.UpdateFont((Action)(() => { }));
+            Kit.Info($"[config] game font {before} -> {config.FontType} ('{name}') without the Apply changes popup");
+        }
+
+        // The game puts the row back on its own font after some popups: keep a bundled face shown
+        public static void DefaultFont_Postfix(Menu __instance)
+        {
+            try
+            {
+                var row = ModeRow(__instance, FontStyleType);
+                if (row == null || !nativeFontCounts.TryGetValue(row.Pointer, out int native)) return;
+                var names = row.NameList;
+                if (names == null || names.Count <= native) return;
+                ShowBundledFont(row, native);
+                row.SetArrowChangeText(names[row.targetIndex]);
+            }
+            catch (Exception e) { Hooks.WarnOnce("config.fontdefault", e); }
         }
 
         // Left/Right on a row: the game has stepped the choice and applied its own
@@ -291,10 +329,9 @@ namespace BattleOptions
                 }
                 else if (t == FontStyleType && nativeFontCounts.TryGetValue(__0.Pointer, out int native))
                 {
-                    int index = __0.targetIndex;
-                    int font = index < native ? 0 : index - native + 1;
-                    if (font >= 0 && font < RetroMenuFonts.Names.Count)
-                        Settings.Set(Settings.RetroMenuFont, (MenuFont)font);
+                    int choice = __0.targetIndex - native;
+                    Settings.Set(Settings.RetroMenuFont, choice >= 0 && choice < RetroMenuFonts.Choices.Count
+                        ? RetroMenuFonts.Choices[choice].Font : MenuFont.Current);
                     if (__instance.SelectedCommand != null && __instance.SelectedCommand.Pointer == __0.Pointer)
                         __instance.SetDescriptionText(__instance.SwitchDescriptionText((ConfigCommandType)FontStyleType));
                 }
