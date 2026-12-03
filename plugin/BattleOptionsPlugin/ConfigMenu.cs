@@ -79,7 +79,7 @@ namespace BattleOptions
             (FreeRespecType, () => Settings.FreeRespec, Words.FreeRespecName, Words.FreeRespecHelp, () => BnwEspers),
             (SnesPartyType, () => Settings.SnesParty, Words.SnesPartyName, Words.SnesPartyHelp, () => (GameFeatures.HasSnesArt || GameFeatures.HasNesArt) && SnesArt.PartyOffered),
             (SnesEnemiesType, () => Settings.SnesEnemies, Words.SnesEnemiesName, Words.SnesEnemiesHelp, () => (GameFeatures.HasSnesArt || GameFeatures.HasNesArt) && SnesArt.EnemiesOffered),
-            (SnesTilesType, () => Settings.SnesTiles, Words.SnesTilesName, Words.SnesTilesHelp, () => GameFeatures.HasSnesArt && SnesArt.TilesOffered),
+            (SnesTilesType, () => Settings.SnesTiles, Words.SnesTilesName, Words.SnesTilesHelp, () => (GameFeatures.HasSnesArt || GameFeatures.HasNesArt) && SnesArt.TilesOffered),
             (SnesBackgroundsType, () => null, Words.SnesBackgroundsName, Words.SnesBackgroundsHelp, () => SnesArt.BackgroundsOffered),
             (InterfaceStyleType, () => null, Words.InterfaceStyleName, Words.InterfaceStyleHelp, () => true),
         };

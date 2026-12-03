@@ -698,10 +698,12 @@ namespace BattleOptions
                 ShowEffects();
                 return;
             }
-            foreach (var effect in Object.FindObjectsOfType<Last.Entity.Field.FieldEffectBoardEntity>())
+            // (effect objects, and plain objects such as the castles the NES games' remasters stand on their
+            // world maps: the table lists the places, never a character's)
+            foreach (var effect in Object.FindObjectsOfType<Last.Entity.Field.FieldEntity>())
             {
                 var property = effect == null ? null : effect.Property;
-                if (property == null) continue;
+                if (property == null || !Dressing(effect, property.ObjectType)) continue;
                 var at = property.TilePosition;
                 if (!places.Contains((Mathf.RoundToInt(at.x), Mathf.RoundToInt(at.y)))) continue;
                 bool hidden = false;
@@ -715,6 +717,11 @@ namespace BattleOptions
                 if (hidden) hiddenEffects.Add(effect.GetInstanceID());
             }
         }
+
+        // The SNES games: the PR's effect objects. The NES games: any effect, and the plain objects.
+        static bool Dressing(Last.Entity.Field.FieldEntity entity, int type) => GameFeatures.HasNesArt
+            ? type == (int)MapConstants.ObjectType.EffectEntity || type == (int)MapConstants.ObjectType.Entity
+            : entity.TryCast<Last.Entity.Field.FieldEffectBoardEntity>() != null;
 
         // The shader the PR draws a layer with on a map that has no water: any layer in view that uses it.
         static Shader FindPlainShader()
@@ -1009,12 +1016,13 @@ namespace BattleOptions
         static string DescribeEffects()
         {
             var text = new System.Text.StringBuilder();
-            foreach (var effect in Object.FindObjectsOfType<Last.Entity.Field.FieldEffectBoardEntity>())
+            foreach (var effect in Object.FindObjectsOfType<Last.Entity.Field.FieldEntity>())
             {
                 var property = effect.Property;
-                var renderer = effect.meshRenderer;
-                text.Append($"effect {effect.gameObject.name} entity {property?.EntityId} type {property?.ObjectType} name {property?.Name} " +
-                            $"tile ({property?.TilePosition.x:0.#},{property?.TilePosition.y:0.#}) shown {renderer != null && renderer.enabled} | ");
+                if (property == null || !Dressing(effect, property.ObjectType)) continue;
+                var renderer = effect.gameObject.GetComponentInChildren<Renderer>(true);
+                text.Append($"effect {effect.gameObject.name} [{effect.GetIl2CppType().Name}] entity {property.EntityId} type {property.ObjectType} name {property.Name} " +
+                            $"tile ({property.TilePosition.x:0.#},{property.TilePosition.y:0.#}) shown {renderer != null && renderer.enabled} | ");
             }
             var shaders = new Dictionary<string, int>();
             foreach (var renderer in Object.FindObjectsOfType<Renderer>())
