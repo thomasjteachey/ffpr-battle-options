@@ -18,7 +18,7 @@ namespace BattleOptions
     {
         internal const string TableName = "snes_tiles.bin";
         internal const int Blank = 0, Full = 1, Low = 2, High = 3, Outline = 4;
-        // A Full, Low or High picture's flag: the PR's tiles in its slots show where the picture has nothing.
+        // A picture's flag: the PR's tiles in its slots show where the SNES picture has nothing.
         internal const int Fill = 2;
         // An Outline picture's flag: it covers characters as the PR's own tile in its slot does. The game draws a
         // tile pixel whose alpha is 255 over a whole character and any fainter one over the body only, under the
@@ -319,6 +319,8 @@ namespace BattleOptions
             {
                 outline = new bool[256];
                 hard = new bool[256];
+                // with the Fill flag: the PR tile's own pixel where the SNES picture has none
+                if ((picture.Flags & Fill) != 0) under = new byte[1024];
                 foreach (int slot in picture.Slots)
                 {
                     var tile = native?.Invoke(slot);
@@ -326,8 +328,10 @@ namespace BattleOptions
                     for (int i = 0; i < 256; i++)
                     {
                         int alpha = tile[i * 4 + 3];
-                        outline[i] |= alpha >= (cover ? Covers : 33);
                         hard[i] |= alpha == 255;
+                        if (alpha < (cover ? Covers : 33)) continue;
+                        outline[i] = true;
+                        if (under != null) Buffer.BlockCopy(tile, i * 4, under, i * 4, 4);
                     }
                 }
             }
@@ -360,7 +364,12 @@ namespace BattleOptions
                     default:
                         if (high[highAt + 3] > 0) { from = high; fromAt = highAt; }
                         else { from = low; fromAt = lowAt; }
-                        if (picture.Kind == Outline && (!outline[i] || ((picture.Flags & 1) != 0 && !mine))) continue;
+                        if (picture.Kind == Outline)
+                        {
+                            if (!outline[i]) continue;
+                            if (from[fromAt + 3] == 0) { if (under == null) continue; }
+                            else if ((picture.Flags & 1) != 0 && !mine) continue;
+                        }
                         break;
                 }
                 if (under != null && from[fromAt + 3] == 0) { from = under; fromAt = at; }
