@@ -67,6 +67,9 @@ game keeps its room layouts, tile layers and scripted tiles (doors, chests).
   a map another mod has changed.
 - A SNES tile hides a character exactly where the Pixel Remaster's own tile does (0.4.56): a shopkeeper
   stands behind the counter, and someone below a bush has the head in front of it and the legs behind.
+- Doors, chests, switches and tiles a story event changes show the SNES picture while they rest
+  (0.4.56). Once the event plays (a chest is opened, a house burns), that tile is the Pixel
+  Remaster's.
 - Where the SNES drew part of a room as a backdrop that scrolls by itself and the Pixel Remaster drew
   it as tiles (the wall of the tower FF VI opens on), the Pixel Remaster's pixels stay behind the SNES
   tiles, so nothing shows through.
