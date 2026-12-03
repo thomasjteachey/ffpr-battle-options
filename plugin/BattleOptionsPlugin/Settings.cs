@@ -87,9 +87,8 @@ namespace BattleOptions
                 Words.SnesPartyHelp);
             SnesEnemies = cfg.Bind("Settings", prefix + "EnemySprites", legacy,
                 $"Original {GameFeatures.ArtSystem} enemy sprites. Config menu: {Words.SnesEnemiesName}.");
-            if (GameFeatures.HasSnesArt)
-                SnesTiles = cfg.Bind("Settings", prefix + "Tiles", false,
-                    $"Original {GameFeatures.ArtSystem} tiles on field and world maps (the art comes with the mod). Config menu: {Words.SnesTilesName}.");
+            SnesTiles = cfg.Bind("Settings", prefix + "Tiles", false,
+                $"Original {GameFeatures.ArtSystem} tiles on field and world maps (the art comes with the mod). Config menu: {Words.SnesTilesName}.");
             SnesBackgroundMode = cfg.Bind("Settings", prefix + "BattleBackgroundMode",
                 LegacySnesBackgrounds?.Value == true ? BackgroundOn : BackgroundOff,
                 $"{Words.SnesBackgroundsName} mode: 0 Off, 1 On (show the full image).");

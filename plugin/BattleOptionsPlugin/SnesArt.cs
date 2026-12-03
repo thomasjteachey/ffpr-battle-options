@@ -41,10 +41,19 @@ namespace BattleOptions
             {
                 folder = ArtFolder(Game.Current);
                 (PartyOffered, EnemiesOffered, BackgroundsOffered, Status) = NesArtPack.Inspect(folder, Game.Current);
-                Offered = PartyOffered || EnemiesOffered || BackgroundsOffered;
-                if (PartyOffered || EnemiesOffered) ArtSwap.Install(h);
+                // Tiles come with the mod: the tile table and its art, like the SNES games'.
+                TilesOffered = SnesMaps.Offered(folder);
+                Offered = PartyOffered || EnemiesOffered || BackgroundsOffered || TilesOffered;
+                if (PartyOffered || EnemiesOffered)
+                {
+                    // (the map characters' atlases are followed live, as in the SNES games: the people
+                    // already on a map change with the switch, not at the next map)
+                    var mapAtlasPrefix = $"MO_FF{(int)Game.Current}_";
+                    ArtSwap.Install(h, name => name.StartsWith(mapAtlasPrefix, StringComparison.OrdinalIgnoreCase));
+                }
+                if (TilesOffered) SnesMaps.Install(h);
                 if (BackgroundsOffered) SnesBattleBg.Install(h);
-                Kit.Info($"[nes art] {Status}");
+                Kit.Info($"[nes art] {Status}; tiles {(TilesOffered ? "offered" : "none")}");
                 return;
             }
             try
@@ -81,6 +90,7 @@ namespace BattleOptions
             if (GameFeatures.HasNesArt)
             {
                 UpdateSpriteLayers(PartyOffered && party, EnemiesOffered && enemies);
+                if (TilesOffered) SnesMaps.Update(Settings.SnesTiles.Value, folder);
                 if (BackgroundsOffered)
                 {
                     SnesBattleBg.Mode = Settings.BackgroundMode;

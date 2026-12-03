@@ -23,7 +23,9 @@ keeps your settings.
 | **SNES Enemy Sprites** | Off / On | Original SNES enemy sprites where available. |
 | **SNES Tiles** | Off / On | The original tiles on the field maps and world maps of FF IV, V and VI, with the art bundled: no ROM needed ([see below](#snes-tiles)). |
 | **SNES Battle Backgrounds** | Off / On | On draws the full SNES background as supplied. Battle participants move closer together. Scripted scenes without a faithful static match keep the Pixel Remaster art. |
-| **NES Graphics** | Off / On | FF I, II and III offer separate switches for party sprites, enemy sprites, and battle backgrounds when the installed pack covers them. |
+| **NES Party Sprites** | Off / On | FF I, II and III: the original NES party in battle and on the map, the townspeople and vehicles, and FF II's faces. Bundled art ([see below](#nes-graphics-for-ff-i-ii-and-iii)). |
+| **NES Enemy Sprites** | Off / On | FF I, II and III: the original NES monsters in battle and in the bestiary, on black as the NES showed them. Bundled art. |
+| **NES Tiles** | Off / On | FF I, II and III: the original NES tiles on the world maps and on the rooms that are the NES rooms cell for cell. Bundled art, no ROM needed. |
 | **Interface Style** | Default / FF4 SNES / FF5 SNES / FF6 SNES | Changes the battle HUD and every field menu: roster, Items, Magic, Equip, Status, Save and Configuration, laid out and opened as that SNES game does. Any style works in any of the three games. [Create an interface pack](plugin/BattleOptionsPlugin/Interfaces/README.md). |
 | **Font Style** | The game's own choices / fonts from the NES, SNES, GBA and DS releases | Adds the bundled faces to the game's existing Font Style setting. Every choice, the game's own included, applies at once with no "Apply changes" prompt. [Font credits and licenses](plugin/BattleOptionsPlugin/Fonts/README.md). |
 
@@ -91,41 +93,35 @@ Steam Deck / Linux (Proton): BepInEx only starts with this in the game's Steam l
 
 Remove it by deleting `BepInEx/plugins/BattleOptions`.
 
-### NES graphics packs for FF I, II and III
+### NES graphics for FF I, II and III
 
-The GitHub release includes a separate plugin ZIP for each of FF I–III and the local art
-converter under `ExtraOptions-Tools/`. Download your game's source archive from its original
-Nexus page to build and install a graphics pack.
+The FF I, II and III zips carry the original NES art in `BepInEx/BattleOptions/nes_art_ff1` (`_ff2`,
+`_ff3`): nothing else to download, no ROM, no tool to run. Extra Options never reads a ROM. Each of
+the three switches is Off until you turn it on, and Off gives the Pixel Remaster's art back during play.
 
-Use `tools/bo_import_nes.py` to convert a local download into a Extra Options ZIP. Extract the
-result into the matching game's folder, alongside the game executable. The `--plugin` option
-adds the Extra Options DLL built for that game. Otherwise, install the matching Extra Options
-build separately. The converter reads the graphics from the archive and installs no Unity bundles.
-
-| Game | Source archive | Converted artwork |
+| Game | NES Party Sprites and NES Enemy Sprites | NES Tiles |
 | --- | --- | --- |
-| FF I | [FFI Pixel DEmaster](https://www.nexusmods.com/finalfantasypixelremaster/mods/36) | Party battle and field sprites, enemies, and battle backgrounds |
-| FF II | [Classic Appearance Mod](https://www.nexusmods.com/finalfantasy2pixelremaster/mods/1) | Famicom-style party battle and field sprites and portraits from the main FFII variant |
-| FF III | [FFIII Pixel Demaster](https://www.nexusmods.com/finalfantasy3pixelremaster/mods/65) | Party battle and field character sprites, enemies, bestiary thumbnails, and battle backgrounds |
+| FF I | 450 pictures and 59 map-character sets: the 12 classes, 128 monsters with their bestiary pictures, townspeople, ship, canoe and airship | The world map. Towns and dungeons keep the Pixel Remaster's tiles: the remaster laid those rooms out anew, so the NES maps do not fit them. |
+| FF II | 677 pictures and 60 map-character sets: the party with its small and toad forms, faces, 128 monsters with their bestiary pictures, townspeople and vehicles | The world map and 212 of 338 rooms |
+| FF III | 969 pictures and 80 map-character sets: the 22 jobs with their small and toad forms, the monsters with their bestiary pictures, townspeople and vehicles | The four world maps and 198 of 344 rooms |
 
-    python -m pip install UnityPy
-    python tools/bo_import_nes.py ff1 "path/to/FFI Pixel DEmaster.zip" Extra-Options-NES-ff1.zip
-
-For FF III, Steam autodetection supplies the list of existing field sprite groups. Pass
-`--game-dir` if the converter cannot find the install. The source's map tilesets, added NPC
-groups, and optional interface art are available from the original mod.
-
-Inside `BepInEx/BattleOptions/`, put your pack's `art.json` and PNGs in `nes_art_ff1` for FF I,
-`nes_art_ff2` for FF II, or `nes_art_ff3` for FF III. The manifest's top level has a matching
-`"game"` value such as `"ff1"` and can include `"sprites"` keyed by game asset address and
-`"atlases"` keyed by atlas name, then frame name. Each replacement names a pack-relative
-`"png"` and a top-down pixel rectangle `"rect": [x, y, width, height]`. Its optional
-`"pivot": [x, y]` uses normalized Unity coordinates from the bottom left.
-
-Addresses containing `/Chara/` and named atlas frames count toward party art. Monster addresses
-and bestiary thumbnails count toward enemy art. Name battle backgrounds after their game sprite,
-such as `g_bg_ff1_02.png`, and place them beside `art.json`. Restart to see the Config switches
-for the categories the pack supplies. The game uses its own art for any missing replacement.
+- A picture the NES game does not have keeps the Pixel Remaster's: scenes and poses the remaster
+  added, shopkeepers of FF I (its shops were menus), a few townspeople whose NES counterpart is not
+  known for sure.
+- NES Tiles works as [SNES Tiles](#snes-tiles) does: a table (`snes_tiles.bin`) names the NES tile of
+  each cell and an art file (`snes_tiles_art.bin`) holds the tiles. A room gets NES tiles only where
+  it is the NES room cell for cell: the cells the party can stand on have to be the NES room's, and
+  the tiles have to agree with them. A room the remaster laid out anew (most towns of FF II, all of
+  FF I's towns and dungeons) keeps the Pixel Remaster's tiles whole: no room is a patchwork.
+- Doors, chests and other tiles an event changes keep the Pixel Remaster's tiles. The castles, towers
+  and towns the remaster stands on a world map as objects are hidden while the option is on: the NES
+  world's own tiles draw them. NES water is drawn still, and the party is drawn over every tile
+  (the NES hid its legs in tall grass and forest).
+- The earlier converter for third-party packs (`tools/bo_import_nes.py`) is no longer shipped in the
+  zips. A pack in the same folder still loads: its `art.json` names sprites by game asset address
+  and atlases by name and frame, each with a pack-relative `"png"`, a top-down pixel rectangle
+  `"rect": [x, y, width, height]` and an optional `"pivot": [x, y]` from the bottom left; battle
+  backgrounds are `g_bg_ffN_*.png` files beside it.
 
 ## Compatibility
 

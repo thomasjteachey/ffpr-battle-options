@@ -96,7 +96,7 @@ namespace BattleOptions
                 if (args.Length >= 1 && args[0] == "campstate") return CampState();
                 if (args.Length >= 1 && args[0] == "snesmap")
                 {
-                    if (!GameFeatures.HasSnesArt) return $"SNES tiles are unavailable in {Game.Describe()}";
+                    if (!SnesArt.TilesOffered) return $"{GameFeatures.ArtSystem} tiles are unavailable in {Game.Describe()}";
                     if (args.Length > 1 && args[1] == "enable") Settings.Set(Settings.SnesTiles, true);
                     if (args.Length > 1 && args[1] == "disable") Settings.Set(Settings.SnesTiles, false);
                     return SnesMaps.Harness(args);
@@ -299,7 +299,8 @@ namespace BattleOptions
                     if (!GameFeatures.HasAtb && args[1] is "pause" or "cast" or "enemy" or "glow")
                         return $"{args[1]} is unavailable in {Game.Describe()}";
                     if ((!GameFeatures.HasEsperRespec && args[1] == "respec") ||
-                        (!GameFeatures.HasSnesArt && args[1] is "weak" or "items" or "snestiles" or "externalsnes" or "snesbackgrounds"))
+                        (!GameFeatures.HasSnesArt && args[1] is "weak" or "items" or "externalsnes" or "snesbackgrounds") ||
+                        (!SnesArt.TilesOffered && args[1] == "snestiles"))
                         return $"{args[1]} is unavailable in {Game.Describe()}";
                     if (args[1] == "pause") { if (on) ConfigMenu.KeepWait(); Settings.Set(Settings.Pause, on); }
                     else if (args[1] == "cast") Settings.Set(Settings.CastBars, on);
