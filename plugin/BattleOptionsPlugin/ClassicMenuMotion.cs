@@ -42,12 +42,18 @@ namespace BattleOptions
         static RawImage oldLeft, oldBelow, closingList, faceGap;
         static UnityEngine.Rect boxFrom, rowAt;
         static bool haveRow;
+        static Vector3 rowWorld;
+        // the whole menu screen under a veil: FF V's dip through black, FF IV's fade through black (old screen first)
+        static RectTransform veil;
+        static Image veilBack, veilDim;
+        static RawImage veilOld;
+        static bool wipeTab; // FF IV: the page has a tab, so the command box travels into it and the page wipes down
         // the same old screen without the roster's faces: the chosen character's face leaves the list on the first frame
         static RenderTexture bareScreen, pendingBare;
         static readonly List<(string[] names, Vector3 min, Vector3 max)> rosterFaces = new List<(string[], Vector3, Vector3)>(),
             pendingFaces = new List<(string[], Vector3, Vector3)>();
-        static UnityEngine.Rect faceAt;
-        static bool faceLooked;
+        static Vector3 faceMin, faceMax;
+        static bool faceLooked, haveFace;
 
         const float Frame = 1f / 60f;
 
@@ -68,15 +74,10 @@ namespace BattleOptions
             motionPanel = panel;
             motionKind = kind;
             motionStart = motionBegin = Now;
-            if (kind == PageTransition.Wipe) AdoptSnapshot(panel);
-            else FreeSnapshot(ref pendingScreen);
-            if (kind == PageTransition.Fade)
-            {
-                motionGroup = panel.GetComponent<CanvasGroup>();
-                if (motionGroup == null) motionGroup = panel.gameObject.AddComponent<CanvasGroup>();
-                motionAlpha = motionGroup.alpha;
-                motionGroup.alpha = 0f;
-            }
+            wipeTab = false;
+            AdoptSnapshot(panel);
+            if (kind != PageTransition.Wipe)
+                TickTransition();
             else
             {
                 var go = new GameObject("Battle Options · SNES transition");
@@ -96,19 +97,47 @@ namespace BattleOptions
         static void TickTransition()
         {
             if (motionPanel == null) { if (curtain != null || motionGroup != null) EndTransition(); return; }
-            // the closed state holds while the page's groups are still settling into their SNES places
-            if (arrangePending && (Now - motionBegin) / Frame < MaxHold) motionStart = Now;
-            float frames = PinFrame >= 0 ? PinFrame : (Now - motionStart) / Frame;
+            // while the page's groups are still settling into their SNES places the motion waits where the page is
+            // still covered (black, or the old screen before FF IV's wipe), never with the page half drawn
+            float frames = (Now - motionStart) / Frame, hold = HoldFrame();
+            if (!(motionKind == PageTransition.Wipe && wipeTab) && oldScreen == null && frames < hold)
+            {
+                motionStart = Now - hold * Frame; // nothing to fade out from: straight to black
+                frames = hold;
+            }
+            if (arrangePending && (Now - motionBegin) / Frame < MaxHold && frames >= hold)
+            {
+                motionStart = Now - hold * Frame;
+                frames = hold;
+            }
+            if (PinFrame >= 0) frames = PinFrame;
             var area = motionPanel.rect;
             var full = UnityEngine.Rect.MinMaxRect(area.xMin - pageExtraOf(motionPanel) / 2f, area.yMin, area.xMax + pageExtraOf(motionPanel) / 2f, area.yMax);
             switch (motionKind)
             {
+                case PageTransition.Wipe when !wipeTab:
+                case PageTransition.Cut:
+                case PageTransition.Fade:
+                {
+                    // through black: the old screen darkens, black, then the page brightens (DipAt, measured per game)
+                    EnsureVeil();
+                    var (dark, old, end) = DipAt(frames);
+                    old &= oldScreen != null;
+                    if (veilBack != null) veilBack.enabled = old;
+                    if (veilOld != null) veilOld.enabled = old;
+                    if (veilDim != null) veilDim.color = new Color(0f, 0f, 0f, Mathf.Clamp01(dark));
+                    if (curtain != null) SetCurtain(new UnityEngine.Rect(full.center, Vector2.zero), null);
+                    if (frames >= end) EndTransition();
+                    break;
+                }
                 case PageTransition.Wipe:
                 {
+                    DropVeil();
                     if (tabMotion != null)
                     {
                         var to = new UnityEngine.Rect(tabTo - tabSize / 2f, tabSize);
                         var closed = new UnityEngine.Rect(to.x, to.y - to.height * RiseLines, to.width, to.height);
+                        boxFrom = BoxFrom();
                         var from = boxFrom.width > 0 ? boxFrom : closed;
                         var box = frames < CloseFrames ? Lerp(from, closed, frames / CloseFrames)
                                                        : Lerp(closed, to, (frames - CloseFrames) / RiseFrames);
@@ -123,6 +152,7 @@ namespace BattleOptions
                     float wipe = Mathf.Clamp01((frames - CloseFrames - RiseFrames) / WipeFrames);
                     float line = full.yMax - wipe * full.height;
                     if (curtain != null) SetCurtain(UnityEngine.Rect.MinMaxRect(full.xMin, full.yMin, full.xMax, line), null);
+                    boxFrom = BoxFrom();
                     ShowOldScreen(full, line);
                     if (frames >= 1f) ShowFaceGap(line);
                     if (tabMotion != null && tabMotion.parent == motionPanel) tabMotion.SetAsLastSibling();
@@ -130,15 +160,90 @@ namespace BattleOptions
                     if (frames >= CloseFrames + RiseFrames + WipeFrames + 1f) EndTransition();
                     break;
                 }
-                case PageTransition.Cut:
-                    if (curtain != null) SetCurtain(full, null);
-                    if (frames >= 3f) EndTransition();
-                    break;
-                case PageTransition.Fade:
-                    if (motionGroup != null) motionGroup.alpha = Mathf.Clamp01(frames / 12f) * motionAlpha;
-                    if (frames >= 12f) EndTransition();
-                    break;
             }
+        }
+
+        const float FadeFrames = 8f; // FF IV's fade out and back in, each (measured on Config)
+
+        // where a transition may wait for the page to settle (see TickTransition)
+        static float HoldFrame() => motionKind switch
+        {
+            PageTransition.Wipe => wipeTab ? CloseFrames + RiseFrames : FadeFrames,
+            PageTransition.Cut => 1f,
+            PageTransition.Fade => 5f,
+            _ => 0f,
+        };
+
+        // how dark the screen is at a frame, whether the old screen is still the one showing, and when it ends.
+        // FF IV (Config): 8 frames out, 8 in. FF V: a third, black for three frames, a third. FF VI: out in 5, black 3,
+        // in 4. (snes_page_anim.py, the screens' mean brightness frame by frame)
+        static readonly float[] Ff6Dip = { 0f, .15f, .39f, .66f, .95f, 1f, 1f, .96f, .96f, .66f, .39f, .15f };
+        static (float dark, bool old, float end) DipAt(float f) => motionKind switch
+        {
+            PageTransition.Cut => (f < 1f ? 2f / 3f : f < 4f ? 1f : 2f / 3f, f < 1f, 5f),
+            PageTransition.Fade => (Ff6Dip[Mathf.Clamp((int)f, 0, Ff6Dip.Length - 1)], f < 5f, Ff6Dip.Length),
+            _ => (f < FadeFrames ? f / FadeFrames : 1f - (f - FadeFrames) / FadeFrames, f < FadeFrames, 2f * FadeFrames),
+        };
+
+        // the command window on the old screen, in the page's space now (the page may have moved since the snapshot)
+        static UnityEngine.Rect BoxFrom()
+        {
+            if (!haveCommand || motionPanel == null) return default;
+            return PanelRect(commandMin, commandMax);
+        }
+
+        static UnityEngine.Rect PanelRect(Vector3 min, Vector3 max)
+        {
+            Vector2 a = motionPanel.InverseTransformPoint(min), b = motionPanel.InverseTransformPoint(max);
+            return UnityEngine.Rect.MinMaxRect(Mathf.Min(a.x, b.x), Mathf.Min(a.y, b.y), Mathf.Max(a.x, b.x), Mathf.Max(a.y, b.y));
+        }
+
+        // a full-screen layer over every menu canvas: black under the old screen, the old screen, and a dimmer
+        static void EnsureVeil()
+        {
+            if (veil != null || motionPanel == null) return;
+            var canvas = motionPanel.GetComponentInParent<Canvas>()?.rootCanvas;
+            if (canvas == null) return;
+            var go = new GameObject("Battle Options · SNES veil");
+            go.layer = canvas.gameObject.layer;
+            veil = go.AddComponent<RectTransform>();
+            veil.SetParent(canvas.transform, false);
+            veil.anchorMin = Vector2.zero;
+            veil.anchorMax = Vector2.one;
+            veil.offsetMin = veil.offsetMax = Vector2.zero;
+            var layer = go.AddComponent<Canvas>();
+            layer.overrideSorting = true;
+            layer.sortingOrder = 29000;
+            veilBack = VeilPart<Image>("backdrop");
+            veilBack.color = Color.black;
+            veilBack.enabled = false;
+            veilOld = VeilPart<RawImage>("old screen");
+            veilOld.texture = oldScreen;
+            veilOld.enabled = false;
+            veilDim = VeilPart<Image>("dimmer");
+            veilDim.color = Color.clear;
+        }
+
+        static T VeilPart<T>(string name) where T : Graphic
+        {
+            var go = new GameObject("Battle Options · " + name);
+            go.layer = veil.gameObject.layer;
+            var rect = go.AddComponent<RectTransform>();
+            rect.SetParent(veil, false);
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.offsetMin = rect.offsetMax = Vector2.zero;
+            var part = go.AddComponent<T>();
+            part.raycastTarget = false;
+            return part;
+        }
+
+        static void DropVeil()
+        {
+            if (veil != null) { veil.gameObject.SetActive(false); UnityEngine.Object.Destroy(veil.gameObject); }
+            veil = null;
+            veilBack = veilDim = null;
+            veilOld = null;
         }
 
         static float pageExtraOf(RectTransform panel) => panel == pagePanel ? pageExtra : 0f;
@@ -166,6 +271,8 @@ namespace BattleOptions
             Drop(ref oldBelow);
             Drop(ref closingList);
             Drop(ref faceGap);
+            DropVeil();
+            wipeTab = false;
             FreeSnapshot(ref oldScreen);
             FreeSnapshot(ref bareScreen);
             motionPanel = null;
@@ -192,7 +299,7 @@ namespace BattleOptions
 
         // FF IV only, and only from the party list: the menu as it was a frame ago. The game has switched the list off
         // for the page, so it is switched back on (and the page hidden) for this one render.
-        internal static void SnapOldScreen(RectTransform roster, RectTransform page)
+        internal static void SnapOldScreen(RectTransform roster, RectTransform page, bool faces)
         {
             FreeSnapshot(ref pendingScreen);
             FreeSnapshot(ref pendingBare);
@@ -245,7 +352,7 @@ namespace BattleOptions
                         }
                 }
                 pendingScreen = RenderMenu(canvas, out pendingCamera, out pendingOverlay);
-                if (pendingScreen != null && hidden.Count > 0)
+                if (pendingScreen != null && faces && hidden.Count > 0)
                 {
                     foreach (var image in hidden) image.enabled = false;
                     pendingBare = RenderMenu(canvas, out _, out _);
@@ -338,6 +445,73 @@ namespace BattleOptions
             finally { UnityEngine.Object.Destroy(temp); }
         }
 
+        // Test runs (bo record <frames> <sheet.png> [width]): every rendered frame of the menu canvas from now on, kept
+        // small and written as one contact sheet (10 across, left to right, top to bottom) when the last one is in.
+        // A harness shot takes several frames, so it cannot show what a panel does in its first frames; this can.
+        static readonly List<RenderTexture> recorded = new List<RenderTexture>();
+        static int recordLeft, recordWidth;
+        static string recordPath, recordResult = "no recording";
+
+        internal static string Record(int frames, string path, int width)
+        {
+            foreach (var old in recorded) { var o = old; FreeSnapshot(ref o); }
+            recorded.Clear();
+            recordLeft = Mathf.Clamp(frames, 1, 200);
+            recordWidth = Mathf.Clamp(width, 80, 640);
+            recordPath = path;
+            recordResult = $"recording {recordLeft} frames";
+            return recordResult;
+        }
+
+        internal static string RecordStatus() => recordResult;
+
+        internal static void RecordFrame(GameObject menu)
+        {
+            if (recordLeft <= 0) return;
+            try
+            {
+                var canvas = menu == null ? null : menu.GetComponentInParent<Canvas>()?.rootCanvas;
+                var full = canvas == null ? null : RenderMenu(canvas, out _, out _);
+                int height = full == null ? recordWidth * 5 / 8 : recordWidth * full.height / full.width;
+                var small = new RenderTexture(recordWidth, height, 0);
+                var was = RenderTexture.active;
+                RenderTexture.active = small;
+                GL.Clear(true, true, Color.black);
+                RenderTexture.active = was;
+                if (full != null)
+                {
+                    Graphics.Blit(full, small);
+                    FreeSnapshot(ref full);
+                }
+                recorded.Add(small);
+                if (--recordLeft > 0) return;
+                int cols = Mathf.Min(10, recorded.Count), rows = (recorded.Count + cols - 1) / cols;
+                var sheet = new Texture2D(cols * recordWidth, rows * height, TextureFormat.RGB24, false);
+                was = RenderTexture.active;
+                for (int i = 0; i < recorded.Count; i++)
+                {
+                    RenderTexture.active = recorded[i];
+                    sheet.ReadPixels(new UnityEngine.Rect(0, 0, recordWidth, height), (i % cols) * recordWidth, (rows - 1 - i / cols) * height);
+                }
+                RenderTexture.active = was;
+                sheet.Apply();
+                byte[] png = ImageConversion.EncodeToPNG(sheet);
+                UnityEngine.Object.Destroy(sheet);
+                File.WriteAllBytes(recordPath, png);
+                recordResult = $"recorded {recorded.Count} frames, {cols} across, {recordWidth}x{height} each: {recordPath}";
+            }
+            catch (Exception e)
+            {
+                recordLeft = 0;
+                recordResult = $"recording failed: {e.GetType().Name}: {e.Message}";
+            }
+            if (recordLeft <= 0)
+            {
+                foreach (var old in recorded) { var o = old; FreeSnapshot(ref o); }
+                recorded.Clear();
+            }
+        }
+
         static void AdoptSnapshot(RectTransform panel)
         {
             FreeSnapshot(ref oldScreen);
@@ -350,8 +524,7 @@ namespace BattleOptions
             rosterFaces.Clear();
             rosterFaces.AddRange(pendingFaces);
             pendingFaces.Clear();
-            faceLooked = false;
-            faceAt = default;
+            faceLooked = haveFace = false;
             oldCamera = pendingCamera;
             oldOverlay = pendingOverlay;
             commandMin = pendingMin;
@@ -362,11 +535,6 @@ namespace BattleOptions
             pendingRows.Clear();
             pendingCommand = false;
             boxFrom = default;
-            if (haveCommand)
-            {
-                Vector2 a = panel.InverseTransformPoint(commandMin), b = panel.InverseTransformPoint(commandMax);
-                boxFrom = UnityEngine.Rect.MinMaxRect(Mathf.Min(a.x, b.x), Mathf.Min(a.y, b.y), Mathf.Max(a.x, b.x), Mathf.Max(a.y, b.y));
-            }
         }
 
         // where a page-space point was on the old screen, 0-1 across it
@@ -430,12 +598,14 @@ namespace BattleOptions
                 foreach (var (names, min, max) in rosterFaces)
                     if (name != null && Array.IndexOf(names, name) >= 0)
                     {
-                        Vector2 a = motionPanel.InverseTransformPoint(min), b = motionPanel.InverseTransformPoint(max);
-                        faceAt = UnityEngine.Rect.MinMaxRect(Mathf.Min(a.x, b.x), Mathf.Min(a.y, b.y), Mathf.Max(a.x, b.x), Mathf.Max(a.y, b.y));
+                        faceMin = min;
+                        faceMax = max;
+                        haveFace = true;
                         break;
                     }
             }
-            if (bareScreen == null || faceAt.width <= 0) return;
+            if (bareScreen == null || !haveFace) return;
+            var faceAt = PanelRect(faceMin, faceMax);
             ShowOld(ref faceGap, UnityEngine.Rect.MinMaxRect(faceAt.xMin, faceAt.yMin, faceAt.xMax, Mathf.Min(faceAt.yMax, line)), "face gap", default, bareScreen);
         }
 
@@ -443,6 +613,8 @@ namespace BattleOptions
         static bool ShowClosingList(UnityEngine.Rect box, UnityEngine.Rect from, UnityEngine.Rect closed, float t)
         {
             if (oldScreen == null || !haveCommand || !haveRow) { if (closingList != null) closingList.enabled = false; return false; }
+            Vector2 row = motionPanel.InverseTransformPoint(rowWorld);
+            rowAt = new UnityEngine.Rect(row, Vector2.zero);
             float inset = Mathf.Min(12f, Mathf.Min(box.height, box.width) * .12f);
             var inner = UnityEngine.Rect.MinMaxRect(box.xMin + inset, box.yMin + inset, box.xMax - inset, box.yMax - inset);
             // the chosen command ends where the tab's title will be, so the swap to the title does not jump
@@ -508,8 +680,12 @@ namespace BattleOptions
                 SyncPortrait();
             }
             // FF IV: the command window closes in around the chosen command and rises into this tab
-            if (InterfaceThemes.Active?.Field.Transition == PageTransition.Wipe && motionPanel != null)
+            if (InterfaceThemes.Active?.Field.Transition == PageTransition.Wipe && motionPanel != null && motionKind == PageTransition.Wipe &&
+                (Now - motionStart) / Frame < 1f)
             {
+                wipeTab = true;
+                motionStart = Now;
+                DropVeil();
                 tabMotion = badge;
                 tabTo = badge.anchoredPosition;
                 tabSize = badge.sizeDelta;
@@ -518,8 +694,7 @@ namespace BattleOptions
                     if (string.Equals(label2, text, StringComparison.OrdinalIgnoreCase) ||
                         (text.Length >= 4 && label2.StartsWith(text.Substring(0, 4), StringComparison.OrdinalIgnoreCase)))
                     {
-                        Vector2 at = panel.InverseTransformPoint(world);
-                        rowAt = new UnityEngine.Rect(at, Vector2.zero);
+                        rowWorld = world;
                         haveRow = true;
                         break;
                     }

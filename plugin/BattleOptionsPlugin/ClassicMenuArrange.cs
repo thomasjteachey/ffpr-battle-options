@@ -215,18 +215,115 @@ namespace BattleOptions
         static readonly Dictionary<string, (UnityEngine.Rect rect, int frame, int still)> settling =
             new Dictionary<string, (UnityEngine.Rect, int, int)>();
         const int StillFrames = 4;
+        // once the page is open, a group that comes on later (hidden until placed) waits only this long: two frames
+        // without a move is a slide that has ended, and a shorter gap before it shows
+        const int LateStillFrames = 2;
+        static int NeedStill => motionPanel != null ? StillFrames : LateStillFrames;
         static bool arrangePending;
+
+        // A group the page has just opened (FF VI's item list for a slot, a page's late panels) stays hidden until it
+        // is in its SNES place, so it never shows sliding in natively and then jumping. Groups are found once and then
+        // only watched, so a new one is noticed on the frame it appears.
+        static readonly Dictionary<string, RectTransform> located = new Dictionary<string, RectTransform>();
+        static readonly Dictionary<string, int> lookedAt = new Dictionary<string, int>();
+        static readonly Dictionary<RectTransform, CanvasGroup> concealed = new Dictionary<RectTransform, CanvasGroup>();
+        static readonly Dictionary<string, int> waitingSince = new Dictionary<string, int>();
+        const int ConcealFrames = 45; // a group that never stops moving is shown where it is after this
+
+        static RectTransform Spotted(RectTransform panel, string path)
+        {
+            if (located.TryGetValue(path, out var node) && node != null) return node;
+            int frame = Time.frameCount;
+            if (lookedAt.TryGetValue(path, out var last) && frame - last < 5) return null;
+            lookedAt[path] = frame;
+            node = Locate(panel, path);
+            if (node != null) located[path] = node;
+            return node;
+        }
+
+        // How many transforms the menu holds: it changes on the frame the game creates a panel (a page's sub-windows
+        // are made the first time they open), which is when to look for new groups and restyle window frames at once.
+        static bool hierarchyCountWorks = true;
+        internal static int TreeSize(Transform node)
+        {
+            if (node == null) return 0;
+            if (hierarchyCountWorks)
+                try { return node.hierarchyCount; }
+                catch (Exception e)
+                {
+                    hierarchyCountWorks = false;
+                    PrKit.Kit.Warn($"[interfaces] hierarchyCount unavailable ({e.GetType().Name}): counting transforms");
+                }
+            return node.GetComponentsInChildren<Transform>(true).Length;
+        }
+
+        static int pageTreeSize;
+
+        // true when a group not placed yet has just come on (so Arrange should run this frame)
+        static bool NewGroupShown()
+        {
+            if (pageSpec == null || pagePanel == null) return false;
+            int size = TreeSize(pagePanel);
+            if (size != pageTreeSize) { pageTreeSize = size; lookedAt.Clear(); }
+            foreach (var spot in pageSpec)
+            {
+                if (spot.Kind == Kind.Tab || arranged.Contains(spot.Kind + ":" + spot.Path)) continue;
+                if (spot.Kind == Kind.Flow)
+                {
+                    foreach (var item in spot.Items)
+                    {
+                        var part = Spotted(pagePanel, item.Path);
+                        if (part != null && part.gameObject.activeInHierarchy) return true;
+                    }
+                    continue;
+                }
+                var node = Spotted(pagePanel, spot.Path);
+                if (node != null && node.gameObject.activeInHierarchy) return true;
+            }
+            return false;
+        }
+
+        static void Conceal(RectTransform node, string key)
+        {
+            int frame = Time.frameCount;
+            if (!waitingSince.TryGetValue(key, out var since)) waitingSince[key] = since = frame;
+            if (frame - since > ConcealFrames) { Reveal(node); return; }
+            if (concealed.ContainsKey(node)) return;
+            // a group the game fades itself is left alone (its own alpha is the game's)
+            if (node.GetComponent<CanvasGroup>() != null) return;
+            var group = node.gameObject.AddComponent<CanvasGroup>();
+            group.alpha = 0f;
+            concealed[node] = group;
+        }
+
+        static void Reveal(RectTransform node)
+        {
+            if (node == null || !concealed.TryGetValue(node, out var group)) return;
+            concealed.Remove(node);
+            if (group != null) { group.alpha = 1f; UnityEngine.Object.Destroy(group); }
+        }
+
+        static void RevealAll()
+        {
+            foreach (var group in concealed.Values)
+                if (group != null) { group.alpha = 1f; UnityEngine.Object.Destroy(group); }
+            concealed.Clear();
+            located.Clear();
+            pageTreeSize = 0;
+            lookedAt.Clear();
+            waitingSince.Clear();
+        }
 
         static bool Settled(string key, UnityEngine.Rect now)
         {
             int frame = Time.frameCount;
             if (!settling.TryGetValue(key, out var seen)) { settling[key] = (now, frame, 0); return false; }
-            if (seen.frame == frame) return seen.still >= StillFrames;
+            if (seen.frame == frame) return seen.still >= NeedStill;
             bool same = Mathf.Abs(now.x - seen.rect.x) < .5f && Mathf.Abs(now.y - seen.rect.y) < .5f &&
                         Mathf.Abs(now.width - seen.rect.width) < .5f && Mathf.Abs(now.height - seen.rect.height) < .5f;
             int still = same ? seen.still + 1 : 0;
             settling[key] = (now, frame, still);
-            return still >= StillFrames;
+            return still >= NeedStill;
         }
 
         static void Arrange()
@@ -251,14 +348,16 @@ namespace BattleOptions
                 }
                 // a box goes round its group where the moves before it left it
                 if (spot.Kind == Kind.Box && arrangePending) continue;
-                var node = Locate(panel, spot.Path);
+                var node = Spotted(panel, spot.Path);
                 if (node == null || !node.gameObject.activeInHierarchy || node.rect.width <= 0) continue;
                 if (spot.Kind != Kind.Hide && spot.Kind != Kind.Frameless && spot.Kind != Kind.Each && spot.Kind != Kind.Picture && !Settled(key, PageRect(panel, node)))
                 {
                     arrangePending = true;
+                    if (spot.Kind != Kind.Box) Conceal(node, key);
                     continue;
                 }
                 arranged.Add(key);
+                Reveal(node);
                 switch (spot.Kind)
                 {
                     case Kind.Window: PlaceWindow(panel, node, SnesRect(panel, spot.Snes)); break;
@@ -359,12 +458,18 @@ namespace BattleOptions
             bool waiting = false;
             for (int i = 0; i < spot.Items.Length; i++)
             {
-                var node = Locate(panel, spot.Items[i].Path);
+                var node = Spotted(panel, spot.Items[i].Path);
                 if (node == null || !node.gameObject.activeInHierarchy || node.rect.width <= 0) continue;
                 if (!Settled(key + "#" + i, PageRect(panel, node))) waiting = true;
                 nodes.Add((node, spot.Items[i]));
             }
-            if (waiting) { arrangePending = true; return false; }
+            if (waiting)
+            {
+                arrangePending = true;
+                foreach (var (node, _) in nodes) Conceal(node, key);
+                return false;
+            }
+            foreach (var (node, _) in nodes) Reveal(node);
             if (nodes.Count == 0) return false;
             var target = SnesRect(panel, spot.Snes);
             float gap = target.height / spot.Snes.height * FlowGap;

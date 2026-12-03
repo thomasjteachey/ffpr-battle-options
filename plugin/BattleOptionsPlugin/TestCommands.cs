@@ -100,6 +100,11 @@ namespace BattleOptions
                     return $"menu transitions count {(ClassicMenuLayout.FrameClock ? "rendered frames" : "time")}";
                 }
                 if (args.Length >= 1 && args[0] == "cams") return DescribeCameras();
+                if (args.Length >= 1 && args[0] == "record")
+                {
+                    if (args.Length < 3) return ClassicMenuLayout.RecordStatus();
+                    return ClassicMenuLayout.Record(int.Parse(args[1]), args[2], args.Length >= 4 ? int.Parse(args[3]) : 320);
+                }
                 if (args.Length >= 2 && args[0] == "motion")
                 {
                     ClassicMenuLayout.PinFrame = args[1] == "off" ? -1f : float.Parse(args[1], System.Globalization.CultureInfo.InvariantCulture);

@@ -113,6 +113,7 @@ namespace BattleOptions
 #endif
             try { Plugin.Features?.Get<BattleWindowStyle>()?.Tick(); }
             catch (Exception e) { Hooks.WarnOnce("retro menus", e); }
+            if (TestRun.Headless) ClassicMenuLayout.RecordFrame(BattleWindowStyle.MenuRoot());
         }
         void OnGUI() => Plugin.Features?.OnGUI();
     }

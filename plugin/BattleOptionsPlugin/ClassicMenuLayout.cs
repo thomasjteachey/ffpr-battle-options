@@ -79,7 +79,7 @@ namespace BattleOptions
                 foreach (var page in Pages)
                     if (TryCamp(submenus.transform, page.Clone, page.Name, theme.Field, Page, theme.Field.WidePages))
                     {
-                        if (arrangePending) Arrange();
+                        if (arrangePending || NewGroupShown()) Arrange();
                         KeepPlaced();
                         SyncOverlays();
                         if (Time.frameCount % 15 == 0) { Arrange(); StretchWindows(); }
@@ -125,6 +125,7 @@ namespace BattleOptions
             battleAnchor = statusGroup;
             battleInfo = info;
             placement = style.Command;
+            SnapWindows(info);
             compactCommand = placement == CommandPlacement.Inset && style.EffectiveCommandWidth < .85f;
 
             var right = p.TransformPoint(new Vector3(p.rect.xMax, p.rect.center.y));
@@ -185,6 +186,23 @@ namespace BattleOptions
             enemyAlpha = enemyContent.alpha;
         }
 
+        // The PR animates its battle windows open and closed (the battle info's baseAnimator, Open/Close/Wait triggers:
+        // the command window fades and slides in). The SNES games just draw them: that animator runs fast enough to
+        // finish within a frame.
+        static int snappedAnimators;
+        const float SnapSpeed = 60f;
+
+        static void SnapWindows(KeyInfo info)
+        {
+            snappedAnimators = 0;
+            var animator = info == null ? null : info.baseAnimator;
+            if (animator == null) return;
+            var speed = animator.speed;
+            undo.Add(() => { if (animator != null) animator.speed = speed; });
+            animator.speed = SnapSpeed;
+            snappedAnimators = 1;
+        }
+
         static void Align(RectTransform panel, Vector3 center)
         {
             if (panel == null) return;
@@ -241,9 +259,9 @@ namespace BattleOptions
             if (panel == null || !panel.gameObject.activeInHierarchy) return false;
             if (enabled && owner == panel && screen == layout) return true;
             if (enabled && ready != null && !ready(panel)) return false;
-            // FF IV wipes a page down over the old screen: keep a picture of the party list before it is undone
-            if (enabled && layout != "SNES Roster" && screen == "SNES Roster" && owner != null && theme.Transition == PageTransition.Wipe)
-                SnapOldScreen(Rect(owner), panel);
+            // the SNES pages open over the old screen (FF IV's wipe, the fades through black): keep a picture of it
+            if (enabled && layout != "SNES Roster" && screen == "SNES Roster" && owner != null && theme.Transition != PageTransition.None)
+                SnapOldScreen(Rect(owner), panel, theme.Transition == PageTransition.Wipe);
             Restore();
             if (!enabled) return true;
             owner = panel;
@@ -1040,6 +1058,7 @@ namespace BattleOptions
         static void Restore()
         {
             EndTransition();
+            RevealAll();
             tabPortrait = null;
             commandRail?.Restore();
             commandRail = null;
@@ -1073,6 +1092,6 @@ namespace BattleOptions
             ? $"layout {screen ?? "default"}{commandRail?.Describe()}"
             : $"layout {screen}; battle menu {battleInfo.stateMachine?.Current}; " +
               $"commands in front {CommandsFront}; enemy list {(CoversEnemy ? "covered" : "clear")}; " +
-              $"panels aligned {(command != null && enemy != null && Vector3.Distance(command.TransformPoint(command.rect.center), enemy.TransformPoint(enemy.rect.center)) < .05f)}; command placement {placement}";
+              $"window animators snapped {snappedAnimators}; panels aligned {(command != null && enemy != null && Vector3.Distance(command.TransformPoint(command.rect.center), enemy.TransformPoint(enemy.rect.center)) < .05f)}; command placement {placement}";
     }
 }

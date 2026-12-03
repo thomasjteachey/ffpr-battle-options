@@ -38,6 +38,12 @@ namespace BattleOptions
             catch (Exception e) { Hooks.WarnOnce("camp opening style", e); }
         }
 
+        static int treeSize;
+
+        // the menu on screen now (battle, else the field menu), for the test recorder
+        internal static GameObject MenuRoot() =>
+            Last.Battle.BattlePlugManager.Instance()?.IsBattle() == true ? BattleUIManager.Instance?.keyMenuParent : ClassicMenuLayout.CampRoot();
+
         internal void Tick()
         {
             var selected = InterfaceThemes.Active;
@@ -65,6 +71,9 @@ namespace BattleOptions
                 return;
             }
             if (parent != styled) { Restore(); styled = parent; refresh = true; }
+            // a window the game has just created gets its SNES frame on its first frame, not at the next refresh
+            int size = ClassicMenuLayout.TreeSize(parent.transform);
+            if (size != treeSize) { treeSize = size; refresh = true; }
             if (!refresh) return;
             if (frame == null) MakeSprites();
             var images = parent.GetComponentsInChildren<Image>(true);
