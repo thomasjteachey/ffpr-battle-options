@@ -64,6 +64,11 @@ game keeps its room layouts, tile layers and scripted tiles (doors, chests).
 - Where the SNES drew part of a room as a backdrop that scrolls by itself and the Pixel Remaster drew
   it as tiles (the wall of the tower FF VI opens on), the Pixel Remaster's pixels stay behind the SNES
   tiles, so nothing shows through.
+- FF VI's tiles are checked against the SNES game running in an emulator (0.4.48): what it loads into
+  video memory and the colours it shows, for every map. A room the SNES recolours and the Pixel
+  Remaster painted that way (the grey rooms of the ending, the sepia mine of Cyan's dream) is in the
+  SNES's colours for it, and what lies past where the SNES stops its camera keeps the Pixel
+  Remaster's tiles.
 - World maps are the SNES ones tile for tile. Land that an event changes (FF VI's Floating Continent,
   FF IV's Damcyan) is in SNES tiles before and after. In FF V, a spot that an event turns to open
   water shows the Pixel Remaster's own water afterwards. The sea is drawn still.

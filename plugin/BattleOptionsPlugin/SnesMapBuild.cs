@@ -104,14 +104,18 @@ namespace BattleOptions
                 map.Raws[l] = full;
                 map.Forms[l] = Forms(full);
             }
+            // As the game loads them (C0/2690): 0x2000 bytes of each set, at characters 0, 256, 384 and 512, a later
+            // set over the one before. The fourth is not loaded where it is the third again (80 maps: the opera
+            // house, most rooms of towns): there characters 512-639 are the third set's second half
+            // (tools/snes_tile_sources.py ff6_graphics; tools/snes_tile_emu_ff6.py checks it against the game).
             map.Vram = new byte[0x6000];
-            int[][] slots = { new[] { 0, 0x2000 }, new[] { 0x2000, 0x1000 }, new[] { 0x3000, 0x1000 }, new[] { 0x4000, 0x2000 } };
+            int[] starts = { 0, 0x2000, 0x3000, 0x4000 };
             for (int k = 0; k < 4; k++)
             {
                 int set = (int)(g >> 7 * k & 0x7F);
+                if (k == 3 && set == (int)(g >> 14 & 0x7F)) break;
                 int src = FileOffset(Bank(GfxBase + Ptr3(rom, GfxPtrs + 3 * set)));
-                int size = slots[k][1];
-                Array.Copy(rom, src, map.Vram, slots[k][0], Math.Max(0, Math.Min(size, rom.Length - src)));
+                Array.Copy(rom, src, map.Vram, starts[k], Math.Max(0, Math.Min(0x2000, rom.Length - src)));
             }
             map.PalRaw = new byte[256];
             Array.Copy(rom, Palettes + 256 * p[25], map.PalRaw, 0, 256);

@@ -196,6 +196,15 @@ namespace BattleOptions
                     case 5: at = tick => Ff5(rom, key[0], key[1], key[2], key[3], key[4]); break;
                     case 6:
                         var data = SnesMapBuild.Read(rom, key[0]);
+                        // A map under another palette the game shows it in (an entrance event's tint, a scene's
+                        // grey): the table names such a look by the map and its 128 colours
+                        // (tools/snes_tile_sources.py Source.variants).
+                        if (key.Length == 129)
+                            for (int c = 0; c < 128; c++)
+                            {
+                                data.PalRaw[2 * c] = (byte)key[1 + c];
+                                data.PalRaw[2 * c + 1] = (byte)(key[1 + c] >> 8);
+                            }
                         at = tick => Ff6(rom, data, tick);
                         break;
                     default: return null;
