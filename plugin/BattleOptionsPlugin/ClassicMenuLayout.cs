@@ -102,8 +102,9 @@ namespace BattleOptions
         static bool CommandsFront => command != null && command.gameObject.activeInHierarchy &&
             battleInfo != null && battleInfo.stateMachine?.Current == KeyInfo.State.CommandSelect;
 
+        // (a compact inset leaves the enemy names their own strip: they stay)
         static bool CoversEnemy => CommandsFront &&
-            (placement == CommandPlacement.Inset || placement == CommandPlacement.LeftOverlay);
+            ((placement == CommandPlacement.Inset && !compactCommand) || placement == CommandPlacement.LeftOverlay);
 
         static void BindBattle(Transform root, BattleTheme style)
         {
@@ -156,14 +157,24 @@ namespace BattleOptions
             {
                 SetWidth(e, enemyContentWidth);
                 SetWidth(c, commandWidth);
-                FitEnemyList(e, info.enemyInfoController);
+                FitEnemyList(e, info.enemyInfoController, e.rect.xMin, e.rect.width);
             }
             BattlePanel(e, new Vector2(leftWidth, height), "Enemy list", new Vector2((leftWidth - enemyContentWidth) / 2f, 0));
             BattlePanel(p, new Vector2(span - leftWidth - 5, height), "Party status");
             // Center a compact inset around the native cursor and command labels.
             // The larger enemy window remains underneath it.
             float insetShift = compactCommand ? (commandWidth - leftWidth * .85f) / 2f + leftWidth * .05f : 0f;
-            BattlePanel(c, new Vector2(commandWidth, height - 2), "Command window", new Vector2(insetShift, 0));
+            float commandFrame = commandWidth;
+            if (compactCommand)
+            {
+                // FF VI: the window runs on to the enemy window's right border, and the enemy names stay readable in
+                // the part of their window it leaves free (they were hidden whenever the commands were up)
+                float frameLeft = leftWidth * .80f + insetShift - commandWidth / 2f; // from the enemy window's left edge
+                commandFrame = leftWidth - frameLeft;
+                insetShift = frameLeft + commandFrame / 2f - leftWidth * .80f;
+                FitEnemyList(e, info.enemyInfoController, e.rect.center.x - leftWidth / 2f, frameLeft - 4f);
+            }
+            BattlePanel(c, new Vector2(commandFrame, height - 2), "Command window", new Vector2(insetShift, 0));
             float growth = height - p.rect.height;
             Move(Find(statusGroup.parent, "icon_root"), new Vector2(0, growth / 2f + 6f));
             var auto = Rect(menu.view?.AutoButtonParent?.transform) ?? Find(root, "menu_parent(Clone)/notch_root/auto_icon");
@@ -248,16 +259,17 @@ namespace BattleOptions
             panel.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, width);
         }
 
-        static void FitEnemyList(RectTransform panel, Last.UI.KeyInput.BattleEnemyInfomationController controller)
+        // the enemy rows' names and counts within a strip of their window (from its left edge, in the panel's space)
+        static void FitEnemyList(RectTransform panel, Last.UI.KeyInput.BattleEnemyInfomationController controller, float from, float room)
         {
             var rows = controller.contentList;
             if (rows == null) return;
             // a tile clear of the left border, as the SNES lists start (the names sat against it); the count keeps
             // room for two digits, so the names lose no width
             const float padLeft = 30f, padRight = 14f;
-            float countWidth = Mathf.Min(panel.rect.width * .16f, 48f);
-            float nameWidth = panel.rect.width - padLeft - padRight - countWidth;
-            float left = panel.rect.xMin + padLeft;
+            float countWidth = Mathf.Min(room * .16f, 48f);
+            float nameWidth = room - padLeft - padRight - countWidth;
+            float left = from + padLeft;
             foreach (var row in rows)
             {
                 var view = row?.view;
