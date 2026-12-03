@@ -58,8 +58,11 @@ namespace BattleOptions
         // a texture's layer -> the tile data redirected for it last: other data for that layer has replaced it
         static readonly Dictionary<(SnesTileRom.Atlas Atlas, string Layer), IntPtr> layerData = new();
         static readonly List<Redirected> redirected = new();
-        // Cells where an event plays the tile of one layer (a door, a chest): every layer keeps its own tile there.
+        // Cells where the tile an event plays (a door, a chest) is on another frame than the table's: every layer
+        // keeps its own tile there.
         static readonly HashSet<int> held = new();
+        // The redirected tiles an event plays: watched every frame for the game starting them (Watch).
+        static readonly List<Redirected> played = new();
         static readonly Dictionary<int, SnesTileRom.Look> looks = new();          // null: the ROM draws it differently
         static readonly Dictionary<SnesTileRom.Atlas, bool> usable = new();
         // material -> its water shader, and the map texture it showed when the shader was taken from it
@@ -179,6 +182,7 @@ namespace BattleOptions
                     Dress();
                     if (!applied) Verify();
                 }
+                Watch();
                 Animate();
             }
             catch (Exception e)
@@ -364,16 +368,17 @@ namespace BattleOptions
                     return;
                 }
                 if (differing > 0) Kit.Info($"[snes tiles] map {mapId} {layerName}: {differing} cells hold another tile than the table's; they keep their own");
-                // A door or a chest: an event plays its tile, so it keeps the PR's, and so does a cell that holds
-                // another tile than the table expects. A cell is one picture across its layers (the table may have
-                // put the SNES picture on another layer and blanked this one), so every layer keeps its own tile
-                // there, also a layer that was redirected before this one came.
+                // A cell that holds another tile than the table expects keeps the PR's: a door that stands open,
+                // an opened chest, a house the story has burnt (the table's picture is the cell with that tile on
+                // its first frame). A cell is one picture across its layers (the table may have put the SNES
+                // picture on another layer and blanked this one), so every layer keeps its own tile there, also
+                // a layer that was redirected before this one came.
                 int heldBefore = held.Count;
                 for (int i = 0; i < edits.Length; i += 3)
                 {
                     if (edits[i] >= tiles.Length) continue;
                     var tile = tiles[edits[i]];
-                    if ((tile == null ? 0 : tile.TileId) != edits[i + 1] || (tile != null && tile.IsExistAnimation && tile.isTrigger))
+                    if ((tile == null ? 0 : tile.TileId) != edits[i + 1])
                         held.Add(edits[i]);
                 }
                 bool undone = false;
@@ -385,6 +390,7 @@ namespace BattleOptions
                         if (entry.Tile.TileId == entry.SnesId) entry.Tile.tileId = entry.NativeId;
                         if (entry.Frames != null) entry.Tile.tileAnimDatas = entry.Frames;
                         redirected.RemoveAt(n);
+                        played.Remove(entry);
                         undone = true;
                     }
                 previous = redirected.Count;
@@ -394,13 +400,18 @@ namespace BattleOptions
                     var tile = tiles[edits[i]];
                     if (tile == null || tile.TileId != edits[i + 1]) continue;
                     Il2CppReferenceArray<TileMapTileAnimData> frames = null;
-                    if (tile.IsExistAnimation)
+                    // (a tile an event plays keeps its frames: the game leaves it alone until the event, and
+                    // then its own frames must show. Watch sees that.)
+                    bool scripted = tile.IsExistAnimation && tile.isTrigger;
+                    if (tile.IsExistAnimation && !scripted)
                     {
                         frames = tile.tileAnimDatas;
                         if (frames != null) tile.tileAnimDatas = Still(frames, edits[i + 2]);
                     }
                     tile.tileId = edits[i + 2];
-                    redirected.Add(new Redirected(tile, edits[i + 1], edits[i + 2], frames, edits[i], tiles.Pointer));
+                    var entry = new Redirected(tile, edits[i + 1], edits[i + 2], frames, edits[i], tiles.Pointer);
+                    redirected.Add(entry);
+                    if (scripted) played.Add(entry);
                 }
                 if (undone)
                     foreach (int id in redirectedMeshes.Keys)
@@ -418,6 +429,7 @@ namespace BattleOptions
         // cells and a redraw.
         static void Drop(IntPtr data)
         {
+            played.RemoveAll(entry => entry.Data == data);
             int cells = redirected.RemoveAll(entry =>
             {
                 if (entry.Data != data) return false;
@@ -481,6 +493,35 @@ namespace BattleOptions
                 else if (!layerData.ContainsValue(data)) Drop(data);
         }
 
+        // An event started the tile of a redirected cell (a door opens, a chest, a house catches fire): the
+        // game put its own frame's tile there. From then on the cell is the PR's on every layer, as it is when
+        // the map is entered with the tile on that frame: the table's picture is the cell before the event.
+        static void Watch()
+        {
+            if (played.Count == 0) return;
+            int started = 0;
+            for (int n = played.Count - 1; n >= 0; n--)
+            {
+                var entry = played[n];
+                if (entry.Tile.TileId == entry.SnesId) continue;
+                played.RemoveAt(n);
+                held.Add(entry.Cell);
+                started++;
+            }
+            if (started == 0) return;
+            for (int n = redirected.Count - 1; n >= 0; n--)
+            {
+                var entry = redirected[n];
+                if (!held.Contains(entry.Cell)) continue;
+                if (entry.Tile.TileId == entry.SnesId) entry.Tile.tileId = entry.NativeId;
+                if (entry.Frames != null) entry.Tile.tileAnimDatas = entry.Frames;
+                redirected.RemoveAt(n);
+            }
+            foreach (int id in new List<int>(redirectedMeshes.Keys))
+                if (layers.TryGetValue(id, out var layer) && layer != null) Refresh(layer);
+            Kit.Info($"[snes tiles] map {mapId}: an event plays the tile of {started} cells; they are the PR's from here on");
+        }
+
         // The frames of a cell the PR animates, all showing one tile: the cell keeps its timing and the
         // game's own code path, and the SNES picture stays up.
         static Il2CppReferenceArray<TileMapTileAnimData> Still(Il2CppReferenceArray<TileMapTileAnimData> frames, int id)
@@ -518,6 +559,7 @@ namespace BattleOptions
                 if (frames != null) tile.tileAnimDatas = frames;
             }
             redirected.Clear();
+            played.Clear();
             stills.Clear();
             foreach (int id in redirectedMeshes.Keys)
                 if (layers.TryGetValue(id, out var layer) && layer != null)
