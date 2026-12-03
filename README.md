@@ -28,6 +28,9 @@ keeps your settings.
 | **Font Style** | The game's own choices / fonts from the NES, SNES, GBA and DS releases | Adds the bundled faces to the game's existing Font Style setting. Every choice, the game's own included, applies at once with no "Apply changes" prompt. [Font credits and licenses](plugin/BattleOptionsPlugin/Fonts/README.md). |
 
 SNES options automatically use available packs for their categories. Turning a sprite option Off restores Pixel Remaster sprites during play. FFIV includes Yoshitsune's party sprite pack.
+In FF VI the SNES draws both steps of a walk up or down with the same feet, which limps at the Pixel
+Remaster's pace; the SNES party and townsfolk sprites step with alternating legs instead (the second step
+is the first one mirrored below the head). Flying dragons keep the SNES's own wing beats.
 
 **Smooth walking** (a fix, always on, no Config row): the Pixel Remasters move the party a little more
 than a pixel a frame, so every few frames a step jumps two pixels and walking stutters. With the mod every

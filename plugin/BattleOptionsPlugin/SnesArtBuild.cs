@@ -276,12 +276,16 @@ namespace BattleOptions
             }
             bool mirror = spec.TryGetProperty("mirror", out var mi) && mi.ValueKind == JsonValueKind.True;
             int dy = spec.TryGetProperty("dy", out var d) ? d.GetInt32() : 0;
+            // "mirror_bottom" n: the pose's lowest n rows mirrored. A walk's second stride is its first one
+            // mirrored below the head (16 of 24 rows): the SNES gives both strides the same feet.
+            int mirrorBottom = spec.TryGetProperty("mirror_bottom", out var mb) ? mb.GetInt32() : 0;
             var outPx = new byte[w * h];
             int x0 = FloorDiv(w - pwid, 2), y0 = h - phei - dy;
             for (int y = 0; y < phei; y++)
                 for (int x = 0; x < pwid; x++)
                 {
-                    byte v = p[y * pwid + (mirror ? pwid - 1 - x : x)];
+                    bool flip = mirror ^ (mirrorBottom > 0 && y >= phei - mirrorBottom);
+                    byte v = p[y * pwid + (flip ? pwid - 1 - x : x)];
                     int oy = y0 + y, ox = x0 + x;
                     if (v != 0 && oy >= 0 && oy < h && ox >= 0 && ox < w) outPx[oy * w + ox] = v;
                 }
