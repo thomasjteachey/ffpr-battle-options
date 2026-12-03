@@ -67,6 +67,7 @@ namespace BattleOptions
                 }
                 if (enemyContent != null)
                     enemyContent.alpha = CoversEnemy ? 0f : enemyAlpha;
+                if (hintSweep-- <= 0) { hintSweep = 20; HideBattleHints(battle.transform); }
                 return;
             }
             var submenus = camp.mainManuView?.SubMenuParent;
@@ -98,6 +99,36 @@ namespace BattleOptions
                 }
             }
             Restore();
+        }
+
+        // The SNES games show no button prompts in battle: the remaster's key hints (Auto-Battle, More Commands, the
+        // ability and item windows' own) stay hidden under a classic layout. The game builds some of them late and
+        // again when the input device changes, so the menu is looked through a few times a second.
+        static readonly HashSet<int> hiddenHints = new HashSet<int>();
+        static int hintSweep;
+
+        static void HideBattleHints(Transform root)
+        {
+            foreach (var node in root.GetComponentsInChildren<RectTransform>(true))
+            {
+                if (node == null || node.name != "key_help_content") continue;
+                int id = node.GetInstanceID();
+                if (!hiddenHints.Add(id)) continue;
+                var group = node.GetComponent<CanvasGroup>();
+                bool added = group == null;
+                if (added) group = node.gameObject.AddComponent<CanvasGroup>();
+                float alpha = group.alpha;
+                bool rays = group.blocksRaycasts;
+                group.alpha = 0f;
+                group.blocksRaycasts = false;
+                undo.Add(() =>
+                {
+                    hiddenHints.Remove(id);
+                    if (group == null) return;
+                    if (added) UnityEngine.Object.Destroy(group);
+                    else { group.alpha = alpha; group.blocksRaycasts = rays; }
+                });
+            }
         }
 
         static bool CommandsFront => command != null && command.gameObject.activeInHierarchy &&
@@ -180,11 +211,6 @@ namespace BattleOptions
             Move(Find(statusGroup.parent, "icon_root"), new Vector2(0, growth / 2f + 6f));
             var auto = Rect(menu.view?.AutoButtonParent?.transform) ?? Find(root, "menu_parent(Clone)/notch_root/auto_icon");
             Move(auto, new Vector2(0, growth + 6f));
-            // the key hints over the windows (Auto-Battle, FF VI's More Commands) sit clear of the taller frames
-            // (the keyboard's Auto-Battle hint is the icon_root beside the command window)
-            // (the party window is measured where it is now and then moves up by half its growth: Align, each frame)
-            ClearOfFrame(Find(c.parent, "icon_root") ?? auto, p, p.rect.center.y + height / 2f + growth / 2f);
-            ClearOfFrame(Find(c, "arrow_root"), c, c.rect.center.y + (height - 2f) / 2f);
             BringInFront(c, statusGroup);
             var labels = !centered && placement != CommandPlacement.Raised ? info.enemyInfoController.view.ContentsParent : null;
             if (labels == null) return;
@@ -219,23 +245,6 @@ namespace BattleOptions
             undo.Add(() => { if (animator != null) animator.speed = speed; });
             animator.speed = SnapSpeed;
             snappedAnimators = 1;
-        }
-
-        // raise a key hint until its icons clear a window's top edge (top: in the window's own space). The hint's own
-        // rectangle may be a container of any size, so its pictures are what is measured.
-        static void ClearOfFrame(RectTransform hint, RectTransform window, float top)
-        {
-            if (hint == null || window == null) return;
-            float lowest = float.MaxValue;
-            foreach (var image in hint.GetComponentsInChildren<Image>(true))
-            {
-                if (image == null || image.sprite == null) continue;
-                var rect = image.rectTransform;
-                lowest = Mathf.Min(lowest, window.InverseTransformPoint(rect.TransformPoint(new Vector3(0f, rect.rect.yMin))).y);
-            }
-            if (lowest == float.MaxValue) lowest = window.InverseTransformPoint(hint.TransformPoint(new Vector3(0f, hint.rect.yMin))).y;
-            float need = top + 4f - lowest;
-            if (need > 0f && need < 200f) Move(hint, new Vector2(0, need));
         }
 
         static void Align(RectTransform panel, Vector3 center)
@@ -1177,6 +1186,8 @@ namespace BattleOptions
 #endif
             for (int i = undo.Count - 1; i >= 0; i--) undo[i]();
             undo.Clear();
+            hiddenHints.Clear();
+            hintSweep = 0;
             stretched.Clear();
             windowSeen.Clear();
             windowWatchPanel = null;
