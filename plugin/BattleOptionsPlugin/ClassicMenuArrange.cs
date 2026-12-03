@@ -856,6 +856,56 @@ namespace BattleOptions
                 Vector2 center = content.InverseTransformPoint(row.TransformPoint(row.rect.center));
                 var frame = AddFrame(content, center, row.rect.size + new Vector2(16f, -6f), row.name + " window", front: true);
                 frame.SetSiblingIndex(row.GetSiblingIndex());
+                KeepTextsInside(row, frame);
+            }
+        }
+
+        // The PR prints a save file's texts against the row's edges (its only border is a thin line), so under the
+        // style's thicker rim they would touch it. Each text near an edge moves in, clear of the rim. Inactive texts
+        // count too: an empty file shows its details once it is saved to.
+        static void KeepTextsInside(RectTransform row, RectTransform frame)
+        {
+            float clear = (InterfaceThemes.Active?.Frame.Thickness ?? 14) + 6f;
+            var inside = frame.rect;
+            var shifts = new Dictionary<RectTransform, (Vector2 Plus, Vector2 Minus)>();
+            foreach (var text in row.GetComponentsInChildren<Text>(true))
+            {
+                if (text == null) continue;
+                // a text in a layout group moves with its group (the group would put it back)
+                var target = text.rectTransform;
+                while (target.parent != row && target.parent != null && target.parent.GetComponent<LayoutGroup>() != null)
+                    target = Rect(target.parent);
+                var r = text.rectTransform.rect;
+                float size = Mathf.Min(r.height, text.fontSize);
+                float top = text.alignment switch
+                {
+                    TextAnchor.UpperLeft or TextAnchor.UpperCenter or TextAnchor.UpperRight => r.yMax,
+                    TextAnchor.LowerLeft or TextAnchor.LowerCenter or TextAnchor.LowerRight => r.yMin + size,
+                    _ => r.center.y + size / 2f,
+                };
+                float left = r.xMin, right = r.xMax;
+                bool centered = text.alignment is TextAnchor.UpperCenter or TextAnchor.MiddleCenter or TextAnchor.LowerCenter;
+                if (centered)
+                {
+                    float width = string.IsNullOrEmpty(text.text) ? 0f : Mathf.Min(text.preferredWidth, r.width);
+                    left = r.center.x - width / 2f;
+                    right = r.center.x + width / 2f;
+                }
+                Vector2 low = frame.InverseTransformPoint(text.rectTransform.TransformPoint(new Vector3(left, top - size)));
+                Vector2 high = frame.InverseTransformPoint(text.rectTransform.TransformPoint(new Vector3(right, top)));
+                var push = new Vector2(
+                    Mathf.Max(0f, inside.xMin + clear - low.x) + Mathf.Min(0f, inside.xMax - clear - high.x),
+                    Mathf.Max(0f, inside.yMin + clear - low.y) + Mathf.Min(0f, inside.yMax - clear - high.y));
+                if (push == Vector2.zero) continue;
+                shifts.TryGetValue(target, out var known);
+                shifts[target] = (Vector2.Max(known.Plus, push), Vector2.Min(known.Minus, push));
+            }
+            foreach (var pair in shifts)
+            {
+                var parent = pair.Key.parent;
+                if (parent == null) continue;
+                var shift = pair.Value.Plus + pair.Value.Minus;
+                Move(pair.Key, parent.InverseTransformVector(frame.TransformVector(shift)));
             }
         }
 
