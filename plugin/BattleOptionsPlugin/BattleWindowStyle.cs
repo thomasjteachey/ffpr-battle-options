@@ -6,6 +6,7 @@ using PrKit;
 using UnityEngine;
 using UnityEngine.UI;
 using KeyCamp = Last.UI.KeyInput.MainMenuController;
+using ResultMenu = Last.UI.KeyInput.ResultMenuController;
 
 namespace BattleOptions
 {
@@ -24,6 +25,8 @@ namespace BattleOptions
             RetroMenuFonts.Install(harmony);
             Hooks.Patch(harmony, typeof(KeyCamp), nameof(KeyCamp.Show), typeof(BattleWindowStyle), postfix: nameof(CampShown));
             Hooks.Patch(harmony, typeof(KeyCamp), nameof(KeyCamp.ShowBySpecifiedCommandId), typeof(BattleWindowStyle), postfix: nameof(CampShown));
+            Hooks.Patch(harmony, typeof(ResultMenu), nameof(ResultMenu.Show), typeof(BattleWindowStyle), postfix: nameof(ResultShown));
+            Hooks.Patch(harmony, typeof(ResultMenu), nameof(ResultMenu.Close), typeof(BattleWindowStyle), prefix: nameof(ResultClosed));
         }
 
         static void CampShown(KeyCamp __instance)
@@ -116,8 +119,23 @@ namespace BattleOptions
 
         // The game's message windows: the field's and the battle's, with the choice lists that open beside them.
         // They exist from the scene's start (off until a line shows), so they are framed before the first line.
+        // The victory screen (the keyboard/gamepad result menu) is framed the same way while it is open.
         static readonly List<GameObject> talkRoots = new List<GameObject>();
         static int talkImages;
+        static ResultMenu result;
+
+        static void ResultShown(ResultMenu __instance) => result = __instance;
+        static void ResultClosed() => result = null;
+
+        internal static GameObject ResultRoot()
+        {
+            try
+            {
+                var go = result == null ? null : result.gameObject;
+                return go != null && go.activeInHierarchy ? go : null;
+            }
+            catch { result = null; return null; }
+        }
 
         static List<GameObject> TalkRoots()
         {
@@ -125,9 +143,10 @@ namespace BattleOptions
             try
             {
                 var manager = Last.Message.MessageWindowManager.Instance;
-                if (manager == null) return talkRoots;
+                var victory = ResultRoot();
+                if (manager == null) { if (victory != null) talkRoots.Add(victory); return talkRoots; }
                 // (not BattleParentObject: that is the whole battle and menu UI, thousands of images)
-                foreach (var root in new[] { manager.FieldParentObject, manager.battleWindowController?.gameObject, manager.SelectedParent, manager.MultipleParent })
+                foreach (var root in new[] { manager.FieldParentObject, manager.battleWindowController?.gameObject, manager.SelectedParent, manager.MultipleParent, victory })
                 {
                     if (root == null) continue;
                     bool held = false;
@@ -311,7 +330,7 @@ namespace BattleOptions
                     if (labels.Count < 16) labels.Add(value);
                 }
             return $"SNES battle UI {(theme != null ? "on" : "off")}; {changed.Count} window images styled; " +
-                   $"commands visible {commands}; {ClassicMenuLayout.Status()}; {RetroMenuFonts.Status()}; " +
+                   $"commands visible {commands}; victory screen {(ResultRoot() == null ? "closed" : "framed " + talkRoots.Contains(ResultRoot()))}; {ClassicMenuLayout.Status()};{RetroMenuFonts.Status()}; " +
                    $"interface {theme?.Id ?? InterfaceThemes.DefaultId}; labels {string.Join(" / ", labels)}";
         }
 
