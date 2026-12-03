@@ -74,6 +74,9 @@ namespace BattleOptions
                 "Menu layout and frame: pr, ff6, ff5, ff4, or an installed interface pack's ID.");
             RetroMenuFont = cfg.Bind("Settings", "MenuFont", MenuFont.Current,
                 "Current uses the game's own font (Modern or Classic in its Config). The others are fonts from the original releases.");
+            // FF5 SNES and FF2 NES now share FF6's and FF1's choices.
+            if (RetroMenuFonts.Merged(RetroMenuFont.Value) != RetroMenuFont.Value)
+                RetroMenuFont.Value = RetroMenuFonts.Merged(RetroMenuFont.Value);
             // Snes (Jersey 15) and Gba (Tiny5) are no longer offered: back to the game's own font
             if (RetroMenuFonts.ChoiceOf(RetroMenuFont.Value) < 0 && RetroMenuFont.Value != MenuFont.Current)
                 RetroMenuFont.Value = MenuFont.Current;

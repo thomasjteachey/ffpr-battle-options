@@ -9,13 +9,11 @@ internal static class BuildBattleOptionsFonts
         {
             "Assets/Jersey15-Regular.ttf",
             "Assets/Tiny5-Regular.ttf",
-            "Assets/tritoch-sans.ttf",
+            "Assets/ff6-snes-menu.ttf",
             "Assets/finest-fantasy-facelift-euro-pixel.ttf",
-            "Assets/troia-pixel.ttf",
-            "Assets/final-fantasy-v.ttf",
-            "Assets/coneria-pixel.ttf",
-            "Assets/palakia-pixel.ttf",
-            "Assets/onion-pixel.ttf",
+            "Assets/ff4-snes-menu.ttf",
+            "Assets/ff1-nes-menu.ttf",
+            "Assets/ff3-nes-menu.ttf",
             "Assets/lifespring-euro-pixel.ttf",
             "Assets/final-fantasy-advance-ds.ttf",
         };
