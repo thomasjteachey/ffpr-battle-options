@@ -6,10 +6,12 @@ using System.Text;
 
 namespace BattleOptions
 {
-    // SNES field tiles drawn from the player's own ROM (no game code here: plugin/SnesTiles.Tests compiles it too).
+    // SNES map tiles (no game code here: plugin/SnesTiles.Tests compiles it too).
     // snes_tiles.bin (tools/snes_tile_table.py has the format) names, for each PR field map, the SNES tile each cell
-    // shows: a look (a tile sheet with its palette), a BG1 tile and a BG2 tile. It holds no art. Draw reads a look's
-    // tiles from the ROM the way the SNES game builds them; Compose makes one cell's picture from them.
+    // shows: a look (a tile sheet with its palette), a BG1 tile and a BG2 tile. It holds no art. The looks' tiles
+    // come with the mod in snes_tiles_art.bin (Baked), which is Draw's output kept: Draw reads a look's tiles from
+    // a ROM the way the SNES game builds them, and still does where the art file is missing and a ROM is there.
+    // Compose makes one cell's picture from a look.
     // tools/snes_tile_sources.py is the Python twin: a look is used only if its checksum here equals the one the
     // table carries, so a ROM whose tiles differ (another version, a hack) draws none of that look.
     static class SnesTileRom
@@ -619,6 +621,153 @@ namespace BattleOptions
                         }
                 }
             return new Look { Tiles = tiles, Low = new[] { low, low }, High = new[] { high, high } };
+        }
+
+        // --- The drawn tiles, bundled --------------------------------------------------------------------------
+        // snes_tiles_art.bin holds every look of the table as Draw makes it from the ROM, so that no ROM is
+        // needed: plugin/SnesTiles.Tests writes it from Draw's own output. "SNESLOOK", version 1, the game, the
+        // number of looks, then for each look its offset, length and checksum (the table's: art made for another
+        // table is not used), then the looks, each deflated by itself:
+        //   tiles (2 bytes), layers (1: both layers share a tileset), ticks of the animation cycle (1: still),
+        //   bytes per pixel (1 or 2), colours (2 bytes), the colours (RGBA),
+        //   per layer the low then the high tiles (a colour number per pixel),
+        //   and if it moves: per layer a flag per tile (moving), then per later tick, per layer, each moving
+        //   tile's low and high pixels.
+
+        internal const string ArtName = "snes_tiles_art.bin";
+
+        internal sealed class Art
+        {
+            public string Path;
+            public int Game;
+            public int[] Offsets, Lengths;
+            public uint[] Crcs;
+        }
+
+        internal static Art ReadArt(string path)
+        {
+            using var file = File.OpenRead(path);
+            using var r = new BinaryReader(file, Encoding.UTF8);
+            if (Encoding.ASCII.GetString(r.ReadBytes(8)) != "SNESLOOK") throw new InvalidDataException("not SNES Tiles art");
+            int version = r.ReadByte();
+            if (version != 1) throw new InvalidDataException($"SNES Tiles art version {version}");
+            var art = new Art { Path = path, Game = r.ReadByte() };
+            int count = r.ReadUInt16();
+            art.Offsets = new int[count];
+            art.Lengths = new int[count];
+            art.Crcs = new uint[count];
+            for (int i = 0; i < count; i++)
+            {
+                art.Offsets[i] = (int)r.ReadUInt32();
+                art.Lengths[i] = (int)r.ReadUInt32();
+                art.Crcs[i] = r.ReadUInt32();
+            }
+            return art;
+        }
+
+        // Is this the art of the table's looks?
+        internal static bool Matches(Table table, Art art)
+        {
+            if (art.Game != table.Game || art.Crcs.Length != table.LookCrcs.Length) return false;
+            for (int i = 0; i < art.Crcs.Length; i++)
+                if (art.Crcs[i] != table.LookCrcs[i]) return false;
+            return art.Crcs.Length > 0;
+        }
+
+        // A look's tiles from the bundled art: what Draw gives from the ROM, or null if the file is damaged.
+        internal static Look Baked(Table table, Art art, int index)
+        {
+            try
+            {
+                var packed = new byte[art.Lengths[index]];
+                using (var file = File.OpenRead(art.Path))
+                {
+                    file.Seek(art.Offsets[index], SeekOrigin.Begin);
+                    for (int got = 0; got < packed.Length;)
+                    {
+                        int n = file.Read(packed, got, packed.Length - got);
+                        if (n <= 0) throw new InvalidDataException("SNES Tiles art is cut short");
+                        got += n;
+                    }
+                }
+                using var r = new BinaryReader(new DeflateStream(new MemoryStream(packed), CompressionMode.Decompress));
+                int tiles = r.ReadUInt16(), layers = r.ReadByte(), ticks = r.ReadByte(), wide = r.ReadByte();
+                if (layers < 1 || layers > 2 || wide < 1 || wide > 2) throw new InvalidDataException("SNES Tiles art look");
+                var colours = Exactly(r, r.ReadUInt16() * 4);
+                var look = new Look { Tiles = tiles, Low = new byte[2][], High = new byte[2][] };
+                for (int layer = 0; layer < layers; layer++)
+                {
+                    look.Low[layer] = new byte[tiles * 1024];
+                    look.High[layer] = new byte[tiles * 1024];
+                    Unpack(Exactly(r, tiles * 256 * wide), tiles * 256, wide, colours, look.Low[layer], 0);
+                    Unpack(Exactly(r, tiles * 256 * wide), tiles * 256, wide, colours, look.High[layer], 0);
+                }
+                if (layers == 1) { look.Low[1] = look.Low[0]; look.High[1] = look.High[0]; }
+                if (Crc(look) != table.LookCrcs[index]) return null;
+                if (ticks > 1 && table.LookStepCrcs[index] != 0) BakedSteps(r, table, index, look, layers, ticks, wide, colours);
+                return look;
+            }
+            catch (Exception e) when (e is IOException || e is InvalidDataException || e is IndexOutOfRangeException || e is ArgumentException)
+            {
+                return null;
+            }
+        }
+
+        // The look at the later ticks of its cycle: the still tiles are the look's own.
+        static void BakedSteps(BinaryReader r, Table table, int index, Look look, int layers, int count, int wide, byte[] colours)
+        {
+            var moving = new bool[2][];
+            for (int layer = 0; layer < layers; layer++)
+            {
+                var flags = Exactly(r, look.Tiles);
+                moving[layer] = new bool[look.Tiles];
+                for (int tile = 0; tile < look.Tiles; tile++) moving[layer][tile] = flags[tile] != 0;
+            }
+            if (layers == 1) moving[1] = moving[0];
+            var ticks = new Look[count];
+            ticks[0] = look;
+            uint crc = 0;
+            for (int tick = 1; tick < count; tick++)
+            {
+                var step = ticks[tick] = new Look { Tiles = look.Tiles, Low = new byte[2][], High = new byte[2][] };
+                for (int layer = 0; layer < layers; layer++)
+                {
+                    step.Low[layer] = (byte[])look.Low[layer].Clone();
+                    step.High[layer] = (byte[])look.High[layer].Clone();
+                    for (int tile = 0; tile < look.Tiles; tile++)
+                    {
+                        if (!moving[layer][tile]) continue;
+                        Unpack(Exactly(r, 256 * wide), 256, wide, colours, step.Low[layer], tile * 1024);
+                        Unpack(Exactly(r, 256 * wide), 256, wide, colours, step.High[layer], tile * 1024);
+                        crc = Crc32(step.Low[layer], tile * 1024, 1024, crc);
+                        crc = Crc32(step.High[layer], tile * 1024, 1024, crc);
+                    }
+                }
+                if (layers == 1) { step.Low[1] = step.Low[0]; step.High[1] = step.High[0]; }
+            }
+            if (crc != table.LookStepCrcs[index]) return;
+            look.Ticks = ticks;
+            look.Moving = moving;
+            look.TickSeconds = TickLength(table.Game);
+        }
+
+        static byte[] Exactly(BinaryReader r, int count)
+        {
+            var bytes = r.ReadBytes(count);
+            if (bytes.Length != count) throw new InvalidDataException("SNES Tiles art is cut short");
+            return bytes;
+        }
+
+        static void Unpack(byte[] packed, int count, int wide, byte[] colours, byte[] pixels, int to)
+        {
+            for (int i = 0; i < count; i++, to += 4)
+            {
+                int c = (wide == 1 ? packed[i] : packed[2 * i] | packed[2 * i + 1] << 8) * 4;
+                pixels[to] = colours[c];
+                pixels[to + 1] = colours[c + 1];
+                pixels[to + 2] = colours[c + 2];
+                pixels[to + 3] = colours[c + 3];
+            }
         }
 
         // --- CRC-32 (zlib's) -----------------------------------------------------------------------------------

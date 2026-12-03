@@ -65,7 +65,7 @@ namespace BattleOptions
             Offered = true;
             PartyOffered = EnemiesOffered = true;
             BackgroundsOffered = RomPath != null || (Directory.Exists(folder) && Directory.GetFiles(folder, $"g_bg_ff{(int)Game.Current}_*.png").Length > 0);
-            // Tiles are drawn from the player's own SNES ROM: offered when one is beside the tile table.
+            // Tiles come with the mod (the tile table and its art); without the art file, a SNES ROM beside it is read.
             TilesOffered = SnesMaps.Offered(folder, Dir);
             var fieldAtlasPrefix = $"MO_FF{(int)Game.Current}_";
             ArtSwap.Install(h, name => name.StartsWith(fieldAtlasPrefix, StringComparison.OrdinalIgnoreCase));
