@@ -39,7 +39,7 @@ namespace BattleOptions
         {
             if (SnesArt.Offered) ArtHarness.Register("boart", GameFeatures.ArtSystem + " Graphics");
             if (Game.Current == PrGame.FF6) Ff6Probes();   // units / unithp / cond / act (battle_options_test --hp --act)
-            Harness.Register("bo", Run, "bo [set <pause|cast|enemy|hp|mp|status|glow|weak|items|respec|snes|snesui> <on|off> | set snesbackgrounds <off|on> | snesbg <enable|disable> | snes | snesmap [pr|snes|redo] | walk [frames] | walkfix <on|off> | menu | open | cfg | layout | ui | enemies | info | elements | addstatus [id] | auto | where | battle <party> | find <name>]: Battle Options' state");
+            Harness.Register("bo", Run, "bo [set <pause|cast|enemy|hp|mp|status|glow|weak|items|respec|snes|snesui> <on|off> | set snesbackgrounds <off|on> | snesbg <enable|disable> | snes | snesmap [pr|snes|redo] | walk [frames] | walkcycle [on|off] | walkfix <on|off> | menu | open | cfg | layout | ui | enemies | info | elements | addstatus [id] | auto | where | battle <party> | find <name>]: Battle Options' state");
         }
 
         // the kit's FF VI battle probes; its own method, so FF IV / V never JIT the FF VI types
@@ -62,6 +62,11 @@ namespace BattleOptions
                     if (args[1] == "on") { freezeScale = UnityEngine.Time.timeScale; UnityEngine.Time.timeScale = 0f; }
                     else if (args[1] == "off") UnityEngine.Time.timeScale = freezeScale;
                     return $"test freeze {args[1]}: time scale {UnityEngine.Time.timeScale}";
+                }
+                if (args.Length >= 1 && args[0] == "walkcycle")
+                {
+                    if (args.Length >= 2) SnesWalkCycle.On = args[1] == "on";
+                    return SnesWalkCycle.Describe();
                 }
                 if (args.Length >= 2 && args[0] == "walkfix") { SmoothWalk.On = args[1] == "on"; return $"smooth walking {(SmoothWalk.On ? "on" : "off")}"; }
 #if FF4_BUILD

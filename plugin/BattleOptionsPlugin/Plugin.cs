@@ -76,6 +76,7 @@ namespace BattleOptions
             Features.Add(new BattleWindowStyle());
             Features.Add(new ClassicMenuInput());
             Features.Add(new SmoothWalk());  // a fix, not a setting: the field walk's stutter
+            Features.Add(new SnesWalkCycle());   // FF VI's SNES party sprites walk on the SNES's frame schedule
             Features.Add(new SnesArt());     // game-specific NES or SNES graphics pack
             Features.ApplyAll();
             if (TestRun.Running)

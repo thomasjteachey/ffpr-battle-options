@@ -27,6 +27,7 @@ namespace BattleOptions
         internal static string BattleArtFolder => folder;
         static Task<string> building;
         static bool partyApplied, enemyApplied, externalPartyApplied, externalEnemyApplied;
+        internal static bool PartyShown => !GameFeatures.HasNesArt && (partyApplied || externalPartyApplied);   // SnesWalkCycle
 
         internal static string Dir => Path.Combine(Game.BepInExDir, "BattleOptions");
 
