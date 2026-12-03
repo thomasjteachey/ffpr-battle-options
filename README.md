@@ -58,6 +58,9 @@ play. The game keeps its room layouts, tile layers and scripted tiles (doors, ch
   keeps the Pixel Remaster's tiles, so another version or a hack shows fewer SNES tiles, never wrong ones.
 - A room keeps the Pixel Remaster's tiles where its SNES counterpart is not known for sure, and so do
   the world maps and a map another mod has changed.
+- The Pixel Remaster's wider screen shows parts of a room the SNES screen never reached, where the
+  SNES map often holds filler. Those cells get the tile's usual SNES picture, or keep the Pixel
+  Remaster's tile; so does a backdrop the SNES scrolled by itself (Zozo's skyline).
 - Torches and water: the SNES tile's own flame and water are shown, and the Pixel Remaster's flame
   objects and water highlights on those tiles are hidden while the option is on.
 
