@@ -20,6 +20,12 @@ namespace BattleOptions
         internal const int Blank = 0, Full = 1, Low = 2, High = 3, Outline = 4;
         // A Full, Low or High picture's flag: the PR's tiles in its slots show where the picture has nothing.
         internal const int Fill = 2;
+        // An Outline picture's flag: it covers characters as the PR's own tile in its slot does. The game draws a
+        // tile pixel whose alpha is 255 over a whole character and any fainter one over the body only, under the
+        // head: the remaster's bush tops and counter edges are alpha 252. Such a picture keeps the PR tile's pixels
+        // from alpha 240 up (fainter ones are shade or glass) and gives 252 to those the PR does not draw at 255.
+        internal const int Cover = 4, Covers = 240;
+        internal const byte Soft = 252;
 
         internal sealed class Look
         {
@@ -297,7 +303,8 @@ namespace BattleOptions
         // One cell's picture, 16 x 16 RGBA, top row first. native(slot) gives a PR slot's own pixels, laid out the
         // same way, for the pictures that take something from them: the Outline kind (its shape) and the
         // pictures with the Fill flag (what shows where the SNES picture has nothing). A pixel of a PR tile
-        // counts if its alpha is over 32. It may be null for the other pictures.
+        // counts if its alpha is over 32 (an Outline with the Cover flag: see Cover). It may be null for the
+        // other pictures.
         internal static byte[] Compose(Look look, Picture picture, Func<int, byte[]> native)
         {
             var result = new byte[1024];
@@ -305,16 +312,23 @@ namespace BattleOptions
             int upper = picture.Upper * 1024, lower = picture.Lower * 1024;
             bool back = picture.Lower >= 0;
             byte[] low0 = look.Low[0], high0 = look.High[0], low1 = look.Low[1], high1 = look.High[1];
-            bool[] outline = null;
+            bool[] outline = null, hard = null;
             byte[] under = null;
+            bool cover = picture.Kind == Outline && (picture.Flags & Cover) != 0;
             if (picture.Kind == Outline)
             {
                 outline = new bool[256];
+                hard = new bool[256];
                 foreach (int slot in picture.Slots)
                 {
                     var tile = native?.Invoke(slot);
                     if (tile == null) continue;
-                    for (int i = 0; i < 256; i++) outline[i] |= tile[i * 4 + 3] > 32;
+                    for (int i = 0; i < 256; i++)
+                    {
+                        int alpha = tile[i * 4 + 3];
+                        outline[i] |= alpha >= (cover ? Covers : 33);
+                        hard[i] |= alpha == 255;
+                    }
                 }
             }
             else if ((picture.Flags & Fill) != 0)
@@ -353,7 +367,7 @@ namespace BattleOptions
                 result[at] = from[fromAt];
                 result[at + 1] = from[fromAt + 1];
                 result[at + 2] = from[fromAt + 2];
-                result[at + 3] = from[fromAt + 3];
+                result[at + 3] = cover && !hard[i] && from[fromAt + 3] != 0 ? Soft : from[fromAt + 3];
             }
             return result;
         }
