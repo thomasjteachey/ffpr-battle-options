@@ -24,7 +24,7 @@ keeps your settings.
 | **SNES Tiles** | Off / On | Original tile art for matched fields and overworld tiles in FF IV, V and VI. |
 | **SNES Battle Backgrounds** | Off / On | On draws the full SNES background as supplied. Battle participants move closer together. Scripted scenes without a faithful static match keep the Pixel Remaster art. |
 | **NES Graphics** | Off / On | FF I, II and III offer separate switches for party sprites, enemy sprites, and battle backgrounds when the installed pack covers them. |
-| **Interface Style** | Default / FF4 SNES / FF5 SNES / FF6 SNES | Changes the battle HUD, field roster, Items and Configuration. [Create an interface pack](plugin/BattleOptionsPlugin/Interfaces/README.md). |
+| **Interface Style** | Default / FF4 SNES / FF5 SNES / FF6 SNES | Changes the battle HUD and every field menu: roster, Items, Magic, Equip, Status, Save and Configuration, laid out and opened as that SNES game does. Any style works in any of the three games. [Create an interface pack](plugin/BattleOptionsPlugin/Interfaces/README.md). |
 | **Font Style** | The game's own choices / bundled SNES, NES, GBA, DS and modern pixel fonts | Adds the bundled faces to the game's existing Font Style setting. [Font credits and licenses](plugin/BattleOptionsPlugin/Fonts/README.md). |
 
 SNES options automatically use available packs for their categories. Turning a sprite option Off restores Pixel Remaster sprites during play. FFIV includes Yoshitsune's party sprite pack.

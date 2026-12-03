@@ -14,7 +14,7 @@ namespace BattleOptions
 {
     // Move the native panels as units so their cursors, hit areas, and values move with them.
     // Each change has a matching restore when the option is turned off or the screen closes.
-    static class ClassicMenuLayout
+    static partial class ClassicMenuLayout
     {
         static readonly List<Action> undo = new List<Action>();
         static KeyCamp camp;
@@ -22,6 +22,7 @@ namespace BattleOptions
         static string screen;
         static int nextSearch;
         static RectTransform command, enemy, party;
+        static bool compactCommand;
         static Transform battleAnchor;
         static Vector3 leftCenter, rightCenter, commandCenter;
         static CommandPlacement placement;
@@ -69,10 +70,21 @@ namespace BattleOptions
                 return;
             }
             var submenus = camp.mainManuView?.SubMenuParent;
+            TickTransition();
+            if (Time.frameCount % 15 == 0) SyncPortrait();
             if (submenus != null)
             {
                 if (TryCamp(submenus.transform, "item_info(Clone)", "Items", theme.Field, Items, theme.Field.WideItems)) return;
                 if (TryCamp(submenus.transform, "config(Clone)", "Config", theme.Field, Config, theme.Field.WideConfig)) return;
+                foreach (var page in Pages)
+                    if (TryCamp(submenus.transform, page.Clone, page.Name, theme.Field, Page, theme.Field.WidePages))
+                    {
+                        if (arrangePending) Arrange();
+                        KeepPlaced();
+                        SyncOverlays();
+                        if (Time.frameCount % 15 == 0) { Arrange(); StretchWindows(); }
+                        return;
+                    }
                 if (theme.Field.Roster && TryCamp(submenus.transform, "status_info(Clone)", "SNES Roster", theme.Field, Roster,
                     ready: RosterReady))
                 {
@@ -113,6 +125,7 @@ namespace BattleOptions
             battleAnchor = statusGroup;
             battleInfo = info;
             placement = style.Command;
+            compactCommand = placement == CommandPlacement.Inset && style.EffectiveCommandWidth < .85f;
 
             var right = p.TransformPoint(new Vector3(p.rect.xMax, p.rect.center.y));
             var rightInStatus = statusGroup.InverseTransformPoint(right);
@@ -130,6 +143,7 @@ namespace BattleOptions
             rightCenter = new Vector3((split + rightInStatus.x) / 2f, y, rightInStatus.z);
             commandCenter = placement switch
             {
+                CommandPlacement.Inset when compactCommand => new Vector3(left + leftWidth * .80f, y, rightInStatus.z),
                 CommandPlacement.LeftOverlay => new Vector3(left + commandWidth / 2f, y, rightInStatus.z),
                 CommandPlacement.Raised => new Vector3(split - commandWidth * .47f, y + height - 25f, rightInStatus.z),
                 CommandPlacement.Center => new Vector3(split - commandWidth / 2f, y, rightInStatus.z),
@@ -144,7 +158,10 @@ namespace BattleOptions
             }
             BattlePanel(e, new Vector2(leftWidth, height), "Enemy list", new Vector2((leftWidth - enemyContentWidth) / 2f, 0));
             BattlePanel(p, new Vector2(span - leftWidth - 5, height), "Party status");
-            BattlePanel(c, new Vector2(commandWidth, height - 2), "Command window");
+            // Center a compact inset around the native cursor and command labels.
+            // The larger enemy window remains underneath it.
+            float insetShift = compactCommand ? (commandWidth - leftWidth * .85f) / 2f + leftWidth * .05f : 0f;
+            BattlePanel(c, new Vector2(commandWidth, height - 2), "Command window", new Vector2(insetShift, 0));
             float growth = height - p.rect.height;
             Move(Find(statusGroup.parent, "icon_root"), new Vector2(0, growth / 2f + 6f));
             var auto = Rect(menu.view?.AutoButtonParent?.transform) ?? Find(root, "menu_parent(Clone)/notch_root/auto_icon");
@@ -228,6 +245,8 @@ namespace BattleOptions
             if (!enabled) return true;
             owner = panel;
             screen = layout;
+            // the transition starts first: the page's tab (FF IV's, with the flying face) begins its motion as it is drawn
+            if (layout != "SNES Roster") StartTransition(panel, theme.Transition);
             apply(panel, theme);
             return true;
         }
@@ -314,11 +333,7 @@ namespace BattleOptions
             float statsWidth = railWidth;
             if (theme.SplitCounters)
             {
-                if (theme.Rail != FieldRail.Standard)
-                {
-                    timeWidth *= 1.04f;
-                    statsWidth *= 1.11f;
-                }
+                // the time and steps/gil boxes line up with the command window above them, edge for edge
                 AddFrame(summary, new Vector2(x + (railWidth - timeWidth) / 2f, timeY), new Vector2(timeWidth, timeHeight), "Play time");
                 AddFrame(summary, new Vector2(x + (railWidth - statsWidth) / 2f, statsY), new Vector2(statsWidth, statsHeight), "Steps and gil");
             }
@@ -739,6 +754,123 @@ namespace BattleOptions
             AddFrame(list, list.rect.center, new Vector2(width, list.rect.height - 4), "Inventory list");
         }
 
+        // The SNES submenus fill the screen: no command list beside them. Every other PR page gets the same treatment,
+        // found by its prefab name, so a game's extra pages (FF V's Job and Abilities, FF VI's Abilities) need no code.
+        static readonly (string Clone, string Name)[] Pages =
+        {
+            ("equipment_info(Clone)", "Equip"), ("status_details(Clone)", "Status"), ("ability_info(Clone)", "Magic"),
+            ("save_info(Clone)", "Save"), ("job_change(Clone)", "Job"), ("ability_change(Clone)", "Abilities"),
+            ("ability_set(Clone)", "Abilities"), ("job_info(Clone)", "Job"), ("ability_equip(Clone)", "Abilities"),
+        };
+        static RectTransform pagePanel;
+        static float pageExtra;
+        static string pageTitle, pageTitleText;
+        static readonly List<RectTransform> stretched = new List<RectTransform>();
+        static Spot[] pageSpec;
+        static readonly HashSet<string> arranged = new HashSet<string>();
+
+        static void Page(RectTransform panel, FieldTheme theme)
+        {
+            pagePanel = panel;
+            pageExtra = CenterWidePage(panel) - panel.rect.width;
+            pageTitle = theme.Titles != null && theme.Titles.TryGetValue(screen, out var side) ? side : null;
+            pageSpec = theme.Arrangement != null && Arrangements.TryGetValue(theme.Arrangement + "/" + screen, out var spec) ? spec : null;
+            pageTitleText = theme.TitleNames != null && theme.TitleNames.TryGetValue(screen, out var text) ? text : screen;
+            // a spec that draws its own tab places it as the SNES does, over the corner
+            if (pageSpec != null && Array.Exists(pageSpec, s => s.Kind == Kind.Tab)) pageTitle = null;
+            Arrange();
+            StretchWindows();
+            if (pageTitle != null) PageTitle(panel, pageTitle, pageTitleText);
+        }
+
+        // A window on the page's left or right edge reaches out to the screen edge; the content stays where it is,
+        // so the native cursor, hit areas and values are untouched. Windows that open later are picked up too.
+        static void StretchWindows()
+        {
+            var panel = pagePanel;
+            if (panel == null || pageExtra <= 1f) return;
+            float half = pageExtra / 2f, slack = 14f;
+            var area = panel.rect;
+            foreach (var node in panel.GetComponentsInChildren<RectTransform>(false))
+            {
+                if (node == null || node.name != "window" || !HasFrame(node)) continue;
+                if (stretched.Contains(node) || Inside(node, panel)) continue;
+                var min = panel.InverseTransformPoint(node.TransformPoint(new Vector3(node.rect.xMin, node.rect.yMin)));
+                var max = panel.InverseTransformPoint(node.TransformPoint(new Vector3(node.rect.xMax, node.rect.yMax)));
+                bool left = Mathf.Abs(min.x - area.xMin) < slack, right = Mathf.Abs(max.x - area.xMax) < slack;
+                // the top row leaves the tab's corner free, as the SNES windows sit beside their tab
+                if (pageTitle != null && max.y > area.yMax - TitleHeight - slack)
+                {
+                    if (pageTitle == "left") left = false;
+                    else right = false;
+                }
+                stretched.Add(node);
+                if (!left && !right) continue;
+                var parent = node.parent;
+                float scale = parent == null || parent.lossyScale.x == 0 ? 1f : panel.lossyScale.x / parent.lossyScale.x;
+                float l = left ? half * scale : 0f, r = right ? half * scale : 0f;
+                // overlays the size of the window (the description's dimmer) follow it
+                var twins = new List<RectTransform>();
+                Vector3 center = node.TransformPoint(node.rect.center);
+                for (int i = 0; parent != null && i < parent.childCount; i++)
+                {
+                    var twin = Rect(parent.GetChild(i));
+                    if (twin == null || twin == node || twin.GetComponent<Image>() == null) continue;
+                    if ((twin.rect.size - node.rect.size).sqrMagnitude < 9f &&
+                        (parent.InverseTransformPoint(twin.TransformPoint(twin.rect.center)) - parent.InverseTransformPoint(center)).sqrMagnitude < 9f)
+                        twins.Add(twin);
+                }
+                Widen(node, l, r);
+                foreach (var twin in twins) Widen(twin, l, r);
+                FollowWindow(node);
+            }
+        }
+
+        static void Widen(RectTransform node, float left, float right)
+        {
+            var offsetMin = node.offsetMin;
+            var offsetMax = node.offsetMax;
+            undo.Add(() => { if (node != null) { node.offsetMin = offsetMin; node.offsetMax = offsetMax; } });
+            node.offsetMin = offsetMin - new Vector2(left, 0f);
+            node.offsetMax = offsetMax + new Vector2(right, 0f);
+        }
+
+        // a frame drawn by this window itself, not by a window nested in it
+        static bool HasFrame(RectTransform node)
+        {
+            if (IsFrame(node.GetComponent<Image>())) return true;
+            for (int i = 0; i < node.childCount; i++)
+                if (IsFrame(node.GetChild(i).GetComponent<Image>())) return true;
+            return false;
+        }
+
+        static bool Inside(Transform node, Transform panel)
+        {
+            for (var up = node.parent; up != null && up != panel; up = up.parent)
+                foreach (var done in stretched)
+                    if (done == up) return true;
+            return false;
+        }
+
+        const float TitleHeight = 70f;
+
+        // the SNES page tab: a small window on the top edge, left or right
+        static void PageTitle(RectTransform panel, string side, string text)
+        {
+            // as tall as the top row beside it (the Equip command bar, the Status sheet's header), as wide as the freed corner
+            float top = float.MinValue, row = TitleHeight;
+            foreach (var node in stretched)
+            {
+                if (node == null) continue;
+                float y = panel.InverseTransformPoint(node.TransformPoint(new Vector3(0, node.rect.yMax))).y;
+                if (y > top) { top = y; row = node.rect.height * (node.lossyScale.y / panel.lossyScale.y); }
+            }
+            if (top == float.MinValue) top = panel.rect.yMax;
+            var size = new Vector2(Mathf.Min(250f, pageExtra / 2f - 6f), Mathf.Clamp(row, TitleHeight, 104f));
+            float x = side == "left" ? panel.rect.xMin - pageExtra / 2f + size.x / 2f : panel.rect.xMax + pageExtra / 2f - size.x / 2f;
+            AddTitle(panel, new Vector2(x, top - size.y / 2f), size, text, panel.GetComponentInChildren<Text>(), Color.white);
+        }
+
         static void Config(RectTransform panel, FieldTheme theme)
         {
             float width = CenterWidePage(panel);
@@ -821,7 +953,9 @@ namespace BattleOptions
             rect.SetParent(badge, false);
             rect.anchorMin = Vector2.zero;
             rect.anchorMax = Vector2.one;
-            rect.offsetMin = rect.offsetMax = Vector2.zero;
+            // inside the frame's border
+            rect.offsetMin = new Vector2(14f, 0f);
+            rect.offsetMax = new Vector2(-14f, 0f);
             var text = go.AddComponent<Text>();
             text.font = RetroMenuFonts.NativeFont(source);
             text.fontSize = 34;
@@ -829,6 +963,9 @@ namespace BattleOptions
             text.raycastTarget = false;
             text.color = color;
             text.text = value;
+            // one line, inside the border: a title too wide for its box takes a smaller size
+            text.horizontalOverflow = HorizontalWrapMode.Overflow;
+            while (text.fontSize > 18 && text.preferredWidth > size.x - 32f) text.fontSize -= 2;
         }
         static void Move(RectTransform rect, Vector2 shift)
         {
@@ -890,6 +1027,8 @@ namespace BattleOptions
 
         static void Restore()
         {
+            EndTransition();
+            tabPortrait = null;
             commandRail?.Restore();
             commandRail = null;
 #if FF6_BUILD
@@ -897,9 +1036,20 @@ namespace BattleOptions
 #endif
             for (int i = undo.Count - 1; i >= 0; i--) undo[i]();
             undo.Clear();
+            stretched.Clear();
+            arranged.Clear();
+            settling.Clear();
+            overlays.Clear();
+            kept.Clear();
+            arrangePending = false;
+            pageSpec = null;
+            pagePanel = null;
+            pageTitle = null;
+            pageExtra = 0f;
             owner = null;
             screen = null;
             command = enemy = party = null;
+            compactCommand = false;
             battleAnchor = null;
             enemyContent = null;
             battleInfo = null;

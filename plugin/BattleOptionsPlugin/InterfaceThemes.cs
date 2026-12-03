@@ -16,6 +16,7 @@ namespace BattleOptions
     enum FieldRail { Standard, Staggered, Jobs }
     enum ConfigHeader { Inset, Centered, Corner }
     enum FrameEdge { Rounded, Pixel }
+    enum PageTransition { None, Wipe, Cut, Fade }
 
     sealed class InterfaceTheme
     {
@@ -70,6 +71,14 @@ namespace BattleOptions
         public bool SplitItemHeader { get; set; }
         public bool WideConfig { get; set; } = true;
         public ConfigHeader ConfigurationHeader { get; set; }
+        // Every other submenu fills the screen as on the SNES (the command list hides); Titles: page -> "left"/"right" tab.
+        public bool WidePages { get; set; } = true;
+        public Dictionary<string, string> Titles { get; set; }
+        public Dictionary<string, string> TitleNames { get; set; }
+        // whose SNES panel arrangement the submenus take inside the full screen: ff4, ff5, ff6 or none
+        public string Arrangement { get; set; }
+        // how a submenu opens: FF IV's wipe, FF V's cut through black, FF VI's fade
+        public PageTransition Transition { get; set; }
     }
 
     static class InterfaceThemes
@@ -85,7 +94,9 @@ namespace BattleOptions
                     Shadow = "#737173", Thickness = 15, Bands = 1 },
                 Battle = new BattleTheme { Command = CommandPlacement.Center, EnemyWidth = .40f, CommandWidth = .55f, Height = 1.23f },
                 Field = new FieldTheme { RosterWidth = .71f, RailHeight = .66f, Rail = FieldRail.Staggered,
-                    DescriptionAboveItems = false, SplitItemHeader = true, ConfigurationHeader = ConfigHeader.Centered },
+                    SplitItemHeader = true, ConfigurationHeader = ConfigHeader.Centered,
+                    Arrangement = "ff4", Transition = PageTransition.Wipe,
+                    Titles = new Dictionary<string, string> { ["Status"] = "right" } },
             },
             new InterfaceTheme
             {
@@ -94,9 +105,16 @@ namespace BattleOptions
                     Shadow = "#737173", Thickness = 15, Bands = 1 },
                 Battle = new BattleTheme { Command = CommandPlacement.Center, EnemyWidth = .43f, CommandWidth = .53f, Height = 1.15f },
                 Field = new FieldTheme { RosterWidth = .77f, RailHeight = .72f, TimeHeight = .11f,
-                    Rail = FieldRail.Jobs, SplitItemHeader = true, ConfigurationHeader = ConfigHeader.Corner },
+                    Rail = FieldRail.Jobs, SplitItemHeader = true, ConfigurationHeader = ConfigHeader.Corner,
+                    Arrangement = "ff5", Transition = PageTransition.Cut,
+                    Titles = new Dictionary<string, string> { ["Equip"] = "right", ["Status"] = "right", ["Job"] = "right", ["Abilities"] = "right", ["Save"] = "right" },
+                    TitleNames = new Dictionary<string, string> { ["Status"] = "Stats", ["Abilities"] = "Ability" } },
             },
-            new InterfaceTheme { Id = LegacyId, Name = "FF6 SNES" },
+            new InterfaceTheme { Id = LegacyId, Name = "FF6 SNES",
+                Battle = new BattleTheme { CommandWidth = .42f },
+                Field = new FieldTheme { Arrangement = "ff6", Transition = PageTransition.Fade,
+                    Titles = new Dictionary<string, string> { ["Equip"] = "right", ["Status"] = "left" },
+                    TitleNames = new Dictionary<string, string> { ["Equip"] = "EQUIP" } } },
         };
 
         internal static IReadOnlyList<InterfaceTheme> All => themes;
@@ -142,13 +160,19 @@ namespace BattleOptions
             Range(frame.Bands, 1, 64, "frame.bands");
             var battle = theme.Battle ?? throw new FormatException("Battle must be an object");
             Range(battle.EnemyWidth, .30f, .48f, "battle.enemyWidth");
-            Range(battle.EffectiveCommandWidth, battle.Command == CommandPlacement.Center ? .44f : .70f,
+            Range(battle.EffectiveCommandWidth, battle.Command == CommandPlacement.Center ? .44f : .40f,
                 battle.Command == CommandPlacement.Center ? .62f : 1, "battle.commandWidth");
             Range(battle.Height, 1, 1.3f, "battle.height");
             var field = theme.Field ?? throw new FormatException("Field must be an object");
             Range(field.RosterWidth, .69f, .79f, "field.rosterWidth");
             Range(field.RailHeight, .57f, .72f, "field.railHeight");
             Range(field.TimeHeight, .11f, .19f, "field.timeHeight");
+            if (field.Titles != null && field.Titles.Values.Any(side => side != "left" && side != "right"))
+                throw new FormatException("field.titles values must be \"left\" or \"right\"");
+            if (field.TitleNames != null && field.TitleNames.Values.Any(name => string.IsNullOrWhiteSpace(name) || name.Length > 12))
+                throw new FormatException("field.titleNames must be 1 to 12 characters");
+            if (field.Arrangement != null && !ClassicMenuLayout.HasArrangement(field.Arrangement))
+                throw new FormatException("field.arrangement must be \"ff4\", \"ff5\" or \"ff6\"");
         }
 
         static void Range(float value, float min, float max, string name)

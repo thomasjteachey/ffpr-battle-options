@@ -141,6 +141,9 @@ namespace BattleOptions
                     title.SetCommand(Last.Defaine.TitleCommandId.Config, Last.UI.KeyInput.TitleWindowController.State.Select, false, true);
                     return "Config opened";
                 }
+                if (args.Length >= 2 && args[0] == "tree") return Tree(string.Join(" ", args, 1, args.Length - 1));
+                if (args.Length >= 2 && args[0] == "click") return Click(string.Join(" ", args, 1, args.Length - 1));
+                if (args.Length >= 1 && args[0] == "overflow") return ClassicMenuLayout.OverflowReport();
                 if (args.Length >= 1 && args[0] == "newgame")
                 {
                     var title = UnityEngine.Object.FindObjectOfType<Last.UI.KeyInput.TitleWindowController>();
@@ -200,7 +203,7 @@ namespace BattleOptions
                     return $"error: item {item} not found";
                 }
 #endif
-                if (args.Length >= 1 && (args[0] == "cfg" || args[0] == "item"))
+                if (args.Length >= 1 && (args[0] == "cfg" || args[0] == "item" || args[0] == "page"))
                 {
                     // the in-game menu's Config (the title's has only system settings)
                     Last.UI.KeyInput.MainMenuController menu = null;
@@ -213,6 +216,14 @@ namespace BattleOptions
                         break;
                     }
                     if (menu == null) return "no main menu";
+                    if (args[0] == "page")
+                    {
+                        // bo page <MenuCommandId>: any main-menu page, whatever the cursor remembers
+                        if (args.Length < 2 || !Enum.TryParse<Last.Defaine.MenuCommandId>(args[1], true, out var page))
+                            return "pages: " + string.Join(", ", Enum.GetNames<Last.Defaine.MenuCommandId>());
+                        menu.ShowBySpecifiedCommandId(page, null);
+                        return $"main menu {page} opened";
+                    }
                     bool itemPage = args[0] == "item";
                     menu.ShowBySpecifiedCommandId(itemPage ? Last.Defaine.MenuCommandId.Item : Last.Defaine.MenuCommandId.Config, null);
                     return itemPage ? "main menu Items opened" : "main menu Config opened";
@@ -337,6 +348,72 @@ namespace BattleOptions
             return $"battle background {name}; texture {sprite.texture?.name}; ArtSwap override {ArtSwap.Serves(address)}; " +
                    $"sprite {sprite.rect.width}x{sprite.rect.height} ppu {sprite.pixelsPerUnit:0.##} pivot {sprite.pivot}; " +
                    $"renderer pos {t.position} local {t.localPosition} scale {t.lossyScale} bounds {renderer.bounds.min}-{renderer.bounds.max}; cameras [{string.Join(" | ", cameras)}]";
+        }
+
+        // bo click <text>: a mouse click where that text is drawn in the open menu, through the EventSystem's raycast,
+        // so it reaches whatever hit area really lies under the text (GUIClickController on the native click filters)
+        static string Click(string label)
+        {
+            var root = ClassicMenuLayout.CampRoot();
+            if (root == null) return "error: no main menu open";
+            UnityEngine.UI.Text target = null;
+            foreach (var text in root.GetComponentsInChildren<UnityEngine.UI.Text>(false))
+                if (text != null && text.enabled && string.Equals(text.text?.Trim(), label, StringComparison.OrdinalIgnoreCase))
+                { target = text; break; }
+            if (target == null) return $"click: no text '{label}'";
+            var system = UnityEngine.EventSystems.EventSystem.current;
+            if (system == null) return "click: no EventSystem";
+            var canvas = target.canvas?.rootCanvas;
+            var camera = canvas == null || canvas.renderMode == UnityEngine.RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;
+            var rect = target.rectTransform;
+            var screen = UnityEngine.RectTransformUtility.WorldToScreenPoint(camera, rect.TransformPoint(rect.rect.center));
+            var data = new UnityEngine.EventSystems.PointerEventData(system) { position = screen, button = UnityEngine.EventSystems.PointerEventData.InputButton.Left };
+            var hits = new Il2CppSystem.Collections.Generic.List<UnityEngine.EventSystems.RaycastResult>();
+            system.RaycastAll(data, hits);
+            if (hits.Count == 0) return $"click: nothing under '{label}' at {screen.x:0},{screen.y:0}";
+            var hit = hits[0].gameObject;
+            data.pointerCurrentRaycast = hits[0];
+            data.pointerPressRaycast = hits[0];
+            UnityEngine.EventSystems.ExecuteEvents.ExecuteHierarchy(hit, data, UnityEngine.EventSystems.ExecuteEvents.pointerEnterHandler);
+            UnityEngine.EventSystems.ExecuteEvents.ExecuteHierarchy(hit, data, UnityEngine.EventSystems.ExecuteEvents.pointerDownHandler);
+            UnityEngine.EventSystems.ExecuteEvents.ExecuteHierarchy(hit, data, UnityEngine.EventSystems.ExecuteEvents.pointerUpHandler);
+            var handler = UnityEngine.EventSystems.ExecuteEvents.ExecuteHierarchy(hit, data, UnityEngine.EventSystems.ExecuteEvents.pointerClickHandler);
+            string path = hit.name;
+            for (var up = hit.transform.parent; up != null && path.Length < 160; up = up.parent) path = up.name + "/" + path;
+            return $"clicked '{label}' at {screen.x:0},{screen.y:0}: hit {path}; handled by {(handler == null ? "nothing" : handler.name)}";
+        }
+
+        // bo tree <file>: the open main menu's active UI objects (rects in canvas units, texts, window frames)
+        static string Tree(string path)
+        {
+            var root = ClassicMenuLayout.CampRoot();
+            if (root == null) return "error: no main menu open";
+            var sb = new System.Text.StringBuilder();
+            void Walk(UnityEngine.Transform node, int depth)
+            {
+                if (node == null || !node.gameObject.activeInHierarchy || depth > 14) return;
+                var rect = node.TryCast<UnityEngine.RectTransform>();
+                var line = new string(' ', depth * 2) + node.name;
+                if (rect != null)
+                {
+                    var c = rect.TransformPoint(rect.rect.center);
+                    var scale = rect.lossyScale.x == 0 ? 1 : rect.lossyScale.x;
+                    var canvas = node.GetComponentInParent<UnityEngine.Canvas>()?.rootCanvas;
+                    var local = canvas == null ? c : canvas.transform.InverseTransformPoint(c);
+                    line += $" [{rect.rect.width:0}x{rect.rect.height:0} @{local.x:0},{local.y:0}]";
+                }
+                var text = node.GetComponent<UnityEngine.UI.Text>();
+                if (text != null && text.enabled && !string.IsNullOrEmpty(text.text))
+                    line += $" text '{text.text.Replace("\n", "\\n")}' size {text.fontSize} {text.alignment}";
+                var image = node.GetComponent<UnityEngine.UI.Image>();
+                if (image != null && image.enabled && image.sprite != null)
+                    line += $" img {image.sprite.name}{(BattleWindowStyle.IsWindowSprite(image.sprite) ? " (frame)" : "")}";
+                sb.AppendLine(line);
+                for (int i = 0; i < node.childCount; i++) Walk(node.GetChild(i), depth + 1);
+            }
+            Walk(root.transform, 0);
+            System.IO.File.WriteAllText(path, sb.ToString());
+            return $"tree written to {path} ({sb.Length} chars)";
         }
 
         // bo where: the scene, the field, a script running, the menus there
