@@ -62,7 +62,8 @@ namespace BattleOptions
         static readonly HashSet<int> held = new();
         static readonly Dictionary<int, SnesTileRom.Look> looks = new();          // null: the ROM draws it differently
         static readonly Dictionary<SnesTileRom.Atlas, bool> usable = new();
-        static readonly Dictionary<int, (Material Material, Shader Shader)> plained = new();   // material -> its water shader
+        // material -> its water shader, and the map texture it showed when the shader was taken from it
+        static readonly Dictionary<int, (Material Material, Shader Shader, Texture Source)> plained = new();
         static readonly List<Renderer> hiddenRenderers = new();     // of the PR's effect objects
         static readonly HashSet<int> hiddenEffects = new();
         static Shader plain;
@@ -240,7 +241,9 @@ namespace BattleOptions
                         Restore(materialId);
                         source = binding.Source;
                     }
+                    // (the game has set the material up for another map: the shader on it is that map's)
                     bindings.Remove(materialId);
+                    plained.Remove(materialId);
                 }
                 var patch = AtlasFor(source);
                 if (patch == null) continue;
@@ -324,8 +327,12 @@ namespace BattleOptions
                 // tile it expects there. With the layer's checksum the table's, that is every cell. But the game
                 // puts an event's tile on its other frame where the story stands so (its TileId is the frame's
                 // then: FFIV's Damcyan and twenty cells of FFV's first world at the start of a new game), and the
-                // checksum of such a layer is another. So then the redirected cells are counted: up to one in
-                // fifty may hold another tile (they keep the PR's, below); with more it is another mod's map.
+                // checksum of such a layer is another. So then the redirected cells are counted: one in fifty
+                // of the cells the table redirects on the whole map may hold another tile (they keep the PR's,
+                // below); with more it is another mod's map. Of the whole map, not of this layer: a layer can
+                // be little else than such tiles (FFVI's Thamasa has 22 redirected cells on its ceiling layer,
+                // every one on its second frame from the first visit on), and a map another mod has laid out
+                // anew differs on its big layers. A tile an event plays is not counted at all.
                 bool sized = tiles.Length == atlas.CellsWide * atlas.CellsHigh;
                 int differing = 0;
                 if (sized)
@@ -342,10 +349,13 @@ namespace BattleOptions
                         for (int i = 0; i < edits.Length; i += 3)
                         {
                             var tile = edits[i] < tiles.Length ? tiles[edits[i]] : null;
-                            if ((tile == null ? 0 : tile.TileId) != edits[i + 1]) differing++;
+                            if ((tile == null ? 0 : tile.TileId) != edits[i + 1] && !(tile != null && tile.IsExistAnimation && tile.isTrigger))
+                                differing++;
                         }
                 }
-                if (!sized || differing * 50 > edits.Length / 3)
+                int redirects = 0;
+                foreach (var rows in atlas.Cells.Values) redirects += rows.Length / 3;
+                if (!sized || differing * 50 > redirects)
                 {
                     Kit.Warn($"[snes tiles] map {mapId} {layerName}: not the layout the tile table was made from (another mod's map?); the map keeps its own tiles");
                     mismatched.Add(atlas);
@@ -690,7 +700,7 @@ namespace BattleOptions
                 if (shader == null || shader.name != WaterShader) continue;
                 if (plain == null) plain = FindPlainShader();
                 if (plain == null) continue;
-                plained[id] = (material, shader);
+                plained[id] = (material, shader, binding.Source);
                 material.shader = plain;
             }
             if (places.Count == 0)
@@ -753,18 +763,29 @@ namespace BattleOptions
             foreach (int id in stale)
             {
                 var water = plained[id];
-                if (water.Material != null && water.Shader != null && water.Material.shader == plain)
-                    water.Material.shader = water.Shader;
+                Unplain(water, water.Material == null ? null : water.Material.mainTexture);
                 plained.Remove(id);
             }
         }
 
+        // A layer's water shader back on it, but only while the layer still shows the map the shader was taken
+        // on. The game uses a layer's material again for the next map and gives it that map's shader; a water
+        // shader put back after that lands on a map that has no water, and draws water across it (FFVI's
+        // Thamasa after a town with a river: a band of water down the middle of the town).
+        static void Unplain((Material Material, Shader Shader, Texture Source) water, Texture shown)
+        {
+            if (water.Material != null && water.Shader != null && shown != null && shown == water.Source &&
+                water.Material.shader == plain)
+                water.Material.shader = water.Shader;
+        }
+
         static void Restore(int id)
         {
-            if (plained.Remove(id, out var water) && water.Material != null && water.Shader != null && water.Material.shader == plain)
-                water.Material.shader = water.Shader;
-            if (bindings.Remove(id, out var b) && b.Material != null && b.Material.mainTexture == b.Replacement)
-                b.Material.mainTexture = b.Source;
+            bindings.Remove(id, out var b);
+            bool ours = b != null && b.Material != null && b.Material.mainTexture == b.Replacement;
+            if (plained.Remove(id, out var water))
+                Unplain(water, ours ? b.Source : water.Material == null ? null : water.Material.mainTexture);
+            if (ours) b.Material.mainTexture = b.Source;
         }
 
         static void RestoreAll()
