@@ -130,9 +130,13 @@ namespace BattleOptions
                 float right = TextSpan(frame, level).y;
                 if (Visible(elLabel) && Visible(elValue))
                 {
+                    // BNW spaces EL and its number by the widths it measured on its last SetData: the first one
+                    // runs before the menu font is swapped in, a later one (choosing Abilities) after, and the
+                    // level column moved between the two. The number goes exactly BNW's gap after "EL" as drawn.
                     float labelRight = TextSpan(frame, elLabel).y;
                     float valueLeft = TextSpan(frame, elValue).x - elValuePosition.AppliedShift(frame);
-                    elValuePosition.SetShift(frame, Mathf.Max(0f, labelRight + ElValueGap - valueLeft));
+                    float gap = Mathf.Max(ElValueGap, ElGap(frame));
+                    elValuePosition.SetShift(frame, labelRight + gap - valueLeft);
                     right = Mathf.Max(right, labelRight);
                 }
                 else elValuePosition?.Restore();
@@ -143,6 +147,10 @@ namespace BattleOptions
                 available = TextSpan(frame, nextExperience).x - LevelGap - next.y;
                 return true;
             }
+
+            // BNW's space between "EL" and its number: half its 0.8 em gap after the level, in the level's own units
+            float ElGap(RectTransform frame) =>
+                frame.InverseTransformVector(level.rectTransform.TransformVector(new Vector3(level.fontSize * .4f, 0f))).x;
 
             internal void Fit(RectTransform frame, float levelShift, float nextShift)
             {
