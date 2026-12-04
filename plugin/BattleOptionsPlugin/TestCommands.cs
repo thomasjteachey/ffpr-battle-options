@@ -255,6 +255,7 @@ namespace BattleOptions
                 }
                 // FF IV/V: the kit's state and encount commands use FF VI-only members (Integrator.IsMainCoreAlive,
                 // MasterManager.isInitialized), so these use only what every ATB PR has
+                if (args.Length >= 1 && args[0] == "crt") return $"crt {Settings.CrtFilter.Value} grid-only {Settings.CrtGridOnly.Value} fill {Settings.CrtFill.Value}: {PixelCrt.Last}; battle UI positions adjusted {PixelCrt.Adjusted}";
                 if (args.Length >= 1 && args[0] == "where") return Where();
                 if (args.Length == 3 && args[0] == "place" && float.TryParse(args[1], out var placeX) && float.TryParse(args[2], out var placeY))
                     return Place(placeX, placeY);
@@ -342,6 +343,9 @@ namespace BattleOptions
                     else if (args[1] == "items") Settings.Set(Settings.EnemyItems, on);
                     else if (args[1] == "status") Settings.Set(Settings.EnemyStatus, on);
                     else if (args[1] == "glow") Settings.Set(Settings.EnemyGlow, on);
+                    else if (args[1] == "crt") Settings.Set(Settings.CrtFilter, on);
+                    else if (args[1] == "crtgrid") Settings.Set(Settings.CrtGridOnly, on);
+                    else if (args[1] == "crtfill") Settings.Set(Settings.CrtFill, on);
                     else if (args[1] == "respec") Settings.Set(Settings.FreeRespec, on);
                     else if (args[1] is "snes" or "nes") { Settings.Set(Settings.SnesParty, on); Settings.Set(Settings.SnesEnemies, on); }
                     else if (args[1] is "snesparty" or "nesparty") Settings.Set(Settings.SnesParty, on);

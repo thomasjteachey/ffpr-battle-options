@@ -18,6 +18,7 @@
   <ItemGroup>
     <EmbeddedResource Include="snes_art.json" LogicalName="snes_art.json" />
     <EmbeddedResource Include="Portraits\*.png" LogicalName="BattleOptions.Portraits.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Shaders\pixel-crt.bundle" LogicalName="BattleOptions.Shaders.pixel-crt.bundle" />
     <EmbeddedResource Include="Fonts\*.bundle;Fonts\*-OFL.txt;Fonts\*-source.zip" LogicalName="BattleOptions.Fonts.%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>
