@@ -66,6 +66,7 @@ namespace BattleOptions
                 }
                 if (args.Length >= 1 && args[0] == "chara")
                     return args.Length > 1 && int.TryParse(args[1], out var cf) ? CharaProbe.Start(cf) : CharaProbe.Dump();
+                if (args.Length >= 1 && args[0] == "wmsprite") return CharaProbe.WorldSprites();
                 if (args.Length >= 1 && args[0] == "shadows")
                 {
                     if (args.Length >= 2) SnesShadows.On = args[1] == "on";
@@ -275,7 +276,7 @@ namespace BattleOptions
                 }
                 // FF IV/V: the kit's state and encount commands use FF VI-only members (Integrator.IsMainCoreAlive,
                 // MasterManager.isInitialized), so these use only what every ATB PR has
-                if (args.Length >= 1 && args[0] == "crt") return $"crt {Settings.CrtFilter.Value} grid-only {Settings.CrtGridOnly.Value} fill {Settings.CrtFill.Value}: {PixelCrt.Last}; battle UI positions adjusted {PixelCrt.Adjusted}; {PixelCrt.LastMenus}";
+                if (args.Length >= 1 && args[0] == "crt") return $"crt {Settings.CrtFilter.Value} grid-only {Settings.CrtGridOnly.Value} fill {Settings.CrtFill.Value}: {PixelCrt.Last}; battle UI positions adjusted {PixelCrt.Adjusted}; {PixelCrt.LastWorldSprites}; {PixelCrt.LastMenus}";
                 if (args.Length >= 1 && args[0] == "where") return Where();
                 if (args.Length == 3 && args[0] == "place" && float.TryParse(args[1], out var placeX) && float.TryParse(args[2], out var placeY))
                     return Place(placeX, placeY);

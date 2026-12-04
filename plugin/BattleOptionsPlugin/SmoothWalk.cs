@@ -54,6 +54,7 @@ namespace BattleOptions
         {
             var update = AccessTools.DeclaredMethod(typeof(FieldPlayer), "UpdateEntity");
             bool b = update != null && Hooks.Patch(h, update, typeof(SmoothWalk), nameof(Update_Prefix));
+            Hooked = b;
             Kit.Info($"[walk] smooth walking: FieldPlayer.UpdateEntity {(b ? "hooked" : "NOT hooked")}");
             try { diag = System.IO.File.Exists(System.IO.Path.Combine(Game.BepInExDir, "battleoptions_walklog")); }
             catch (Exception) { }
@@ -276,8 +277,13 @@ namespace BattleOptions
                         (shaped != t ? $" -> {bestP}/{bestQ} px/frame, {shaped:0.####} s" : " (kept)") + $", timer from {start:0.#####}";
         }
 
+        // the hook is taken: a second patch of the same method is refused (its native code is a shared stub), so the CRT
+        // Filter gets the player from here
+        internal static bool Hooked;
+
         public static void Update_Prefix(FieldPlayer __instance)
         {
+            PixelCrt.Player = __instance;
             try
             {
                 UpdateCalls++;

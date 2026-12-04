@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Text;
 using PrKit;
 using UnityEngine;
+using Object = UnityEngine.Object;
 
 namespace BattleOptions
 {
@@ -24,6 +25,47 @@ namespace BattleOptions
             log.Clear();
             lastProps.Clear();
             return $"chara: logging {n} frames";
+        }
+
+        // Test runs: every visible party-sheet sprite, where it sits and what its shader is given (the CRT Filter's
+        // world map: the leader's rows doubled at the top and bottom), plus the cameras drawing into textures.
+        internal static string WorldSprites()
+        {
+            var sb = new StringBuilder("wmsprite:");
+            foreach (var cam in Camera.allCameras)
+            {
+                if (cam == null) continue;
+                var t = cam.targetTexture;
+                sb.Append($"\n cam {cam.name} -> {(t == null ? "screen" : $"{t.name} {t.width}x{t.height}")} ortho {cam.orthographic} size {cam.orthographicSize:0.####} fov {cam.fieldOfView:0.###}" +
+                          $" pos {cam.transform.position} rot {cam.transform.eulerAngles} pixels {cam.pixelWidth}x{cam.pixelHeight}");
+            }
+            Camera bird = null;
+            foreach (var cam in Camera.allCameras)
+                if (cam != null && cam.targetTexture != null && cam.name == "CameraBirdView") bird = cam;
+            foreach (var r in Object.FindObjectsOfType<SpriteRenderer>())
+            {
+                if (r == null || r.sprite == null || r.sprite.texture == null || !r.isVisible) continue;
+                if (bird == null ? !r.sprite.texture.name.StartsWith("f_mo_", StringComparison.Ordinal) : (bird.cullingMask & (1 << r.gameObject.layer)) == 0) continue;
+                if (bird != null)
+                {
+                    var c = bird.WorldToViewportPoint(r.bounds.center);
+                    if (c.z <= 0 || c.x < 0.3f || c.x > 0.7f || c.y < 0.2f || c.y > 0.8f) continue;   // near the middle: the party
+                }
+                var tr = r.transform;
+                var b = r.bounds;
+                sb.Append($"\n {r.gameObject.name} ({(tr.parent == null ? "-" : tr.parent.name)}) layer {r.gameObject.layer} {SpriteText(r.sprite)} ppu {r.sprite.pixelsPerUnit:0.###}" +
+                          $" pos {tr.position.x:0.####},{tr.position.y:0.####},{tr.position.z:0.####} scale {tr.lossyScale.x:0.####},{tr.lossyScale.y:0.####},{tr.lossyScale.z:0.####}" +
+                          $" rot {tr.eulerAngles} bounds {b.min} - {b.max} shader {r.sharedMaterial?.shader?.name}{Props(r)}");
+                foreach (var cam in Camera.allCameras)
+                {
+                    if (cam == null || cam.targetTexture == null || (cam.cullingMask & (1 << r.gameObject.layer)) == 0) continue;
+                    var sbnd = r.sprite.bounds;
+                    Vector3 lo = cam.WorldToScreenPoint(tr.TransformPoint(sbnd.min)), hi = cam.WorldToScreenPoint(tr.TransformPoint(sbnd.max));
+                    sb.Append($"\n   on {cam.name}: ({lo.x:0.##},{lo.y:0.##}) - ({hi.x:0.##},{hi.y:0.##}), {Math.Abs(hi.x - lo.x) / Math.Max(1f, r.sprite.textureRect.width):0.####} x " +
+                              $"{Math.Abs(hi.y - lo.y) / Math.Max(1f, r.sprite.textureRect.height):0.####} px a sprite pixel");
+                }
+            }
+            return sb.ToString();
         }
 
         internal static string Dump() => log.Length == 0 ? "chara: nothing logged" : "chara:" + log.ToString();

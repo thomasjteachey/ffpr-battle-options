@@ -43,9 +43,10 @@ namespace BattleOptions
         static int overlayTex, ovUL, ovUH, ovVL, ovVH, idOView, idOOut, idScreen, idCell;
         internal static string LastMenus = "menus not drawn yet";
         static Kind lastKind;
+        static int worldCell;   // the world map's texels a grid cell, as last drawn
         static int lastW, lastH, errors;
         static readonly HashSet<string> logged = new HashSet<string>();
-        static Camera.CameraCallback preRender, postRender;
+        static Camera.CameraCallback preRender, postRender, preCull;
         internal static string Last = "not drawn yet";
 
         public override void Apply(Harmony h)
@@ -74,10 +75,20 @@ namespace BattleOptions
             // tools/decomp/crt_ui_positions, callers.py 0x3F5220): put them where our picture has it
             Patching.Patch(h, AccessTools.Method(typeof(Last.UI.BattleCursorUtility), "AdjustBattleScreenScale"), typeof(PixelCrt),
                 postfix: nameof(AdjustBattleScreenScale_Postfix));
+            // the player, for the world map's sprite size (ScaleWorldSprites below): from SmoothWalk's hook of the same
+            // method when it has one (a second patch is refused), else our own
+            if (!SmoothWalk.Hooked)
+            {
+                var update = AccessTools.DeclaredMethod(typeof(Last.Entity.Field.FieldPlayer), "UpdateEntity");
+                if (update != null) Patching.Patch(h, update, typeof(PixelCrt), postfix: nameof(PlayerUpdate_Postfix));
+            }
             preRender = new Action<Camera>(OnPreRender);
             postRender = new Action<Camera>(OnPostRender);
+            preCull = new Action<Camera>(OnPreCull);
             var pre = Camera.onPreRender;
             Camera.onPreRender = pre == null ? preRender : pre + preRender;
+            var cull = Camera.onPreCull;
+            Camera.onPreCull = cull == null ? preCull : cull + preCull;
             var post = Camera.onPostRender;
             Camera.onPostRender = post == null ? postRender : post + postRender;
         }
@@ -185,6 +196,85 @@ namespace BattleOptions
         // its own (shot), so it's found by name, not by drawing to the screen.
         static bool IsFront(Camera cam) => (cam.name ?? "").IndexOf("FrontFilter", StringComparison.Ordinal) >= 0;
 
+        // The world map's characters on the grid. The world map camera (CameraBirdView, a perspective camera into
+        // the 960x540 BirdView) draws the player's sprite at ~3.24 texels a sprite pixel, not the 3 the grid takes
+        // (one texel in the middle of each 3x3), so every fourth or fifth row was taken twice: the user (2026-12-04,
+        // 1600x900, Mog on the World of Balance) saw his antenna and feet rows stretched. While that camera draws,
+        // each of the player's sprites is scaled about its own pivot (the feet) to exactly d texels a sprite pixel
+        // at the depth it's drawn, and put back right after, so the game never sees the change. On the SNES the
+        // world map's sprites aren't part of Mode 7 either: always the field's pixel size.
+        internal static Last.Entity.Field.FieldPlayer Player;
+        static IntPtr playerPtr;
+        static SpriteRenderer[] playerSprites;
+        static int spritesFrame;
+        static readonly List<(Transform t, Vector3 s)> scaled = new List<(Transform, Vector3)>();
+        static int scaledFrame, scaledCount;
+        static float scaledFrom;
+        internal static string LastWorldSprites => scaledFrame == 0 ? "world map sprites not scaled yet" :
+            $"world map sprites: {scaledCount} at {scaledFrom:0.###} -> {worldCell} texels a pixel (f{scaledFrame})";
+
+        public static void PlayerUpdate_Postfix(Last.Entity.Field.FieldPlayer __instance) => Player = __instance;
+
+        static void OnPreCull(Camera cam)
+        {
+            if (cam == null || errors > 20 || lastKind != Kind.WorldMap || worldCell < 2 || mat == null || Settings.CrtFilter == null ||
+                !Settings.CrtFilter.Value || cam.targetTexture == null || cam.name != "CameraBirdView") return;
+            try { ScaleWorldSprites(cam); }
+            catch (Exception e)
+            {
+                PutBack();
+                Once("wmscale:" + e.GetType().Name, () => $"[crt] world map sprites: {e.Message}");
+            }
+        }
+
+        static void ScaleWorldSprites(Camera cam)
+        {
+            var p = Player;
+            if (p == null || p.Pointer == IntPtr.Zero) return;
+            // the player's renderers (the body, the head, the shadow), looked up again when the player changes and
+            // once a second (a vehicle's sprites come and go)
+            if (p.Pointer != playerPtr || playerSprites == null || Time.frameCount - spritesFrame > 60)
+            {
+                playerPtr = p.Pointer;
+                spritesFrame = Time.frameCount;
+                playerSprites = p.GetComponentsInChildren<SpriteRenderer>(false);
+            }
+            int n = 0;
+            foreach (var r in playerSprites)
+            {
+                if (r == null || !r.enabled || !r.gameObject.activeInHierarchy || r.sprite == null) continue;
+                if ((cam.cullingMask & (1 << r.gameObject.layer)) == 0) continue;
+                var t = r.transform;
+                bool inside = false;   // a renderer under one already scaled scales with it
+                foreach (var (o, _) in scaled) if (o != null && t.IsChildOf(o)) { inside = true; break; }
+                if (inside) continue;
+                // one sprite pixel up the sprite (its own up, in the world) at the pivot, through the projection as
+                // it is now, right before the camera draws
+                float ppu = Math.Max(1e-4f, r.sprite.pixelsPerUnit);
+                Vector3 va = cam.WorldToViewportPoint(t.position), vb = cam.WorldToViewportPoint(t.position + t.up * (t.lossyScale.y / ppu));
+                if (va.z <= 0 || vb.z <= 0) continue;
+                float texels = Math.Abs(vb.y - va.y) * cam.targetTexture.height;
+                float f = worldCell / Math.Max(1e-3f, texels);
+                if (f < 0.5f || f > 1.5f || Math.Abs(f - 1f) < 1e-4f) continue;   // not a character drawn near the grid's size
+                scaled.Add((t, t.localScale));
+                t.localScale = t.localScale * f;
+                scaledFrom = texels;
+                n++;
+            }
+            if (n > 0) { scaledCount = n; scaledFrame = Time.frameCount; }
+        }
+
+        static void PutBack()
+        {
+            for (int i = scaled.Count - 1; i >= 0; i--)
+            {
+                var (t, s) = scaled[i];
+                try { if (t != null) t.localScale = s; }
+                catch (Exception) { }
+            }
+            scaled.Clear();
+        }
+
         static void OnPreRender(Camera cam)
         {
             if (cam == null || errors > 20 || Settings.CrtFilter == null || !Settings.CrtFilter.Value) return;
@@ -204,6 +294,7 @@ namespace BattleOptions
 
         static void OnPostRender(Camera cam)
         {
+            if (scaled.Count > 0 && cam != null && cam.name == "CameraBirdView") PutBack();
             if (cam == null || (swappedOn == null && overlaySwappedOn == null)) return;
             try { if (IsFront(cam)) Restore(); }
             catch (Exception) { }
@@ -287,6 +378,7 @@ namespace BattleOptions
 
             // the grid: the world map's 540 lines down to the field's 180 (3 texels a cell)
             int d = kind == Kind.WorldMap ? Math.Max(1, (int)Math.Round(visH / Settings.CrtLines.Value)) : 1;
+            if (kind == Kind.WorldMap) worldCell = d;
             int gw = Math.Max(1, (int)(visW / d)), gh = Math.Max(1, (int)(visH / d));
             float gx = Mathf.Round(visX + (visW - gw * d) * 0.5f), gy = Mathf.Round(visY + (visH - gh * d) * 0.5f);
 
