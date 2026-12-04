@@ -777,6 +777,20 @@ namespace BattleOptions
             return panel.rect.width + rail;
         }
 
+        // The tabs' popups (Sort's list) open downwards over the strip the description moved into; the PR draws the
+        // description after the tabs, so it covered them. The description goes just before the tabs' group instead.
+        static void DrawBefore(RectTransform node, RectTransform other)
+        {
+            var parent = node.parent;
+            Transform group = other;
+            while (group != null && group.parent != parent) group = group.parent;
+            if (group == null || parent == null) return;
+            int from = node.GetSiblingIndex(), to = group.GetSiblingIndex();
+            if (from < to) return;
+            node.SetSiblingIndex(to);
+            undo.Add(() => { if (node != null && node.parent == parent) node.SetSiblingIndex(from); });
+        }
+
         static void HideNavigation(GameObject group)
         {
             if (group == null) return;
@@ -830,6 +844,7 @@ namespace BattleOptions
             {
                 Move(details, new Vector2(0, list.rect.height));
                 Move(list, new Vector2(0, -detailHeight));
+                DrawBefore(details, tabs);
             }
             HideFrame(list.Find("window"));
             HideFrame(details.Find("window"));
