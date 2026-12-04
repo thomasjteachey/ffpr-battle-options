@@ -43,6 +43,13 @@ namespace BattleOptions
 
         static void UpdateLinkToMove_Post(SpriteAnimLastFieldEntity __instance, float t)
         {
+            Sprite picked = CharaProbe.Frames > 0 && __instance.SpriteRenderer != null ? __instance.SpriteRenderer.sprite : null;
+            Pick(__instance, t);
+            if (CharaProbe.Frames > 0) CharaProbe.Note(__instance, __instance.SelectedKey, t, picked);
+        }
+
+        static void Pick(SpriteAnimLastFieldEntity __instance, float t)
+        {
             if (!On || !SnesArt.PartyShown) return;
             try
             {
@@ -71,11 +78,41 @@ namespace BattleOptions
                 var want = t >= 1f ? stand : (t < 0.5f) == standFirst ? stand : stride;
                 var sr = __instance.SpriteRenderer;
                 if (sr == null) return;
-                sr.sprite = want;
+                Show(sr, want);
                 Picked++;
                 Last = $"{key} t {t:0.###} -> {(want.Pointer == stand.Pointer ? "standing" : "stride")} {want.name}";
             }
             catch (Exception e) { Hooks.WarnOnce("snes walk cycle", e); }
+        }
+
+        static readonly int MinV = Shader.PropertyToID("_MinV"), MaxV = Shader.PropertyToID("_MaxV");
+
+        // The game draws a field character twice, VisualInstanceBody and VisualInstanceHead (the head goes over
+        // tiles the body goes under), each clipped by its shader to the picked frame's row of the sheet
+        // (_MinV.._MaxV, set on the renderer's own material with the sprite). The walk cycle's frame goes on both,
+        // with its row: it used to go on the body alone, so the head kept the game's frame, and a frame on
+        // another row of the sheet than the game's pick drew no body at all. Mog's Default_02 is a row above his
+        // Default_00/01: walking down, his lower half vanished on every second step (the user, 2026-12-03).
+        static void Show(SpriteRenderer main, Sprite want)
+        {
+            main.sprite = want;
+            // the renderer may hold the art's own copy of the frame (the SNES sprites): its row is what the shader clips to
+            var shown = main.sprite;
+            var tex = shown == null ? null : shown.texture;
+            var parent = main.transform.parent;
+            if (tex == null || tex.height <= 0 || parent == null) return;
+            var rect = shown.textureRect;
+            float lo = rect.y / tex.height, hi = (rect.y + rect.height) / tex.height;
+            for (int i = 0; i < parent.childCount; i++)
+            {
+                var r = parent.GetChild(i).GetComponent<SpriteRenderer>();
+                if (r == null || r.sprite == null || r.sprite.texture == null || r.sprite.texture.Pointer != tex.Pointer) continue;
+                if (r.Pointer != main.Pointer) r.sprite = want;
+                var m = r.sharedMaterial;
+                if (m == null || !m.HasProperty(MinV)) continue;
+                m.SetFloat(MinV, lo);
+                m.SetFloat(MaxV, hi);
+            }
         }
 
         internal static string Describe() =>
