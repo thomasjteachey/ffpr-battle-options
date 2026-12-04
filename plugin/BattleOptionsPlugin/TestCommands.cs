@@ -157,6 +157,16 @@ namespace BattleOptions
                 if (args.Length >= 1 && args[0] == "fonts") return EnemyAtb.DescribeFonts();
                 if (args.Length >= 1 && args[0] == "elements") return EnemyInfo.DescribeNames();
                 if (args.Length >= 1 && args[0] == "addstatus") return EnemyInfo.AddStatus(args.Length > 1 && int.TryParse(args[1], out var sid) ? sid : 0);
+                if (args.Length == 4 && args[0] == "popup" && args[1].StartsWith("e") && int.TryParse(args[1].Substring(1), out var ei)
+                    && int.TryParse(args[2], out var pv))
+                {
+                    // a damage popup made with the game's own arguments: an absorbed hit is a negative value with
+                    // isRecovery already set (BattleBasicFunction.CreateDamageView), e.g. "bo popup e0 -50 1"
+                    var foes = BattlePlugManager.Instance()?.GetEnemyUnits();
+                    if (foes == null || ei < 0 || ei >= foes.Count || foes[ei] == null) return "no such enemy";
+                    var made = BattleUtility.CreateDamageView(foes[ei], pv, args[3] == "1", false);
+                    return made != null ? $"popup made: e{ei} value {pv} recovery {args[3] == "1"}" : "no popup";
+                }
                 if (args.Length >= 1 && args[0] == "auto")
                 {
                     // Wait freezes a headless battle (command menus open with nobody to answer)
