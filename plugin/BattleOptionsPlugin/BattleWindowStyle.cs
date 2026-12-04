@@ -67,9 +67,11 @@ namespace BattleOptions
             var field = active && battle == null ? ClassicMenuLayout.CampRoot() : null;
             ClassicMenuLayout.Refresh(battle, field, theme);
             var parent = battle ?? field;
-            RetroMenuFonts.Select(parent, font);
-            // the dialogue windows (field and battle messages, their choices) wear the style's frame too
-            var talk = enabled ? TalkRoots() : null;
+            // the dialogue windows (field and battle messages, their choices) wear the font style, and the
+            // interface style's frame too
+            var dialogue = active ? TalkRoots() : null;
+            RetroMenuFonts.Select(parent, dialogue, font);
+            var talk = enabled ? dialogue : null;
             if (!enabled || (parent == null && talk.Count == 0))
             {
                 if (changed.Count != 0) Restore();
