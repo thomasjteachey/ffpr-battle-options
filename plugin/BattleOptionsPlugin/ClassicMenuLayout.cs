@@ -72,6 +72,7 @@ namespace BattleOptions
             }
             var submenus = camp.mainManuView?.SubMenuParent;
             TickTransition();
+            TickClose();
             FitTitles();
             if (Time.frameCount % 15 == 0) SyncPortrait();
             if (submenus != null)
@@ -326,13 +327,21 @@ namespace BattleOptions
             // the SNES pages open over the old screen (FF IV's wipe, the fades through black): keep a picture of it
             if (enabled && layout != "SNES Roster" && screen == "SNES Roster" && owner != null && theme.Transition != PageTransition.None)
                 SnapOldScreen(Rect(owner), panel, theme.Transition == PageTransition.Wipe);
-            Restore();
+            // and close back to the main menu the way they opened (FF IV's Status: the page wipes up, the tab drops
+            // back into the command window): a picture of the page before its layout is undone
+            bool closing = enabled && layout == "SNES Roster" && screen != null && screen != "SNES Roster" && owner != null &&
+                           theme.Transition == PageTransition.Wipe;
+            if (closing) SnapClosingPage(Rect(owner));
+            keepClose = closing;
+            try { Restore(); }
+            finally { keepClose = false; }
             if (!enabled) return true;
             owner = panel;
             screen = layout;
             // the transition starts first: the page's tab (FF IV's, with the flying face) begins its motion as it is drawn
             if (layout != "SNES Roster") StartTransition(panel, theme.Transition);
             apply(panel, theme);
+            if (closing) StartClose();
             return true;
         }
 
@@ -1191,9 +1200,13 @@ namespace BattleOptions
             UnityEngine.Object.Destroy(go);
         }
 
+        static bool keepClose; // TryCamp: a page's close plays on over the main menu's new layout
+
         static void Restore()
         {
+            if (!keepClose) EndClose();
             EndTransition();
+            pageTab = null;
             RevealAll();
             tabPortrait = null;
             commandRail?.Restore();
