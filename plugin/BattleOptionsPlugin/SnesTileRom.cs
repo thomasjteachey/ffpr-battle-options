@@ -26,7 +26,7 @@ namespace BattleOptions
         // from alpha 240 up (fainter ones are shade or glass) and gives 252 to those the PR does not draw at 255.
         internal const int Cover = 4, Covers = 240;
         internal const byte Soft = 252;
-        // An Outline picture's flag (0.4.75): only the pixels the SNES draws over its sprites (the High part). A character
+        // An Outline picture's flag (0.4.76): only the pixels the SNES draws over its sprites (the High part). A character
         // is hidden where the SNES hides it: the remaster's tile over Narshe's south gate is solid over the dark archway,
         // which the SNES draws under the party, and hid Cyan's head there (the user, 2026-12-04: "follow the SNES").
         internal const int HighOnly = 8;
