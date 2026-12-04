@@ -44,8 +44,9 @@ namespace BattleOptions
         static readonly Regex tags = new Regex("<[^>]+>");
         static Il2CppSystem.Collections.Generic.List<Text> labels;
         static Canvas.WillRenderCanvases beforeRender;
-        static GameObject screen;
-        static Transform screenRoot;
+        // the open menu (battle or field) and the dialogue windows: every label under them wears the face
+        static readonly List<GameObject> screens = new List<GameObject>();
+        static readonly List<GameObject> nextScreens = new List<GameObject>();
         static MenuFont current;
         static Font face;
         // the face labels are drawn in now (null: the game's own), for sizing a label before it is swapped in
@@ -99,7 +100,7 @@ namespace BattleOptions
             if (frame > auditUntil || frame == auditFrame) return;
             auditFrame = frame;
             auditFrames++;
-            if (screen == null || face == null)
+            if (screens.Count == 0 || face == null)
             {
                 if (auditNotes.Add("root-missing")) Kit.Info($"font audit frame {frame} root missing");
                 return;
@@ -107,33 +108,39 @@ namespace BattleOptions
             try
             {
                 auditLabels ??= new Il2CppSystem.Collections.Generic.List<Text>();
-                screen.GetComponentsInChildren(false, auditLabels);
-                for (int i = 0, count = auditLabels.Count; i < count; i++)
+                foreach (var screen in screens)
                 {
-                    var label = auditLabels[i];
-                    if (label == null || !label.isActiveAndEnabled || label.canvas == null || !label.canvas.isActiveAndEnabled
-                        || label.canvasRenderer.cull || label.canvasRenderer.GetInheritedAlpha() <= .01f) continue;
-                    var generator = label.cachedTextGenerator;
-                    var value = generator.m_LastString;
-                    if (string.IsNullOrWhiteSpace(value)) continue;
-                    var plain = value.IndexOf('<') >= 0 && label.supportRichText ? tags.Replace(value, "") : value;
-                    var actual = generator.m_LastSettings.font;
-                    bool eligible = CanRender(plain);
-                    auditLabelsChecked++;
-                    if (eligible && actual != face)
-                    {
-                        auditWrong++;
-                        AuditNote("wrong mesh", label, plain, actual);
-                    }
-                    if (!eligible)
-                    {
-                        auditFallbacks++;
-                        AuditNote("fallback", label, plain, actual);
-                    }
+                    if (screen == null) continue;
+                    screen.GetComponentsInChildren(false, auditLabels);
+                    for (int i = 0, count = auditLabels.Count; i < count; i++)
+                        AuditLabel(auditLabels[i]);
                 }
             }
             catch (Exception e) { Hooks.WarnOnce("font audit", e); }
             finally { auditLabels?.Clear(); }
+        }
+
+        static void AuditLabel(Text label)
+        {
+            if (label == null || !label.isActiveAndEnabled || label.canvas == null || !label.canvas.isActiveAndEnabled
+                || label.canvasRenderer.cull || label.canvasRenderer.GetInheritedAlpha() <= .01f) return;
+            var generator = label.cachedTextGenerator;
+            var value = generator.m_LastString;
+            if (string.IsNullOrWhiteSpace(value)) return;
+            var plain = value.IndexOf('<') >= 0 && label.supportRichText ? tags.Replace(value, "") : value;
+            var actual = generator.m_LastSettings.font;
+            bool eligible = CanRender(plain);
+            auditLabelsChecked++;
+            if (eligible && actual != face)
+            {
+                auditWrong++;
+                AuditNote("wrong mesh", label, plain, actual);
+            }
+            if (!eligible)
+            {
+                auditFallbacks++;
+                AuditNote("fallback", label, plain, actual);
+            }
         }
 
         static void AuditNote(string reason, Text text, string value, Font actual)
@@ -145,12 +152,11 @@ namespace BattleOptions
 
         static bool FontChanging(Text __instance, Font __0)
         {
-            if (writingFont || face == null || screenRoot == null || __instance == null || __0 == null || __0 == face)
+            if (writingFont || face == null || __instance == null || __0 == null || __0 == face)
                 return true;
             try
             {
-                if (!__instance.transform.IsChildOf(screenRoot) ||
-                    !TryGetLabel(__instance, out var value) || !CanRender(value))
+                if (!TryGetLabel(__instance, out var value) || !CanRender(value))
                     return true;
 
                 // Native setters dirty the canvas. Keep the selected face in the component while
@@ -164,34 +170,53 @@ namespace BattleOptions
 
         static void LabelChanged(Text __instance)
         {
-            if (face == null || screenRoot == null || __instance == null) return;
+            if (face == null || __instance == null) return;
             try
             {
                 // A select animation or an enabled prefab can restyle a label after the canvas pass.
-                if (__instance.transform.IsChildOf(screenRoot))
-                {
-                    inNativeHook = true;
-                    try { Apply(__instance); }
-                    finally { inNativeHook = false; }
-                }
+                inNativeHook = true;
+                try { Apply(__instance); }
+                finally { inNativeHook = false; }
             }
             catch (Exception e) { Hooks.WarnOnce("menu font assignment", e); }
         }
 
-        internal static void Select(GameObject root, MenuFont mode)
+        // The face is every label's: menus, dialogue, key hints, map names, shops, the title. menu: the open menu
+        // (or null); talk: the dialogue windows (field and battle messages, their choices, the victory screen).
+        // Those two are gone over every frame; any other label gets the face when its text or font is set or it is
+        // enabled (a prefab the game shows), and the labels already on screen from one sweep of the whole scene
+        // when the face changes (a sweep takes ~30 ms: too slow to repeat).
+        internal static void Select(GameObject menu, IReadOnlyList<GameObject> talk, MenuFont mode)
         {
             mode = Merged(mode);
             if (ChoiceOf(mode) < 0) mode = MenuFont.Current;   // Current, or a face no longer offered
-            if (mode == MenuFont.Current || root == null) root = null;
-            if (current == mode && (root == null ? ReferenceEquals(screen, null) : screen == root)) return;
+            nextScreens.Clear();
+            if (mode != MenuFont.Current)
+            {
+                if (menu != null) nextScreens.Add(menu);
+                if (talk != null)
+                    foreach (var root in talk)
+                    {
+                        if (root == null) continue;
+                        bool held = false;
+                        foreach (var other in nextScreens)
+                            if (root == other || root.transform.IsChildOf(other.transform)) { held = true; break; }
+                        if (!held) nextScreens.Add(root);
+                    }
+            }
+            if (!SameScreens())
+            {
+                screens.Clear();
+                screens.AddRange(nextScreens);
+            }
+            if (current == mode && (face != null) == (mode != MenuFont.Current)) return;
 
             foreach (var item in originals)
                 if (item.Key != null) Restore(item.Key, item.Value);
             originals.Clear();
-            screen = root;
-            screenRoot = root?.transform;
             current = mode;
-            face = root == null ? null : Load(mode);
+            face = mode == MenuFont.Current ? null : Load(mode);
+            sweepPending = face != null;
 
             if (face != null && beforeRender == null)
             {
@@ -208,20 +233,53 @@ namespace BattleOptions
             }
         }
 
+        static bool SameScreens()
+        {
+            if (nextScreens.Count != screens.Count) return false;
+            for (int i = 0; i < screens.Count; i++)
+                if (screens[i] != nextScreens[i]) return false;
+            return true;
+        }
+
+        static bool sweepPending;
+        static int swept, purgeAt;
+        static double sweepMs, sweepMaxMs;
+
         static void Refresh()
         {
-            if (screen == null || face == null) return;
+            if (face == null) return;
             try
             {
-                removed.Clear();
-                foreach (var item in originals)
-                    if (item.Key == null) removed.Add(item.Key);
-                foreach (var text in removed) originals.Remove(text);
+                if (Time.frameCount >= purgeAt)
+                {
+                    // labels the game has destroyed since (a scene's worth at a time)
+                    purgeAt = Time.frameCount + 300;
+                    removed.Clear();
+                    foreach (var item in originals)
+                        if (item.Key == null) removed.Add(item.Key);
+                    foreach (var text in removed) originals.Remove(text);
+                }
+                if (sweepPending)
+                {
+                    sweepPending = false;
+                    // every active label in the scene (key hints, map names, shops, the title, ...)
+                    long start = System.Diagnostics.Stopwatch.GetTimestamp();
+                    var all = UnityEngine.Object.FindObjectsOfType<Text>();
+                    swept = all.Length;
+                    for (int i = 0; i < all.Length; i++) Apply(all[i]);
+                    double ms = (System.Diagnostics.Stopwatch.GetTimestamp() - start) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+                    sweepMs = ms;
+                    if (ms > sweepMaxMs) sweepMaxMs = ms;
+                }
 
                 labels ??= new Il2CppSystem.Collections.Generic.List<Text>();
-                screen.GetComponentsInChildren(false, labels);
-                for (int i = 0, count = labels.Count; i < count; i++)
-                    Apply(labels[i]);
+                foreach (var screen in screens)
+                {
+                    if (screen == null) continue;
+                    screen.GetComponentsInChildren(false, labels);
+                    for (int i = 0, count = labels.Count; i < count; i++)
+                        Apply(labels[i]);
+                }
             }
             catch (Exception e) { Hooks.WarnOnce("menu font refresh", e); }
             finally { labels?.Clear(); }
@@ -352,7 +410,7 @@ namespace BattleOptions
             }
         }
 
-        internal static string Status() => $"font {current}; face '{face?.name ?? "current"}'; {originals.Count} labels; " +
+        internal static string Status() => $"font {current}; face '{face?.name ?? "current"}'; {screens.Count} roots; {originals.Count} labels; {swept} in the last sweep ({sweepMs:0.00} ms, max {sweepMaxMs:0.00}); " +
             $"font hooks {fontHook}/{textHook}/{enableHook}; immediate corrections {hookCorrections}";
     }
 }
