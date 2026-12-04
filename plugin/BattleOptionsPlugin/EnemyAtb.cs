@@ -165,13 +165,6 @@ namespace BattleOptions
                 float k = cam.targetTexture == null ? 1f : Screen.width / (float)Math.Max(1, cam.pixelWidth);
                 float cx = (left.x + right.x) / 2f * k;
                 float bottom = left.y * k;
-                // CRT Filter: the battle drawn at its own whole-pixel scale (PixelCrt.cs)
-                if (cam.targetTexture != null && PixelCrt.BattlePixelToScreen((left.x + right.x) / 2f, left.y, out var sx, out var sy, out var crtScale))
-                {
-                    cx = sx;
-                    bottom = sy;
-                    k = crtScale;
-                }
                 float w = Mathf.Clamp(Mathf.Abs(right.x - left.x) * k * 0.6f, 44f * s, 110f * s);
                 float h = Mathf.Max(4f, 7f * s);
                 float y = Screen.height - bottom + 3f * s;

@@ -19,9 +19,6 @@ namespace BattleOptions
         internal static ConfigEntry<int> SnesBackgroundMode;
         internal static ConfigEntry<MenuFont> RetroMenuFont;
         internal static ConfigEntry<string> InterfaceStyle;
-        internal static ConfigEntry<bool> CrtFilter, CrtGridOnly, CrtFill, CrtMatchField;
-        internal static ConfigEntry<float> CrtScanlines, CrtMask, CrtSharpness, CrtBrightness, CrtLines;
-        internal static ConfigEntry<int> CrtMenuPixels;
         internal const int BackgroundOff = 0, BackgroundOn = 1;
         // Saved mode 2 (the former Cropped choice) stays enabled after an upgrade.
         internal static int BackgroundMode => Math.Clamp(SnesBackgroundMode?.Value ?? BackgroundOff, BackgroundOff, BackgroundOn);
@@ -77,33 +74,12 @@ namespace BattleOptions
                 "Menu layout and frame: pr, ff6, ff5, ff4, or an installed interface pack's ID.");
             RetroMenuFont = cfg.Bind("Settings", "MenuFont", MenuFont.Current,
                 "Current uses the game's own font (Modern or Classic in its Config). The others are fonts from the original releases.");
-            BindCrt(cfg);
             // FF5 SNES and FF2 NES now share FF6's and FF1's choices.
             if (RetroMenuFonts.Merged(RetroMenuFont.Value) != RetroMenuFont.Value)
                 RetroMenuFont.Value = RetroMenuFonts.Merged(RetroMenuFont.Value);
             // Snes (Jersey 15) and Gba (Tiny5) are no longer offered: back to the game's own font
             if (RetroMenuFonts.ChoiceOf(RetroMenuFont.Value) < 0 && RetroMenuFont.Value != MenuFont.Current)
                 RetroMenuFont.Value = MenuFont.Current;
-        }
-
-        // CRT Filter (PixelCrt.cs): the on/off is a Config menu row, the rest is tuned in the file
-        static void BindCrt(ConfigFile cfg)
-        {
-            CrtFilter = cfg.Bind("Settings", "CrtFilter", false,
-                "The field, world map and battles on one whole-pixel grid (every pixel the same size on screen) with CRT scanlines lined up with it. Menus and text stay as they are. Config menu: CRT Filter.");
-            CrtGridOnly = cfg.Bind("CRT", "PixelGridOnly", false,
-                "true: only the whole-pixel grid, no scanlines or mask.");
-            CrtFill = cfg.Bind("CRT", "Fill", false,
-                "false: the largest whole-pixel size that fits the screen (black borders). true: the nearest whole-pixel size, cropping the edges if it is larger.");
-            CrtMatchField = cfg.Bind("CRT", "MatchFieldPixels", true,
-                "true: battles and the world map use the field's pixel size, so a battle's edges go off screen (its picture is larger than the field's). false: each scene at its own largest fit.");
-            CrtMenuPixels = cfg.Bind("CRT", "MenuPixels", 2,
-                "Menus, text and damage numbers: 0 as the game draws them (no scanlines), 1 on the game's own pixel grid, 2 on a grid of half-size pixels (sharper text). Both get the scanlines.");
-            CrtScanlines = cfg.Bind("CRT", "Scanlines", 0.7f, "Scanline strength, 0 (none) to 1 (full beam shape).");
-            CrtMask = cfg.Bind("CRT", "Mask", 0.25f, "Aperture-grille mask strength, 0 to 1 (only where a game pixel is at least 3 screen pixels).");
-            CrtSharpness = cfg.Bind("CRT", "Sharpness", 3f, "Horizontal sharpness between pixels: 1 soft, 8 nearly hard edges.");
-            CrtBrightness = cfg.Bind("CRT", "Brightness", 1.45f, "Brightness after scanlines and mask (they darken the picture).");
-            CrtLines = cfg.Bind("CRT", "WorldMapLines", 180f, "The world map (drawn at 540 lines) is cut to about this many lines; 180 matches the field's pixels, 540 keeps its own.");
         }
 
         static void BindArt(ConfigFile cfg)
@@ -166,8 +142,6 @@ namespace BattleOptions
         internal static string SnesTilesName => $"{GameFeatures.ArtSystem} Tiles";
         internal static string SnesBackgroundsName => $"{GameFeatures.ArtSystem} Battle Backgrounds";
         internal const string InterfaceStyleName = "Interface Style";
-        internal const string CrtFilterName = "CRT Filter";
-        internal const string CrtFilterHelp = "Draw the field, world map and battles with every pixel the same size, with CRT scanlines.";
         internal const string ExtraOptionsName = "Extra Options";
         internal const string ExtraOptionsHelp = "Open the Extra Options mod's settings: battle displays, original art and interface styles.";
         internal static string SnesPartyHelp => GameFeatures.HasNesArt
