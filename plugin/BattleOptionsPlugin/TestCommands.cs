@@ -258,7 +258,7 @@ namespace BattleOptions
                 }
                 // FF IV/V: the kit's state and encount commands use FF VI-only members (Integrator.IsMainCoreAlive,
                 // MasterManager.isInitialized), so these use only what every ATB PR has
-                if (args.Length >= 1 && args[0] == "crt") return $"crt {Settings.CrtFilter.Value} grid-only {Settings.CrtGridOnly.Value} fill {Settings.CrtFill.Value}: {PixelCrt.Last}; battle UI positions adjusted {PixelCrt.Adjusted}";
+                if (args.Length >= 1 && args[0] == "crt") return $"crt {Settings.CrtFilter.Value} grid-only {Settings.CrtGridOnly.Value} fill {Settings.CrtFill.Value}: {PixelCrt.Last}; battle UI positions adjusted {PixelCrt.Adjusted}; {PixelCrt.LastMenus}";
                 if (args.Length >= 1 && args[0] == "where") return Where();
                 if (args.Length == 3 && args[0] == "place" && float.TryParse(args[1], out var placeX) && float.TryParse(args[2], out var placeY))
                     return Place(placeX, placeY);
@@ -329,6 +329,11 @@ namespace BattleOptions
                             return "menu font: " + string.Join(", ", Enum.GetNames<MenuFont>());
                         Settings.Set(Settings.RetroMenuFont, font);
                         return $"menu font set to {font}";
+                    }
+                    if (args[1] == "crtmenus" && int.TryParse(args[2], out int menuPixels))
+                    {
+                        Settings.Set<int>(Settings.CrtMenuPixels, Math.Clamp(menuPixels, 0, 2));   // not Set(int): that one clamps to 0-1
+                        return $"crt menus {Settings.CrtMenuPixels.Value}";
                     }
                     bool on = args[2] == "on";
                     if (!GameFeatures.HasAtb && args[1] is "pause" or "cast" or "enemy" or "glow")

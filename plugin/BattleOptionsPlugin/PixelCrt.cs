@@ -36,6 +36,12 @@ namespace BattleOptions
         static Material swappedOn;
         static Texture original;
         static int mainGameTex, mainUL, mainUH, mainVL, mainVH, idSrc, idGrid, idOut, idCrt, idGamma;
+        // the menus' layer (Pass 1)
+        static RenderTexture overlayOut;
+        static Material overlaySwappedOn;
+        static Texture overlayOriginal;
+        static int overlayTex, ovUL, ovUH, ovVL, ovVH, idOView, idOOut, idScreen, idCell;
+        internal static string LastMenus = "menus not drawn yet";
         static Kind lastKind;
         static int lastW, lastH, errors;
         static readonly HashSet<string> logged = new HashSet<string>();
@@ -54,6 +60,15 @@ namespace BattleOptions
             idOut = Shader.PropertyToID("_Out");
             idCrt = Shader.PropertyToID("_Crt");
             idGamma = Shader.PropertyToID("_Gamma");
+            overlayTex = Shader.PropertyToID(Name(() => FrontRenderTarget.kOverlayTexName, "_OverlayTex"));
+            ovUL = Shader.PropertyToID(Name(() => PostProcessLite.kOverlayUL, "_OverlayUL"));
+            ovUH = Shader.PropertyToID(Name(() => PostProcessLite.kOverlayUH, "_OverlayUH"));
+            ovVL = Shader.PropertyToID(Name(() => PostProcessLite.kOverlayVL, "_OverlayVL"));
+            ovVH = Shader.PropertyToID(Name(() => PostProcessLite.kOverlayVH, "_OverlayVH"));
+            idOView = Shader.PropertyToID("_OView");
+            idOOut = Shader.PropertyToID("_OOut");
+            idScreen = Shader.PropertyToID("_Screen");
+            idCell = Shader.PropertyToID("_Cell");
             // the battle menus' sprite-anchored parts (target cursors, damage numbers, hit counts, status
             // timers, touch targets) all map a sprite's position through this (decompiled
             // tools/decomp/crt_ui_positions, callers.py 0x3F5220): put them where our picture has it
@@ -106,6 +121,13 @@ namespace BattleOptions
         }
 
         public override string Check() => $"[crt] CRT Filter {(Settings.CrtFilter.Value ? "on" : "off")}";
+
+        static string Name(Func<string> game, string fallback)
+        {
+            try { var n = game(); if (!string.IsNullOrEmpty(n)) return n; }
+            catch (Exception) { }
+            return fallback;
+        }
 
         static string TexName()
         {
@@ -182,18 +204,27 @@ namespace BattleOptions
 
         static void OnPostRender(Camera cam)
         {
-            if (cam == null || swappedOn == null) return;
+            if (cam == null || (swappedOn == null && overlaySwappedOn == null)) return;
             try { if (IsFront(cam)) Restore(); }
             catch (Exception) { }
         }
 
         static void Restore()
         {
-            if (swappedOn == null) return;
-            try { if (original != null) swappedOn.SetTexture(mainGameTex, original); }
-            catch (Exception) { }
-            swappedOn = null;
-            original = null;
+            if (swappedOn != null)
+            {
+                try { if (original != null) swappedOn.SetTexture(mainGameTex, original); }
+                catch (Exception) { }
+                swappedOn = null;
+                original = null;
+            }
+            if (overlaySwappedOn != null)
+            {
+                try { if (overlayOriginal != null) overlaySwappedOn.SetTexture(overlayTex, overlayOriginal); }
+                catch (Exception) { }
+                overlaySwappedOn = null;
+                overlayOriginal = null;
+            }
         }
 
         static Kind Classify(Texture tex)
@@ -216,13 +247,24 @@ namespace BattleOptions
         {
             var comp = PostProcessLite.GetMaterial();
             if (comp == null) return;
+            int sw = Math.Max(16, Screen.width), sh = Math.Max(16, Screen.height);
+            // the grid the menus line up with: the picture's, or the field's centred when there's none
+            float k, oxs, oys;
+            if (!ProcessMain(comp, sw, sh, out k, out oxs, out oys)) FieldGrid(comp, sw, sh, out k, out oxs, out oys);
+            if (Settings.CrtMenuPixels.Value > 0) ProcessMenus(comp, sw, sh, k, oxs, oys);
+        }
+
+        // the game's picture: false when there's none of ours to draw (k, oxs, oys unset)
+        static bool ProcessMain(Material comp, int sw, int sh, out float kOut, out float oxs, out float oys)
+        {
+            kOut = oxs = oys = 0;
             var src = comp.GetTexture(mainGameTex);
-            if (src == null || (output != null && src.Pointer == output.Pointer)) return;
+            if (src == null || (output != null && src.Pointer == output.Pointer)) return false;
             var kind = Classify(src);
             if (kind == Kind.None)
             {
                 Once($"none:{src.name}:{src.width}x{src.height}", () => $"[crt] main image '{src.name}' {src.width}x{src.height} isn't the field, world map or battle: left as is");
-                return;
+                return false;
             }
             lastKind = kind;
             lastW = src.width;
@@ -243,7 +285,6 @@ namespace BattleOptions
 
             // our texture covers the whole of the game's (the composite keeps its own UVs), at one texel
             // per screen pixel over the part it shows
-            int sw = Math.Max(16, Screen.width), sh = Math.Max(16, Screen.height);
             int ow = Math.Max(16, (int)Math.Round(sw / (view.y - view.x))), oh = Math.Max(16, (int)Math.Round(sh / (view.w - view.z)));
             EnsureOutput(ow, oh);
             // every scene at the field's pixel size (the user, 12-03: battles crop to match the field),
@@ -278,6 +319,72 @@ namespace BattleOptions
             Last = $"{kind}: '{src.name}' {src.width}x{src.height}, shown {visW:0.#}x{visH:0.#} at ({visX:0.#},{visY:0.#}) -> grid {gw}x{gh} " +
                    $"({d} texel{(d == 1 ? "" : "s")} a cell) x{k} = {gw * k}x{gh * k} at ({ox},{oy}) in {ow}x{oh}, screen {sw}x{sh}, {(crt ? "CRT" : "grid only")}";
             Once($"{kind}:{src.width}x{src.height}:{sw}x{sh}:{view}", () => "[crt] " + Last + $" (uv {view.x:0.###}-{view.y:0.###}, {view.z:0.###}-{view.w:0.###}, source filter {src.filterMode})");
+            kOut = k;
+            oxs = Mathf.Floor((sw - k * gw) * 0.5f);
+            oys = Mathf.Floor((sh - k * gh) * 0.5f);
+            return true;
+        }
+
+        // no picture of ours (title, a menu over a snapshot): the field's grid, centred
+        static void FieldGrid(Material comp, int sw, int sh, out float k, out float oxs, out float oys)
+        {
+            var view = new Vector4(0, 1, 0, 1);
+            if (comp.HasProperty(mainUL) && comp.HasProperty(mainUH)) { view.x = comp.GetFloat(mainUL); view.y = comp.GetFloat(mainUH); }
+            if (view.y - view.x < 0.05f) view = new Vector4(0, 1, 0, 1);
+            k = FieldScale(view, sw, sh);
+            int fw = 320, fh = 180;
+            try
+            {
+                var f = FrontRenderTarget.GetRenderTex(FrontRenderTarget.Type.kField);
+                if (f != null && f.width > 0) { fw = f.width; fh = f.height; }
+            }
+            catch (Exception) { }
+            oxs = Mathf.Floor((sw - k * (int)((view.y - view.x) * fw)) * 0.5f);
+            oys = Mathf.Floor((sh - k * fh) * 0.5f);
+        }
+
+        // The menus (Pass 1): on a grid lined up with the picture's, MenuPixels cells a game pixel, and the
+        // same scanlines. Damage numbers, cursors and dialogue are all in this layer.
+        static void ProcessMenus(Material comp, int sw, int sh, float k, float oxs, float oys)
+        {
+            var src = comp.GetTexture(overlayTex);
+            if (src == null || (overlayOut != null && src.Pointer == overlayOut.Pointer)) return;
+            var view = new Vector4(0, 1, 0, 1);
+            if (comp.HasProperty(ovUL) && comp.HasProperty(ovUH)) { view.x = comp.GetFloat(ovUL); view.y = comp.GetFloat(ovUH); }
+            if (comp.HasProperty(ovVL) && comp.HasProperty(ovVH)) { view.z = comp.GetFloat(ovVL); view.w = comp.GetFloat(ovVH); }
+            if (view.y - view.x < 0.05f || view.w - view.z < 0.05f) view = new Vector4(0, 1, 0, 1);
+            int ow = Math.Max(16, (int)Math.Round(sw / (view.y - view.x))), oh = Math.Max(16, (int)Math.Round(sh / (view.w - view.z)));
+            if (overlayOut == null || overlayOut.width != ow || overlayOut.height != oh || !overlayOut.IsCreated())
+            {
+                if (overlayOut != null) { overlayOut.Release(); Object.Destroy(overlayOut); }
+                overlayOut = new RenderTexture(ow, oh, 0, RenderTextureFormat.ARGB32)
+                {
+                    name = "Extra Options CRT menus",
+                    filterMode = FilterMode.Point,
+                    wrapMode = TextureWrapMode.Clamp,
+                    hideFlags = HideFlags.HideAndDontSave,
+                };
+                overlayOut.Create();
+            }
+            // a cell: the game pixel (1) or a half of it (2), at least one screen pixel, at most 8
+            int per = Math.Max(1, Settings.CrtMenuPixels.Value);
+            float n = Mathf.Clamp(Mathf.Floor(k / per), 1, 8);
+            bool crt = !Settings.CrtGridOnly.Value;
+            mat.SetVector(idOView, view);
+            mat.SetVector(idOOut, new Vector4(ow, oh, Mathf.Round(view.x * ow), Mathf.Round(view.z * oh)));
+            mat.SetVector(idScreen, new Vector4(sw, sh, crt ? 1 : 0, 0));
+            mat.SetVector(idCell, new Vector4(n, oxs, oys, Math.Max(1f, k)));
+            mat.SetVector(idCrt, new Vector4(Mathf.Clamp01(Settings.CrtScanlines.Value), k >= 3 ? Mathf.Clamp01(Settings.CrtMask.Value) : 0,
+                Math.Max(1f, Settings.CrtSharpness.Value), Math.Max(0.1f, Settings.CrtBrightness.Value)));
+            mat.SetFloat(idGamma, QualitySettings.activeColorSpace == ColorSpace.Gamma ? 2.2f : 1f);
+            var prev = RenderTexture.active;
+            Graphics.Blit(src, overlayOut, mat, 1);
+            RenderTexture.active = prev;
+            comp.SetTexture(overlayTex, overlayOut);
+            overlaySwappedOn = comp;
+            overlayOriginal = src;
+            LastMenus = $"menus '{src.name}' {src.width}x{src.height} {(src as RenderTexture)?.format}, uv {view.x:0.###}-{view.y:0.###} {view.z:0.###}-{view.w:0.###} -> cells {n} px from ({oxs},{oys}), rows {k} px, {(crt ? "CRT" : "grid only")}";
+            Once($"menus:{src.width}x{src.height}:{sw}x{sh}:{n}:{view}", () => "[crt] " + LastMenus);
         }
 
         // screen pixels per game pixel for a grid of gw x gh: the largest whole number that fits (Fill: the nearest)

@@ -72,5 +72,66 @@ Shader "Hidden/ExtraOptions/PixelCrt"
             }
             ENDCG
         }
+
+        // Pass 1: the menus (the game's Overlay picture, drawn at screen size). Each cell of a grid lined
+        // up with the game's pixels (n screen pixels a cell: the game's pixel or half of it) becomes the
+        // average of the menu pixels under it; then the game's scanlines (rows k screen pixels apart)
+        // and mask over it, so text and windows sit on the same CRT as the picture behind them.
+        Pass
+        {
+            CGPROGRAM
+            #pragma vertex vert_img
+            #pragma fragment frag
+            #pragma target 3.0
+            #include "UnityCG.cginc"
+
+            sampler2D _MainTex;
+            float4 _OView;    // the overlay's part on screen: u low, u high, v low, v high
+            float4 _OOut;     // output size (w, h), the screen's bottom-left corner in output pixels (x, y)
+            float4 _Screen;   // screen width, height, CRT on (1), unused
+            float4 _Cell;     // screen pixels a cell n, grid origin on screen (x, y), screen pixels a game row k
+            float4 _Crt;      // scanlines, mask, unused, brightness
+            float _Gamma;
+
+            float3 Beam(float3 c, float dist)
+            {
+                float3 sigma = lerp(0.20, 0.34, sqrt(saturate(c)));
+                float3 x = dist / sigma;
+                return exp(-0.5 * x * x);
+            }
+
+            fixed4 frag(v2f_img i) : SV_Target
+            {
+                float2 s = i.uv * _OOut.xy - _OOut.zw;   // screen pixel
+                float n = _Cell.x;
+                float2 base = _Cell.yz + floor((s - _Cell.yz) / n) * n;
+                float4 acc = 0;
+                int N = (int)n;
+                [loop] for (int y = 0; y < 8; y++)
+                {
+                    if (y >= N) break;
+                    [loop] for (int x = 0; x < 8; x++)
+                    {
+                        if (x >= N) break;
+                        float2 q = (base + float2(x, y) + 0.5) / _Screen.xy;
+                        acc += tex2Dlod(_MainTex, float4(_OView.xz + q * (_OView.yw - _OView.xz), 0, 0));
+                    }
+                }
+                float4 c = acc / max(1, N * N);
+                if (_Screen.z < 0.5) return c;
+
+                float3 lin = pow(max(c.rgb, 0), _Gamma);
+                float gy = (s.y - _Cell.z) / _Cell.w - 0.5;
+                float fy = gy - floor(gy);
+                float3 rows = lin * (Beam(lin, fy) + Beam(lin, 1 - fy));
+                float3 o = lerp(lin, rows, _Crt.x);
+                float m = fmod(floor(s.x), 3);
+                float a = 1 - _Crt.y;
+                float3 mask = m < 1 ? float3(1, a, a) : m < 2 ? float3(a, 1, a) : float3(a, a, 1);
+                o = o * mask * _Crt.w + lin * 0.06 * _Crt.x;
+                return float4(pow(saturate(o), 1 / _Gamma), c.a);
+            }
+            ENDCG
+        }
     }
 }

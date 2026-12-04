@@ -21,6 +21,7 @@ namespace BattleOptions
         internal static ConfigEntry<string> InterfaceStyle;
         internal static ConfigEntry<bool> CrtFilter, CrtGridOnly, CrtFill, CrtMatchField;
         internal static ConfigEntry<float> CrtScanlines, CrtMask, CrtSharpness, CrtBrightness, CrtLines;
+        internal static ConfigEntry<int> CrtMenuPixels;
         internal const int BackgroundOff = 0, BackgroundOn = 1;
         // Saved mode 2 (the former Cropped choice) stays enabled after an upgrade.
         internal static int BackgroundMode => Math.Clamp(SnesBackgroundMode?.Value ?? BackgroundOff, BackgroundOff, BackgroundOn);
@@ -96,6 +97,8 @@ namespace BattleOptions
                 "false: the largest whole-pixel size that fits the screen (black borders). true: the nearest whole-pixel size, cropping the edges if it is larger.");
             CrtMatchField = cfg.Bind("CRT", "MatchFieldPixels", true,
                 "true: battles and the world map use the field's pixel size, so a battle's edges go off screen (its picture is larger than the field's). false: each scene at its own largest fit.");
+            CrtMenuPixels = cfg.Bind("CRT", "MenuPixels", 2,
+                "Menus, text and damage numbers: 0 as the game draws them (no scanlines), 1 on the game's own pixel grid, 2 on a grid of half-size pixels (sharper text). Both get the scanlines.");
             CrtScanlines = cfg.Bind("CRT", "Scanlines", 0.7f, "Scanline strength, 0 (none) to 1 (full beam shape).");
             CrtMask = cfg.Bind("CRT", "Mask", 0.25f, "Aperture-grille mask strength, 0 to 1 (only where a game pixel is at least 3 screen pixels).");
             CrtSharpness = cfg.Bind("CRT", "Sharpness", 3f, "Horizontal sharpness between pixels: 1 soft, 8 nearly hard edges.");
