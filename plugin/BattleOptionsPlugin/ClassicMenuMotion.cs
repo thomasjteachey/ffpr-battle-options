@@ -61,9 +61,10 @@ namespace BattleOptions
         // test runs (bo motionclock on): a transition advances one frame per rendered frame, so per-frame shots line up
         // with the SNES recording however slow the headless frames are
         internal static bool FrameClock;
-        // the clock counts rendered frames' time, at most two SNES frames a tick: the hitch as a page opens (a long
-        // frame) must not jump past the motion
-        const float MaxStep = 2f;
+        // the clock counts rendered frames' time, at most one SNES frame a tick: a long frame (the hitch as a page
+        // opens or closes) slows the motion down, as lag does on the SNES, instead of skipping its poses (two a tick
+        // lost half of FF IV's closing command window to the page-open hitch, 2026-12-04)
+        const float MaxStep = 1f;
         // test runs (bo motion <frame>): a transition stands still at that frame, for one shot per SNES frame
         internal static float PinFrame = -1f;
 
@@ -470,11 +471,15 @@ namespace BattleOptions
         static readonly List<RenderTexture> recorded = new List<RenderTexture>();
         static int recordLeft, recordWidth;
         static string recordPath, recordResult = "no recording";
+        // each recorded frame's real time and the transition's SNES frame (<sheet>.txt): whether the motion keeps pace
+        // with a 60 Hz SNES in wall-clock time, which a contact sheet alone can't show
+        static readonly List<string> recordTimes = new List<string>();
 
         internal static string Record(int frames, string path, int width)
         {
             foreach (var old in recorded) { var o = old; FreeSnapshot(ref o); }
             recorded.Clear();
+            recordTimes.Clear();
             recordLeft = Mathf.Clamp(frames, 1, 200);
             recordWidth = Mathf.Clamp(width, 80, 640);
             recordPath = path;
@@ -503,7 +508,11 @@ namespace BattleOptions
                     FreeSnapshot(ref full);
                 }
                 recorded.Add(small);
+                recordTimes.Add($"{recorded.Count - 1,3} frame {Time.frameCount} t {Time.realtimeSinceStartup * 1000f:0} ms dt {Time.unscaledDeltaTime * 1000f:0.0} ms " +
+                                (motionPanel == null ? "no transition" : $"{motionKind}{(wipeTab ? " tab" : "")} snes frame {motionFrames:0.##}{(arrangePending ? " held" : "")}") +
+                                (closeLayer == null ? "" : "; " + DescribeClose()));
                 if (--recordLeft > 0) return;
+                File.WriteAllLines(recordPath + ".txt", recordTimes);
                 int cols = Mathf.Min(10, recorded.Count), rows = (recorded.Count + cols - 1) / cols;
                 var sheet = new Texture2D(cols * recordWidth, rows * height, TextureFormat.RGB24, false);
                 was = RenderTexture.active;
@@ -668,6 +677,7 @@ namespace BattleOptions
         {
             var source = panel.GetComponentInChildren<Text>();
             var badge = AddFrame(panel, rect.center, rect.size, text + " tab", front: true);
+            pageTab = badge;
             var label = new GameObject("Title");
             label.layer = badge.gameObject.layer;
             var labelRect = label.AddComponent<RectTransform>();
