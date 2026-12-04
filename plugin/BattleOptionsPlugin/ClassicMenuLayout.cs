@@ -850,8 +850,10 @@ namespace BattleOptions
             HideFrame(details.Find("window"));
             var dimmer = details.Find("filter")?.GetComponent<Image>();
             if (dimmer != null) HideImage(dimmer);
+            // (the tab row's own windows only: the Sort list opens inside it and keeps its window, which the
+            // interface style frames like the others)
             foreach (var frame in tabs.GetComponentsInChildren<Image>(true))
-                if (IsFrame(frame)) HideImage(frame);
+                if (IsFrame(frame) && !IsPopupWindow(frame.transform.parent)) HideImage(frame);
 
             var titleSource = tabs.GetComponentInChildren<Text>();
             float headerHeight = tabs.rect.height - 4f;
@@ -1183,6 +1185,19 @@ namespace BattleOptions
         }
 
         static bool IsFrame(Image image) => image != null && BattleWindowStyle.IsWindowSprite(image.sprite);
+
+        // a popup's window (the Sort list's): its fill is the PR's popup sprite
+        static bool IsPopupWindow(Transform window)
+        {
+            if (window == null) return false;
+            for (int i = 0; i < window.childCount; i++)
+            {
+                var image = window.GetChild(i).GetComponent<Image>();
+                var sprite = image == null ? null : BattleWindowStyle.NativeSprite(image);
+                if (sprite != null && sprite.name == "UI_Common_WindowFrame03") return true;
+            }
+            return false;
+        }
 
         static void HideImage(Image image)
         {
