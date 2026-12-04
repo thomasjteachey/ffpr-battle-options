@@ -36,7 +36,7 @@ In FF VI the SNES draws both steps of a walk up or down with the same feet, whic
 Remaster's pace; the SNES party and townsfolk sprites step with alternating legs instead (the second step
 is the SNES's own, with only its feet mirrored: since 0.4.56 the face and arms are never flipped). Flying
 dragons keep the SNES's own wing beats. Walking left or right, a character no longer holds the standing
-pose longer than the stride: each step is half standing, half stride, as on the SNES (0.4.58). A walking character's head and body always show the same frame: walking down, Mog's lower half no longer vanishes on every second step (0.4.59).
+pose longer than the stride: each step is half standing, half stride, as on the SNES (0.4.58). A walking character's head and body always show the same frame: walking down, Mog's lower half no longer vanishes on every second step (0.4.59). The remaster's shadow under the characters is not drawn under the SNES sprites, as on the SNES (Mog showed two, 0.4.61).
 FF V's SNES party walks with the SNES's own poses in all four directions (0.4.57; before, the down and
 up walks showed side and back views).
 
