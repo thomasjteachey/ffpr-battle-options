@@ -40,6 +40,21 @@ namespace BattleOptions
         static readonly Dictionary<MenuFont, Font> fonts = new Dictionary<MenuFont, Font>();
         static readonly Dictionary<(MenuFont, char), bool> coverage = new Dictionary<(MenuFont, char), bool>();
         static readonly Dictionary<Text, LabelStyle> originals = new();
+        static readonly Dictionary<Text, (string Full, string Short)> shortened = new();
+        // Stat names a pixel face can make too wide for their column. The game's best fit would draw them at
+        // about half size beside full-size numbers. A name that would come out visibly smaller (under 95% of
+        // its size) gives way to the first short form that fits; a hair too wide is drawn just small enough.
+        static readonly Dictionary<string, string[]> shortForms = new()
+        {
+            ["Magic Defense"] = new[] { "Mag.Def", "M.Def" },
+            ["Magic Evasion"] = new[] { "Mag.Eva", "M.Eva" },
+            ["Strength"] = new[] { "Str." },
+            ["Stamina"] = new[] { "Stam.", "Sta." },
+            ["Agility"] = new[] { "Agi." },
+            ["Evasion"] = new[] { "Eva." },
+            ["Defense"] = new[] { "Def." },
+        };
+        static readonly SortedDictionary<string, float> fitRatios = new();
         static readonly List<Text> removed = new List<Text>();
         static readonly Regex tags = new Regex("<[^>]+>");
         static Il2CppSystem.Collections.Generic.List<Text> labels;
@@ -175,7 +190,7 @@ namespace BattleOptions
 
         static void LabelChanged(Text __instance)
         {
-            if (face == null || __instance == null) return;
+            if (face == null || __instance == null || writingFont) return;
             try
             {
                 // A select animation or an enabled prefab can restyle a label after the canvas pass.
@@ -222,6 +237,9 @@ namespace BattleOptions
             foreach (var item in originals)
                 if (item.Key != null) Restore(item.Key, item.Value);
             originals.Clear();
+            foreach (var item in shortened)
+                if (item.Key != null && item.Key.text == item.Value.Short) SetText(item.Key, item.Value.Full);
+            shortened.Clear();
             current = mode;
             face = mode == MenuFont.Current ? null : Load(mode);
             widthRatios.Clear();
@@ -264,6 +282,10 @@ namespace BattleOptions
                     foreach (var item in originals)
                         if (item.Key == null) removed.Add(item.Key);
                     foreach (var text in removed) originals.Remove(text);
+                    removed.Clear();
+                    foreach (var item in shortened)
+                        if (item.Key == null) removed.Add(item.Key);
+                    foreach (var text in removed) shortened.Remove(text);
                 }
                 if (sweepPending)
                 {
@@ -305,10 +327,66 @@ namespace BattleOptions
                 if (originals.Remove(text, out var original)) Restore(text, original);
                 return;
             }
-            if (font == null || font == face) return;
+            if (font == face) { Shorten(text, value); return; }
+            if (font == null) return;
 
             SetOverride(text, font);
             if (inNativeHook) hookCorrections++;
+            Shorten(text, value);
+        }
+
+        static void Shorten(Text text, string value)
+        {
+            if (!shortForms.TryGetValue(value, out var forms)) return;
+            float ratio = FitRatio(text, value);
+            fitRatios[value] = ratio;
+            if (ratio >= 1f) return;
+            if (ratio < .95f && forms.Length > 0)
+            {
+                string pick = forms[forms.Length - 1];
+                foreach (var form in forms)
+                    if (FitRatio(text, form) >= 1f) { pick = form; break; }
+                shortened[text] = (value, pick);
+                SetText(text, pick);
+                ratio = FitRatio(text, pick);
+                if (ratio >= 1f) return;
+            }
+            // just small enough: best fit pinned to one size (Restore puts the game's fit back)
+            if (!originals.TryGetValue(text, out var style)) return;
+            int full = FullSize(text);
+            int size = Mathf.Max(1, Mathf.FloorToInt(full * ratio));
+            var fit = new TextFit(true, size, size);
+            if (FitOf(text) == fit) return;
+            originals[text] = style with { AppliedFit = fit };
+            SetFit(text, fit);
+        }
+
+        static int FullSize(Text text)
+        {
+            // the label's own size: SetOverride's best fit tops out there; a pinned size is below it
+            if (originals.TryGetValue(text, out var style) && style.OriginalFit.Enabled) return Mathf.Max(text.fontSize, style.OriginalFit.Max);
+            return text.fontSize;
+        }
+
+        // the room the label has over the width of value in the face at the label's full size, on one line
+        static float FitRatio(Text text, string value)
+        {
+            float room = text.rectTransform.rect.width;
+            if (room <= 0) return 1f;
+            var settings = text.GetGenerationSettings(Vector2.zero);
+            settings.fontSize = FullSize(text);
+            settings.resizeTextForBestFit = false;
+            settings.horizontalOverflow = HorizontalWrapMode.Overflow;
+            float width = text.cachedTextGeneratorForLayout.GetPreferredWidth(value, settings) / text.pixelsPerUnit;
+            return width <= 0 ? 1f : room / width;
+        }
+
+        static void SetText(Text text, string value)
+        {
+            bool was = writingFont;
+            writingFont = true;
+            try { text.text = value; }
+            finally { writingFont = was; }
         }
 
         static bool TryGetLabel(Text text, out string value)
@@ -525,7 +603,7 @@ namespace BattleOptions
         }
 
         internal static string Status() => $"font {current}; face '{face?.name ?? "current"}'; {screens.Count} roots; {originals.Count} labels; {swept} in the last sweep ({sweepMs:0.00} ms, max {sweepMaxMs:0.00}); " +
-            $"font hooks {fontHook}/{textHook}/{enableHook}; immediate corrections {hookCorrections}; talk {TalkSizes()}";
+            $"font hooks {fontHook}/{textHook}/{enableHook}; immediate corrections {hookCorrections}; talk {TalkSizes()}; shortened {ShortenedNames()}; fit {FitRatios()}";
 
         // test runs: each dialogue label's face, size and best fit, and the width ratios found
         static string TalkSizes()
@@ -548,6 +626,21 @@ namespace BattleOptions
             var ratios = new List<string>();
             foreach (var item in widthRatios) ratios.Add($"{item.Key?.name} {item.Value:0.00}");
             return $"from {talkFrom} of {screens.Count} (fits {talkCalls}, not face {talkNotFace}, no record {talkNoRecord}, frame {Time.frameCount}): {string.Join(", ", parts)}; ratios [{string.Join(", ", ratios)}]";
+        }
+
+        static string FitRatios()
+        {
+            var parts = new List<string>();
+            foreach (var item in fitRatios) parts.Add($"{item.Key} {item.Value:0.00}");
+            return parts.Count == 0 ? "none" : string.Join(", ", parts);
+        }
+
+        static string ShortenedNames()
+        {
+            var names = new SortedSet<string>();
+            foreach (var item in shortened)
+                if (item.Key != null && item.Key.text == item.Value.Short) names.Add($"{item.Value.Full}->{item.Value.Short}");
+            return names.Count == 0 ? "none" : string.Join(", ", names);
         }
     }
 }
