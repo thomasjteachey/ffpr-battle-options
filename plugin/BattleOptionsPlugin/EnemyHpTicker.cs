@@ -81,8 +81,12 @@ namespace BattleOptions
             {
                 if (popup.IsMiss || damage == 0) return;
                 var u = For(targetUnitData.Pointer);
+                // the popup shows Abs(damage) and is healing exactly when isRecovery is set: an absorbed hit's
+                // value is negative, and BattleBasicFunction.CreateDamageView has already flipped isRecovery for
+                // it (ff6-mod tools/decomp/bnw_ui). Flipping it again made a Poison Claw on a Ghost (absorbs
+                // poison), a green heal, take HP off the number (the user, 2026-12-04: "healing numbers popped up
+                // but his hp on the extra options went down to 0").
                 int value = Math.Abs(damage);
-                if (damage < 0) isRecovery = !isRecovery;
                 bool mp = popup.Kind != DamagePopupKind.HpOrUnknown;
                 u.Waiting.Add(new Popup { View = popup.View, Value = isRecovery ? -value : value, Mp = mp, Made = Time.unscaledTime });
                 Made++;
