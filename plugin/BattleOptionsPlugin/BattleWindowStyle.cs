@@ -192,7 +192,17 @@ namespace BattleOptions
             styled = null;
         }
 
-        static bool IsNativeFill(Sprite sprite) => sprite.name == "UI_Common_WindowFrame02" || sprite.name == "UI_Common_WindowFrame04";
+        // the game's own sprite of an image this style may have replaced
+        internal static Sprite NativeSprite(Image image)
+        {
+            foreach (var item in changed)
+                if (item.Image == image) return item.Sprite;
+            return image.sprite;
+        }
+
+        // 03 is the popups' fill (the Items page's Sort list, FF V's Magic side window)
+        static bool IsNativeFill(Sprite sprite) => sprite.name == "UI_Common_WindowFrame02" || sprite.name == "UI_Common_WindowFrame03" ||
+            sprite.name == "UI_Common_WindowFrame04";
 
         internal static bool IsWindowSprite(Sprite sprite) => sprite != null &&
             (sprite == frame || sprite == outline || sprite == background || sprite == coveredBackground ||
