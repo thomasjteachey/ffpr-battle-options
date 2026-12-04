@@ -79,6 +79,7 @@ namespace BattleOptions
             Features.Add(new SnesWalkCycle());   // FF VI's SNES party sprites walk on the SNES's frame schedule
             Features.Add(new SnesShadows());     // FF VI's SNES party sprites: no remaster shadow under them
             Features.Add(new SnesArt());     // game-specific NES or SNES graphics pack
+            if (GameFeatures.HasCrtFilter) Features.Add(new PixelCrt());    // CRT Filter: one whole-pixel grid + scanlines
             Features.ApplyAll();
             if (TestRun.Running)
             {

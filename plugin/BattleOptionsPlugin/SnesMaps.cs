@@ -70,7 +70,9 @@ namespace BattleOptions
         static readonly List<Renderer> hiddenRenderers = new();     // of the PR's effect objects
         static readonly HashSet<int> hiddenEffects = new();
         static Shader plain;
-        static float dressAt, dressFastUntil;
+        static float dressAt, dressFrom;
+        static int dressesDone;
+        static readonly float[] DressAfter = { .1f, .5f, 1.5f, 4f };
         static Task<Loaded> loading;
         static SnesTileRom.Table table;
         static byte[] rom;
@@ -173,14 +175,21 @@ namespace BattleOptions
                     dirty = false;
                     Apply();
                 }
-                // The map's objects arrive a little after its tiles: look often at first, then now and then.
+                // The map's objects arrive a little after its tiles: Dress looks a few times after each apply, then
+                // stops. It searches the whole scene (FindObjectsOfType), which run on a timer while walking made the
+                // field hitch (the user, 2026-12-04: the camera jerks every few tiles). Verify reads only our layers:
+                // about once a second.
                 float now = Time.unscaledTime;
-                if (applied) dressFastUntil = now + 4f;
-                if (applied || now >= dressAt)
+                if (applied) { dressFrom = now; dressesDone = 0; }
+                if (applied || (dressesDone < DressAfter.Length && now - dressFrom >= DressAfter[dressesDone]))
                 {
-                    dressAt = now + (now < dressFastUntil ? .1f : 1f);
+                    dressesDone++;
                     Dress();
-                    if (!applied) Verify();
+                }
+                if (!applied && now >= dressAt)
+                {
+                    dressAt = now + 1f;
+                    Verify();
                 }
                 Watch();
                 Animate();
