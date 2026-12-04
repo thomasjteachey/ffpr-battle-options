@@ -51,17 +51,36 @@ namespace BattleOptions
 
         static readonly Dictionary<IntPtr, Unit> units = new Dictionary<IntPtr, Unit>();
         static bool acting;         // an action is playing (the test log)
+        // The unit whose act the game built last (FunctionProvider.CreateActFunction): its own MP drop is the act's
+        // cost, which no popup ever shows, so the number follows it at once instead of waiting up to 12 s for one
+        // (the user, 2026-12-04: "mp numbers also aren't counting down correctly (after a monster uses a spell)").
+        static IntPtr caster;
         internal static int Made, ShownCount;   // popups seen / shown (test)
 
         internal static int Apply(Harmony h)
         {
             int n = DamagePopups.Observe(h, OnPopup).Installed;
             Kit.Info($"[enemy hp] {n} of 2 hooks (numbers wait for the damage popups)");
+            try
+            {
+                var provider = Hooks.TypeByName($"Serial.FF{(int)Game.Current}.Calc.FunctionProvider");
+                var act = provider == null ? null : AccessTools.Method(provider, "CreateActFunction");
+                bool ok = act != null && Hooks.Patch(h, act, typeof(EnemyHpTicker), prefix: nameof(Act_Prefix));
+                Kit.Info($"[enemy hp] spell costs {(ok ? "shown at once (act hook)" : "wait like any change (no act hook)")}");
+            }
+            catch (Exception e) { Kit.Warn($"[enemy hp] act hook: {e.Message}"); }
             return n;
+        }
+
+        public static void Act_Prefix(BattleActData battleActData)
+        {
+            try { caster = battleActData?.AttackUnitData?.Pointer ?? IntPtr.Zero; }
+            catch (Exception e) { Hooks.WarnOnce("EnemyHpTicker.Act", e); }
         }
 
         internal static void Clear()
         {
+            caster = IntPtr.Zero;
             units.Clear();
             acting = false;
         }
@@ -149,13 +168,20 @@ namespace BattleOptions
             }
             bool hpWaits = false, mpWaits = false;
             foreach (var w in u.Waiting) { if (w.Mp) mpWaits = true; else hpWaits = true; }
-            bool hpHold = !dead && Holds(u.Hp, hp, hpWaits, now), mpHold = Holds(u.Mp, mp, mpWaits, now);
+            // the caster's MP going down with no MP popup waiting: the act's cost, shown now
+            bool mpCost = !mpWaits && unit.Pointer == caster && u.Mp.Time >= 0f && mp < Mathf.RoundToInt(u.Mp.Committed);
+            bool hpHold = !dead && Holds(u.Hp, hp, hpWaits, now), mpHold = !mpCost && Holds(u.Mp, mp, mpWaits, now);
+            if (TestRun.Running && u.Mp.Actual != int.MinValue && u.Mp.Actual != mp)
+                Kit.Info($"[enemy hp] unit {Id(unit)} mp {u.Mp.Actual} -> {mp} at {now:0.00}: {u.Waiting.Count} popups waiting, acting {acting}, " +
+                         $"{(mpCost ? "the act's cost, shown now" : mpHold ? "held" : "follows")}");
+            u.Mp.Actual = mp;
             if (TestRun.Running && u.Hp.Actual != int.MinValue && u.Hp.Actual != hp)
                 Kit.Info($"[enemy hp] unit {Id(unit)} hp {u.Hp.Actual} -> {hp} at {now:0.00}: {u.Waiting.Count} popups waiting, acting {acting}, " +
                          $"{(hpHold ? "held" : Mathf.RoundToInt(u.Hp.Committed) == hp ? "shown by its popup" : "follows")}");
             u.Hp.Actual = hp;
             int shownHp = Tick(u.Hp, dead ? 0 : hp, hpHold, now);
             int shownMp = Tick(u.Mp, mp, mpHold, now);
+            if (mpCost) { u.Mp.Unclaimed = 0f; u.Mp.UnclaimedAt = -1f; }   // no popup will claim a cost
             return (shownHp, shownMp);
         }
 
