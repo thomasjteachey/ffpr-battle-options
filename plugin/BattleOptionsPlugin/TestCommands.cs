@@ -48,6 +48,7 @@ namespace BattleOptions
         {
 #if FF6_BUILD
             PrKit.Ff6.HarnessBattle.Register();
+            PrKit.Ff6.HarnessStory.Register();   // story join/leave: a test's party (Mog walking, 2026-12-03)
 #endif
         }
 
@@ -63,6 +64,8 @@ namespace BattleOptions
                     else if (args[1] == "off") UnityEngine.Time.timeScale = freezeScale;
                     return $"test freeze {args[1]}: time scale {UnityEngine.Time.timeScale}";
                 }
+                if (args.Length >= 1 && args[0] == "chara")
+                    return args.Length > 1 && int.TryParse(args[1], out var cf) ? CharaProbe.Start(cf) : CharaProbe.Dump();
                 if (args.Length >= 1 && args[0] == "walkcycle")
                 {
                     if (args.Length >= 2) SnesWalkCycle.On = args[1] == "on";
