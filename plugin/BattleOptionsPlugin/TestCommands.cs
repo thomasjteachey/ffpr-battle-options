@@ -66,6 +66,11 @@ namespace BattleOptions
                 }
                 if (args.Length >= 1 && args[0] == "chara")
                     return args.Length > 1 && int.TryParse(args[1], out var cf) ? CharaProbe.Start(cf) : CharaProbe.Dump();
+                if (args.Length >= 1 && args[0] == "shadows")
+                {
+                    if (args.Length >= 2) SnesShadows.On = args[1] == "on";
+                    return SnesShadows.Describe();
+                }
                 if (args.Length >= 1 && args[0] == "walkcycle")
                 {
                     if (args.Length >= 2) SnesWalkCycle.On = args[1] == "on";
