@@ -515,19 +515,54 @@ namespace BattleOptions
         static void Watch()
         {
             if (played.Count == 0) return;
-            int started = 0;
+            var starting = new HashSet<int>();
+            int wide = 0;
             for (int n = played.Count - 1; n >= 0; n--)
             {
                 var entry = played[n];
                 if (!Started(entry)) continue;
-                played.RemoveAt(n);
-                held.Add(entry.Cell);
-                started++;
+                starting.Add(entry.Cell);
+                if (wide == 0) wide = CellsWide(entry.Data);
             }
-            if (started == 0) return;
+            if (starting.Count == 0) return;
+            // The remaster's doors are two cells tall (FFVI's Narshe: a window above, the planks below) and
+            // both cells play; the SNES door is the lower cell alone, the cell above it the wall and the arch
+            // over the door, which stay when it opens (user's Deck 2026-12-04: "loses its sprite above the
+            // opening"). So of a door, one cell wide and two tall with nothing playing beside it, the upper
+            // cell keeps its SNES picture, its frames held on it, and only the lower cell is the PR's.
+            var tops = new HashSet<int>();
+            if (wide > 0)
+                foreach (int cell in starting)
+                {
+                    int below = cell + wide;
+                    bool pair = starting.Contains(below) && !starting.Contains(cell - wide) && !starting.Contains(below + wide);
+                    if (pair && !starting.Contains(cell - 1) && !starting.Contains(cell + 1) &&
+                        !starting.Contains(below - 1) && !starting.Contains(below + 1))
+                        tops.Add(cell);
+                }
+            int started = 0, kept = 0;
+            for (int n = played.Count - 1; n >= 0; n--)
+            {
+                var entry = played[n];
+                if (starting.Contains(entry.Cell)) played.RemoveAt(n);
+            }
+            foreach (int cell in starting)
+                if (!tops.Contains(cell) && held.Add(cell)) started++;
             for (int n = redirected.Count - 1; n >= 0; n--)
             {
                 var entry = redirected[n];
+                if (tops.Contains(entry.Cell))
+                {
+                    // the door's upper cell: the SNES picture whatever frame the door's animation is on
+                    var tile = entry.Tile;
+                    if (entry.Frames == null && tile.IsExistAnimation && tile.tileAnimDatas != null)
+                    {
+                        redirected[n] = entry with { Frames = tile.tileAnimDatas };
+                        tile.tileAnimDatas = Still(tile.tileAnimDatas, entry.SnesId);
+                    }
+                    kept++;
+                    continue;
+                }
                 if (!held.Contains(entry.Cell)) continue;
                 if (entry.Tile.TileId == entry.SnesId) entry.Tile.tileId = entry.NativeId;
                 if (entry.Frames != null) entry.Tile.tileAnimDatas = entry.Frames;
@@ -535,7 +570,16 @@ namespace BattleOptions
             }
             foreach (int id in new List<int>(redirectedMeshes.Keys))
                 if (layers.TryGetValue(id, out var layer) && layer != null) Refresh(layer);
-            Kit.Info($"[snes tiles] map {mapId}: an event plays the tile of {started} cells; they are the PR's from here on");
+            Kit.Info($"[snes tiles] map {mapId}: an event plays the tile of {starting.Count} cells; {started} are the PR's from here on" +
+                     (tops.Count > 0 ? $", {tops.Count} door tops keep the SNES picture ({kept} layer tiles)" : ""));
+        }
+
+        // How many cells a row of this tile data has (the map's, from the atlas its layer was redirected for).
+        static int CellsWide(IntPtr data)
+        {
+            foreach (var (key, pointer) in layerData)
+                if (pointer == data) return key.Atlas.CellsWide;
+            return 0;
         }
 
         // The frames of a cell the PR animates, all showing one tile: the cell keeps its timing and the
