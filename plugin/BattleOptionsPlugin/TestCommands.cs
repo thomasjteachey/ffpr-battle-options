@@ -169,13 +169,15 @@ namespace BattleOptions
                 }
                 if (args.Length >= 1 && args[0] == "auto")
                 {
-                    // Wait freezes a headless battle (command menus open with nobody to answer)
+                    // Wait freezes a headless battle (command menus open with nobody to answer); "auto wait" keeps Wait
+                    // (Pause needs it) and lets the game's auto battle answer the menus
+                    bool keepWait = args.Length >= 2 && args[1] == "wait";
                     var config = UserDataManager.Instance()?.Config;
-                    if (config != null) config.BattleModeIndex = 0;
+                    if (config != null && !keepWait) config.BattleModeIndex = 0;
                     var ui = Last.UI.BattleUIManager.Instance;
                     if (ui == null) return "no battle UI";
                     ui.SetIsAuto(true);
-                    return "Active, auto on";
+                    return keepWait ? "auto on, battle mode kept" : "Active, auto on";
                 }
                 if (args.Length >= 1 && args[0] == "open")
                 {
