@@ -158,6 +158,15 @@ namespace BattleOptions
                     entries[name] = Entry(png, x, y, img.W, img.H, pv[0].GetDouble(), pv[1].GetDouble());
                     res.Field++;
                 }
+                // A pose the SNES sheet lacks (townsfolk's sheets end before a bowed head, raised hands, closed
+                // eyes) shows the SNES standing frame facing the same way, not the remaster's sprite: Gestahl looked
+                // down in his throne room and turned into the remaster's Gestahl (2026-12-04). Lying and riding
+                // poses keep the remaster's (a standing body there would be wrong). Same images, so the
+                // fingerprint is unchanged: only art.json names more frames.
+                foreach (var f in Sorted(g.Value.GetProperty("frames")))
+                    if (!entries.ContainsKey(f.Name) && StandIn(f.Name) is string stand
+                        && entries.TryGetValue(stand, out var standEntry))
+                        entries[f.Name] = standEntry;
                 WritePng(Path.Combine(folder, png), sheet);
                 res.Pngs++;
                 atlases[g.Name] = entries;
@@ -307,6 +316,29 @@ namespace BattleOptions
             foreach (var t in pose.GetProperty("tiles").EnumerateArray())
                 if (t.GetInt32() >= tiles.Length) return false;
             return true;
+        }
+
+        // the standing frame a field pose falls back to when the sheet lacks it (Build), or null to keep the remaster's
+        internal static string StandIn(string frame)
+        {
+            switch (frame)
+            {
+                case "LookDownB_00": case "HandUpB_00": case "HandUpB_01": case "HandsUpB_00":
+                    return "WalkB_01";   // SNES pose 3: standing, back to the camera
+                case "LookDownL_00": case "LookDownL_01": case "CloseEyesL_00":
+                    return "WalkL_02";   // pose 6: standing, facing left
+                case "CloseEyesR_00": case "DamageR_00": case "IdleR_00": case "ReadyR_00": case "WinR_00":
+                case "LeftAttackR_00": case "RightAttackR_00": case "SurpriseR_00":
+                    return "WalkR_02";   // pose 6 mirrored: standing, facing right
+                case "LookDown_00": case "LookLeft_00": case "HandUp_00": case "HandUp_01": case "HandsUp_00":
+                case "Surprise_00": case "CloseEyes_00": case "Laugh_00": case "Laugh_01": case "Wink_00":
+                case "Win_00": case "Ready_00": case "LeftAttack_00": case "RightAttack_00": case "Angry_00":
+                case "FingerUp_00": case "FingerUp_01": case "SkillReady_00": case "SkillReady_01": case "Idle_00":
+                case "Damage_00": case "Cry_00":
+                    return "Default_00";   // pose 0: standing, facing the camera
+                default:
+                    return null;   // Fall, Down, Dying, Ride, Float, Tent, Wind, the Red set: the remaster's
+            }
         }
 
         static int FloorDiv(int a, int b) => (int)Math.Floor(a / (double)b);
