@@ -23,7 +23,6 @@ namespace BattleOptions
         internal static bool On = true;                 // tests: "bo shadows off"
         static readonly Dictionary<IntPtr, SpriteRenderer> hidden = new Dictionary<IntPtr, SpriteRenderer>();
         static bool applied;
-        static int nextScan;
 
         public override void Apply(Harmony h)
         {
@@ -41,19 +40,37 @@ namespace BattleOptions
             catch (Exception e) { Kit.Warn($"[shadows] {e.Message}"); }
         }
 
+        // A whole-scene search (FindObjectsOfType) costs 15-50 ms on the PC and more on the Deck: run twice a second it
+        // made running on the field hitch every ~4 tiles (the user, 2026-12-04: "every 3 tiles i run up the camera
+        // kind of jerks"; [perf] SnesShadows 30 ms/s, worst 54 ms). The Show/SwitchShadow hooks catch characters as
+        // they appear, so the search runs only when the setting or the map changes, a few times while the new map
+        // fades in (its characters arrive over the first frames), never while walking.
+        static readonly int[] ScanAfter = { 2, 15, 45 };
+        static int lastMap = int.MinValue, mapFrame, scansDone;
+
         public override void Update()
         {
             if (Game.Current != PrGame.FF6) return;
             bool want = Wanted;
-            if (want == applied && (!want || Time.frameCount < nextScan)) return;
-            nextScan = Time.frameCount + 30;   // new maps and characters: looked for twice a second
-            try
+            if (want != applied)
             {
-                if (want) foreach (var s in Object.FindObjectsOfType<FieldShadowEntity>()) Hide(s);
-                else ShowAll();
+                applied = want;
+                if (!want) { ShowAll(); return; }
+                mapFrame = Time.frameCount;
+                scansDone = 0;
             }
+            if (!want) return;
+            int map = MapScripts.MapId;
+            if (map != lastMap)
+            {
+                lastMap = map;
+                mapFrame = Time.frameCount;
+                scansDone = 0;
+            }
+            if (scansDone >= ScanAfter.Length || Time.frameCount - mapFrame < ScanAfter[scansDone]) return;
+            scansDone++;
+            try { foreach (var s in Object.FindObjectsOfType<FieldShadowEntity>()) Hide(s); }
             catch (Exception e) { Kit.Warn($"[shadows] {e.Message}"); }
-            applied = want;
         }
 
         static bool IsDefault(FieldShadowEntity s)

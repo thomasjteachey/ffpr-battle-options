@@ -260,7 +260,14 @@ namespace BattleOptions
             kOut = oxs = oys = 0;
             var src = comp.GetTexture(mainGameTex);
             if (src == null || (output != null && src.Pointer == output.Pointer)) return false;
+            var rt = src.TryCast<RenderTexture>();
+            if (rt != null && !rt.IsCreated())
+            {
+                Trail(Kind.None, src, "not created yet: left as is");
+                return false;
+            }
             var kind = Classify(src);
+            Trail(kind, src, kind == Kind.None ? "not ours: left as is" : null);
             if (kind == Kind.None)
             {
                 Once($"none:{src.name}:{src.width}x{src.height}", () => $"[crt] main image '{src.name}' {src.width}x{src.height} isn't the field, world map or battle: left as is");
@@ -420,6 +427,23 @@ namespace BattleOptions
                 hideFlags = HideFlags.HideAndDontSave,
             };
             output.Create();
+        }
+
+        // Each change of the picture the filter works on (field, world map, battle, a map change's snapshot, a
+        // picture left alone), with the map and frame: a trail for a black screen at a map change (the user's Deck,
+        // 2026-12-04, Narshe's north exit right after the filter was switched off and on; not seen on the PC).
+        static IntPtr trailTex;
+        static Kind trailKind = (Kind)(-1);
+        static int trailLines;
+
+        static void Trail(Kind kind, Texture src, string note)
+        {
+            if (src.Pointer == trailTex && kind == trailKind) return;
+            trailTex = src.Pointer;
+            trailKind = kind;
+            if (++trailLines > 400) return;
+            Kit.Info($"[crt] f{Time.frameCount} map {MapScripts.MapId}: {kind} '{src.name}' {src.width}x{src.height}" + (note == null ? "" : $" ({note})") +
+                     (trailLines == 400 ? " (trail ends here)" : ""));
         }
 
         static void Once(string key, Func<string> msg)

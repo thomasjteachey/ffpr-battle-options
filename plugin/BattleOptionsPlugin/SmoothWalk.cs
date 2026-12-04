@@ -137,6 +137,7 @@ namespace BattleOptions
         static Vector3 dPos, dCam;
         static float dDt, dNextSum;
         static int dPrevPx = -1, dGc0, dGc2;
+        static long dIlUsed;
         static readonly SortedDictionary<string, int> dHist = new SortedDictionary<string, int>();
         static readonly SortedDictionary<string, int> dCamHist = new SortedDictionary<string, int>();
         static float dMaxDt;
@@ -160,6 +161,19 @@ namespace BattleOptions
                 dCamHist[kc] = dCamHist.TryGetValue(kc, out var m) ? m + 1 : 1;
                 dFrames++;
                 dMaxDt = Math.Max(dMaxDt, dDt);
+                try
+                {
+                    // the game's own collector (IL2CPP's): a collection is a frame's stall the .NET counts don't show
+                    // (its counters are stripped: a collection shows as the heap's used size dropping)
+                    long used = UnityEngine.Profiling.Profiler.GetMonoUsedSizeLong();
+                    if (dIlUsed > 0 && used < dIlUsed && dLines < 400)
+                    {
+                        dLines++;
+                        Kit.Info($"[walkdiag] f{f} il2cpp gc: heap {dIlUsed / 1024} -> {used / 1024} KB (this frame {dt * 1000:0.0} ms, last {dDt * 1000:0.0} ms)");
+                    }
+                    dIlUsed = used;
+                }
+                catch (Exception) { }
                 if (dPrevPx >= 0 && ipx != dPrevPx && dLines < 400)
                 {
                     dLines++;
