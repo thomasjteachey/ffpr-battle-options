@@ -63,7 +63,12 @@ namespace BattleOptions
         static readonly HashSet<string> auditNotes = new();
 
         readonly record struct TextFit(bool Enabled, int Min, int Max);
-        readonly record struct LabelStyle(Font Font, TextFit OriginalFit, TextFit AppliedFit);
+        // OriginalSize/AppliedSize: a dialogue label drawn smaller in a face wider than the game's (0: size untouched)
+        readonly record struct LabelStyle(Font Font, TextFit OriginalFit, TextFit AppliedFit, int OriginalSize = 0, int AppliedSize = 0);
+        // screens[talkFrom..] are dialogue windows
+        static int talkFrom, nextTalkFrom;
+        // per native font: the size a dialogue label is drawn at in the face, as a part of its own size
+        static readonly Dictionary<Font, float> widthRatios = new();
 
         internal static void Install(Harmony harmony)
         {
@@ -191,9 +196,11 @@ namespace BattleOptions
             mode = Merged(mode);
             if (ChoiceOf(mode) < 0) mode = MenuFont.Current;   // Current, or a face no longer offered
             nextScreens.Clear();
+            nextTalkFrom = 0;
             if (mode != MenuFont.Current)
             {
                 if (menu != null) nextScreens.Add(menu);
+                nextTalkFrom = nextScreens.Count;
                 if (talk != null)
                     foreach (var root in talk)
                     {
@@ -209,6 +216,7 @@ namespace BattleOptions
                 screens.Clear();
                 screens.AddRange(nextScreens);
             }
+            talkFrom = nextTalkFrom;
             if (current == mode && (face != null) == (mode != MenuFont.Current)) return;
 
             foreach (var item in originals)
@@ -216,6 +224,7 @@ namespace BattleOptions
             originals.Clear();
             current = mode;
             face = mode == MenuFont.Current ? null : Load(mode);
+            widthRatios.Clear();
             sweepPending = face != null;
 
             if (face != null && beforeRender == null)
@@ -226,11 +235,8 @@ namespace BattleOptions
                 Canvas.add_preWillRenderCanvases(callback);
                 beforeRender = callback;
             }
-            else if (face == null && beforeRender != null)
-            {
-                Canvas.remove_preWillRenderCanvases(beforeRender);
-                beforeRender = null;
-            }
+            // kept registered under Current (Refresh does nothing then): once removed, a callback added again
+            // never ran, and a face chosen after Current reached only labels whose text changed
         }
 
         static bool SameScreens()
@@ -273,12 +279,17 @@ namespace BattleOptions
                 }
 
                 labels ??= new Il2CppSystem.Collections.Generic.List<Text>();
-                foreach (var screen in screens)
+                for (int s = 0; s < screens.Count; s++)
                 {
+                    var screen = screens[s];
                     if (screen == null) continue;
+                    bool talk = s >= talkFrom;
                     screen.GetComponentsInChildren(false, labels);
                     for (int i = 0, count = labels.Count; i < count; i++)
+                    {
                         Apply(labels[i]);
+                        if (talk) FitTalk(labels[i]);
+                    }
                 }
             }
             catch (Exception e) { Hooks.WarnOnce("menu font refresh", e); }
@@ -312,8 +323,10 @@ namespace BattleOptions
         {
             var fit = FitOf(text);
             // A native font write can leave our best-fit settings in place.
-            var originalFit = originals.TryGetValue(text, out var previous) && fit == previous.AppliedFit
-                ? previous.OriginalFit : fit;
+            bool had = originals.TryGetValue(text, out var previous);
+            var originalFit = had && fit == previous.AppliedFit ? previous.OriginalFit : fit;
+            // a dialogue label already drawn smaller keeps its own size on record
+            bool sized = had && previous.AppliedSize != 0 && text.fontSize == previous.AppliedSize;
             var appliedFit = originalFit;
             if (current >= MenuFont.Ff6Snes && !originalFit.Enabled)
             {
@@ -321,9 +334,109 @@ namespace BattleOptions
                 int size = text.fontSize;
                 appliedFit = new TextFit(true, Mathf.Max(1, size / 2), size);
             }
-            originals[text] = new LabelStyle(native, originalFit, appliedFit);
+            originals[text] = new LabelStyle(native, originalFit, appliedFit,
+                sized ? previous.OriginalSize : 0, sized ? previous.AppliedSize : 0);
             if (text.font != face) SetFont(text, face);
             if (fit != appliedFit) SetFit(text, appliedFit);
+        }
+
+        // The game breaks dialogue into lines for its own font and lays the window out for them: lines in a
+        // wider face ran out of the window (FF III's NES letters), and best fit shrank a full window's text so
+        // the size jumped from message to message. Dialogue in a face is drawn at one size, as wide as the game's
+        // Classic font (which fits its windows), and never resized: best fit stays as the game set it.
+        static int talkCalls, talkNotFace, talkNoRecord;
+        static void FitTalk(Text text)
+        {
+            talkCalls++;
+            if (text == null || text.font != face) { talkNotFace++; return; }
+            if (!originals.TryGetValue(text, out var style))
+            {
+                // the face got here without a record (after the choice went through Current, the game copies a
+                // window's font across): the game's own font and size are its native ones
+                talkNoRecord++;
+                Font main = null;
+                // (a call, not inline: a game without these members fails when the method is compiled)
+                try { main = MainFont(); } catch (Exception e) { Hooks.WarnOnce("menu font main", e); }
+                if (main == null) return;
+                var fit = FitOf(text);
+                originals[text] = style = new LabelStyle(main, fit with { Enabled = false }, fit);
+            }
+            int size = text.fontSize;
+            int native = style.AppliedSize != 0 && size == style.AppliedSize ? style.OriginalSize : size;
+            float ratio = WidthRatio(style.Font);
+            int fitted = ratio < 1f ? Mathf.Max(1, Mathf.RoundToInt(native * ratio)) : native;
+            // never best fit: that is what shrank a full window's text
+            var want = style.OriginalFit with { Enabled = false };
+            if (size == fitted && FitOf(text) == want && style.AppliedFit == want
+                && style.AppliedSize == (fitted == native ? 0 : fitted)) return;
+
+            if (size != fitted) text.fontSize = fitted;
+            if (FitOf(text) != want) SetFit(text, want);
+            originals[text] = style with
+            {
+                AppliedFit = want,
+                OriginalSize = fitted == native ? 0 : native,
+                AppliedSize = fitted == native ? 0 : fitted,
+            };
+        }
+
+        // average advance over English text, the Classic font (or the label's own) against the face, at one size
+        const string WidthSample = "This is Mobliz. Nothing exciting ever happens here... "
+            + "The quick brown fox jumps over the lazy dog! THE QUICK BROWN FOX JUMPS OVER THE LAZY DOG? 0123456789";
+
+        static float WidthRatio(Font native)
+        {
+            if (native == null || face == null) return 1f;
+            if (widthRatios.TryGetValue(native, out float ratio)) return ratio;
+            ratio = 1f;
+            try
+            {
+                var classic = ClassicFont();
+                float own = Advance(native), wide = Advance(face);
+                float reference = classic != null ? Advance(classic) : 0f;
+                if (reference <= 0f) reference = own;
+                if (reference > 0f && wide > reference) ratio = reference / wide;
+                Kit.Info($"[menu font] dialogue: '{face.name}' at {ratio:0.00} of the size (as wide as '{classic?.name}' " +
+                    $"{(reference > 0f ? wide / reference : 0f):0.00}x; label's own '{native.name}')");
+            }
+            catch (Exception e) { Hooks.WarnOnce("menu font width", e); }
+            return widthRatios[native] = ratio;
+        }
+
+        static Font MainFont()
+        {
+            // the font chosen in the game's Config (GetMainFontInstance and GetFontType give the Japanese one)
+            try
+            {
+                var config = Last.Management.SystemConfig.Instance();
+                return config == null ? null : Last.Management.FontManager.Instance?.GetFont(config.FontType)?.FontInstance;
+            }
+            catch (Exception e) { Hooks.WarnOnce("menu font main", e); return null; }
+        }
+
+        // the game's Classic font (Config > Font Style, FontType Font08), loaded or not
+        // (FF VI only: in the other games which FontType is Classic hasn't been checked; they measure the label's own)
+        static Font ClassicFont()
+        {
+#if FF6_BUILD
+            try { return Last.Management.FontManager.Instance?.GetFont(Last.Management.FontManager.FontType.Font08)?.FontInstance; }
+            catch (Exception e) { Hooks.WarnOnce("menu font classic", e); return null; }
+#else
+            return null;
+#endif
+        }
+
+        static float Advance(Font font)
+        {
+            const int size = 32;
+            font.RequestCharactersInTexture(WidthSample, size, FontStyle.Normal);
+            float total = 0f;
+            foreach (char ch in WidthSample)
+                // the raw field: the advance getter calls a Math.Round overload the game doesn't ship
+#pragma warning disable CS0618
+                if (font.GetCharacterInfo(ch, out var info, size, FontStyle.Normal)) total += info.width;
+#pragma warning restore CS0618
+            return total;
         }
 
         static TextFit FitOf(Text text) => new TextFit(text.resizeTextForBestFit, text.resizeTextMinSize, text.resizeTextMaxSize);
@@ -338,6 +451,7 @@ namespace BattleOptions
         static void Restore(Text text, LabelStyle original)
         {
             if (text.font == face) SetFont(text, original.Font);
+            if (original.AppliedSize != 0 && text.fontSize == original.AppliedSize) text.fontSize = original.OriginalSize;
             if (original.OriginalFit != original.AppliedFit && FitOf(text) == original.AppliedFit)
                 SetFit(text, original.OriginalFit);
         }
@@ -411,6 +525,29 @@ namespace BattleOptions
         }
 
         internal static string Status() => $"font {current}; face '{face?.name ?? "current"}'; {screens.Count} roots; {originals.Count} labels; {swept} in the last sweep ({sweepMs:0.00} ms, max {sweepMaxMs:0.00}); " +
-            $"font hooks {fontHook}/{textHook}/{enableHook}; immediate corrections {hookCorrections}";
+            $"font hooks {fontHook}/{textHook}/{enableHook}; immediate corrections {hookCorrections}; talk {TalkSizes()}";
+
+        // test runs: each dialogue label's face, size and best fit, and the width ratios found
+        static string TalkSizes()
+        {
+            var parts = new List<string>();
+            try
+            {
+                var found = new Il2CppSystem.Collections.Generic.List<Text>();
+                for (int s = talkFrom; s < screens.Count; s++)
+                {
+                    if (screens[s] == null) continue;
+                    screens[s].GetComponentsInChildren(false, found);
+                    foreach (var text in found)
+                        if (TryGetLabel(text, out var value))
+                            parts.Add($"'{(value.Length > 12 ? value.Substring(0, 12) : value)}' {(text.font == face ? "face" : text.font?.name)} " +
+                                $"size {text.fontSize} fit {text.resizeTextForBestFit}/{text.resizeTextMaxSize}");
+                }
+            }
+            catch (Exception e) { parts.Add(e.GetType().Name); }
+            var ratios = new List<string>();
+            foreach (var item in widthRatios) ratios.Add($"{item.Key?.name} {item.Value:0.00}");
+            return $"from {talkFrom} of {screens.Count} (fits {talkCalls}, not face {talkNotFace}, no record {talkNoRecord}, frame {Time.frameCount}): {string.Join(", ", parts)}; ratios [{string.Join(", ", ratios)}]";
+        }
     }
 }
