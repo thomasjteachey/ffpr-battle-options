@@ -35,7 +35,7 @@ namespace BattleOptions
         internal const int SnesPartyType = 7108, SnesEnemiesType = 7111;
         internal const int SnesTilesType = 7112, SnesBackgroundsType = 7113;
         internal const int InterfaceStyleType = 7114;
-        internal const int CrtFilterType = 7115;
+        // 7115 was the CRT Filter (0.4.60-0.4.63), removed
         internal const int ExtraOptionsType = 7120;   // the main list's row that opens the Extra Options page
         internal const int FontStyleType = (int)ConfigCommandType.SwitchFont;
         internal const int EnemyMpType = 7109;
@@ -89,10 +89,9 @@ namespace BattleOptions
             (SnesTilesType, () => Settings.SnesTiles, Words.SnesTilesName, Words.SnesTilesHelp, () => (GameFeatures.HasSnesArt || GameFeatures.HasNesArt) && SnesArt.TilesOffered),
             (SnesBackgroundsType, () => null, Words.SnesBackgroundsName, Words.SnesBackgroundsHelp, () => SnesArt.BackgroundsOffered),
             (InterfaceStyleType, () => null, Words.InterfaceStyleName, Words.InterfaceStyleHelp, () => true),
-            (CrtFilterType, () => Settings.CrtFilter, Words.CrtFilterName, Words.CrtFilterHelp, () => GameFeatures.HasCrtFilter),
         };
 
-        static bool Ours(int type) => type >= CastBarsType && type <= CrtFilterType;
+        static bool Ours(int type) => type >= CastBarsType && type <= InterfaceStyleType;
 
         static int OurRow(int type)
         {
