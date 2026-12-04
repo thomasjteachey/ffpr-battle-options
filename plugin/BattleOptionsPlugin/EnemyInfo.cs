@@ -15,8 +15,8 @@ using UiText = UnityEngine.UI.Text;
 
 namespace BattleOptions
 {
-    // Enemy Weaknesses and Enemy Steal/Drop: while the target cursor is on one enemy, a panel at the
-    // battle screen's top right lists
+    // Enemy Weaknesses and Enemy Steal/Drop: while the target cursor is on one enemy, a strip across the
+    // top of the battle screen lists
     //  * the statuses on it now (Enemy Status, 0.3.2: its parameter's CurrentConditionList),
     //  * its elements by how it takes them (weak, resists = half, absorbs, immune) and the statuses
     //    it can't get (Enemy Weaknesses; each game's element names: the tables below),
@@ -107,10 +107,12 @@ namespace BattleOptions
                 // the text again on a new target, else four times a second (HP, a steal, Tools)
                 if (enemy.UniqueId != shownFor || Time.unscaledTime - shownAt > 0.25f || !panel.activeSelf)
                 {
+                    // the menu windows are measured again on a new target only
+                    bool retarget = enemy.UniqueId != shownFor || !panel.activeSelf;
                     MatchBattleFont();
                     shownFor = enemy.UniqueId;
                     shownAt = Time.unscaledTime;
-                    Fill(string.Join("\n", Lines(enemy, true)), rootRect);
+                    Fill(Lines(enemy, true), rootRect, retarget);
                 }
                 if (!panel.activeSelf) panel.SetActive(true);
             }
@@ -372,6 +374,19 @@ namespace BattleOptions
             if (panel != null && panel.activeSelf) panel.SetActive(false);
         }
 
+        // The panel is one strip across the top of the battle (0.4.68; the user's Deck shot: the old
+        // top-right box was "too big", covered the party and looked out of place). Where the SNES shows
+        // its battle messages, as wide as the battle menu windows below, in their frame: the interface
+        // style's window, else the remaster's own window sprites. The items flow side by side, as many
+        // to a line as fit; the long status-immune list comes last.
+        static UiImage edgeImage, backImage;
+        static RectTransform edgeRect, backRect;
+        static (Sprite Sprite, UiImage.Type Type, Color Color)? nativeBorder, nativeFill;
+        static float spanLeft, spanRight, spanGap;
+        static bool spanFound;
+        internal static string Placement = "none";   // where the strip sits (test)
+        const string Gap = "    ";
+
         static bool Ready(RectTransform root)
         {
             if (panel != null && panelRect.parent != null && panelRect.parent.Pointer == root.Pointer) return true;
@@ -380,13 +395,10 @@ namespace BattleOptions
             panel.layer = root.gameObject.layer;
             panelRect = panel.AddComponent<RectTransform>();
             panelRect.SetParent(root, false);
-            panelRect.anchorMin = panelRect.anchorMax = new Vector2(1f, 1f);   // the top right
-            panelRect.pivot = new Vector2(1f, 1f);
-            EnemyAtb.Part(panelRect, "Edge", new Color(0.86f, 0.89f, 0.97f, 0.85f), out _);
-            var back = EnemyAtb.Part(panelRect, "Back", new Color(0.02f, 0.03f, 0.12f, 0.82f), out _);
-            back.offsetMin = new Vector2(2f, 2f);
-            back.offsetMax = new Vector2(-2f, -2f);
-            textRect = EnemyAtb.NewText(panelRect, "Text", TextAnchor.UpperLeft, out text);
+            panelRect.pivot = new Vector2(0f, 1f);   // placed by its top left, in the root's own space
+            backRect = EnemyAtb.Part(panelRect, "Back", Color.clear, out backImage);
+            edgeRect = EnemyAtb.Part(panelRect, "Edge", Color.clear, out edgeImage);
+            textRect = EnemyAtb.NewText(panelRect, "Text", TextAnchor.MiddleLeft, out text);
             textRect.anchorMin = Vector2.zero;
             textRect.anchorMax = Vector2.one;
             text.horizontalOverflow = HorizontalWrapMode.Wrap;
@@ -395,29 +407,142 @@ namespace BattleOptions
             return true;
         }
 
-        static void Fill(string value, RectTransform root)
+        // The battle menu windows' left and right edges and their gap to the screen's bottom, in the
+        // root's space, and the remaster's window sprites while no interface style replaces them.
+        static void MeasureMenus(RectTransform root)
         {
+            spanFound = false;
+            nativeBorder = nativeFill = null;
+            var parent = BattleUIManager.Instance?.keyMenuParent;
+            if (parent == null) return;
+            float left = float.MaxValue, right = float.MinValue, bottom = float.MaxValue;
+            foreach (var image in parent.GetComponentsInChildren<UiImage>(false))
+            {
+                if (image == null || !image.enabled || image.sprite == null || !image.gameObject.activeInHierarchy) continue;
+                var sprite = image.sprite;
+                if (sprite.name == "UI_Common_WindowFrame01") nativeBorder ??= (sprite, image.type, image.color);
+                else if (sprite.name == "UI_Common_WindowFrame02" || sprite.name == "UI_Common_WindowFrame04")
+                    nativeFill ??= (sprite, image.type, image.color);
+                if (!BattleWindowStyle.IsBorderSprite(sprite)) continue;
+                var rt = image.rectTransform;
+                var r = rt.rect;
+                if (r.width < 8f || r.height < 8f) continue;
+                var a = root.InverseTransformPoint(rt.TransformPoint(new Vector3(r.xMin, r.yMin, 0f)));
+                var b = root.InverseTransformPoint(rt.TransformPoint(new Vector3(r.xMax, r.yMax, 0f)));
+                // only windows wholly on screen (closed ones may wait beside it)
+                var screen = root.rect;
+                if (Mathf.Min(a.x, b.x) < screen.xMin - 1f || Mathf.Max(a.x, b.x) > screen.xMax + 1f ||
+                    Mathf.Min(a.y, b.y) < screen.yMin - 1f || Mathf.Max(a.y, b.y) > screen.yMax + 1f) continue;
+                left = Mathf.Min(left, Mathf.Min(a.x, b.x));
+                right = Mathf.Max(right, Mathf.Max(a.x, b.x));
+                bottom = Mathf.Min(bottom, Mathf.Min(a.y, b.y));
+                spanFound = true;
+            }
+            if (!spanFound) return;
+            spanLeft = left;
+            spanRight = right;
+            spanGap = bottom - root.rect.yMin;
+        }
+
+        static void Dress(UiImage image, RectTransform rt, Sprite sprite, UiImage.Type type, Color color, float inset)
+        {
+            image.enabled = true;
+            image.sprite = sprite;
+            image.type = type;
+            image.color = color;
+            image.fillCenter = true;
+            rt.offsetMin = new Vector2(inset, inset);
+            rt.offsetMax = new Vector2(-inset, -inset);
+        }
+
+        static void Style()
+        {
+            var themed = BattleWindowStyle.ThemeFrame();
+            if (themed != null)
+            {
+                Dress(edgeImage, edgeRect, themed, UiImage.Type.Sliced, Color.white, 0f);
+                backImage.enabled = false;
+                Placement = "frame theme";
+            }
+            else if (nativeBorder != null && nativeFill != null)
+            {
+                var fill = nativeFill.Value;
+                var border = nativeBorder.Value;
+                Dress(backImage, backRect, fill.Sprite, fill.Type, fill.Color, 0f);
+                Dress(edgeImage, edgeRect, border.Sprite, border.Type, border.Color, 0f);
+                Placement = "frame remaster";
+            }
+            else
+            {
+                Dress(backImage, backRect, null, UiImage.Type.Simple, new Color(0.86f, 0.89f, 0.97f, 0.85f), 0f);
+                Dress(edgeImage, edgeRect, null, UiImage.Type.Simple, new Color(0.02f, 0.03f, 0.12f, 0.82f), 2f);
+                Placement = "frame plain";
+            }
+        }
+
+        static void Fill(List<string> items, RectTransform root, bool remeasure)
+        {
+            if (remeasure) MeasureMenus(root);
+            Style();
             float line = EnemyAtb.LineHeight(0.03f);
-            float pad = line * 0.5f;
-            // The info panel is separate from the SNES battle picture.
-            float viewWidth = Mathf.Min(root.rect.width, root.rect.height * (16f / 9f));
-            float rightInset = (root.rect.width - viewWidth) * 0.5f + line * 1.5f;
-            int layoutSize = text.fontSize;
-            textRect.offsetMin = new Vector2(pad, pad);
-            textRect.offsetMax = new Vector2(-pad, -pad);
+            float pad = line * 0.6f;
+            float left, right, gap;
+            if (spanFound && spanRight - spanLeft > line * 10f)
+            {
+                left = Mathf.Max(spanLeft, root.rect.xMin); right = Mathf.Min(spanRight, root.rect.xMax);
+                gap = Mathf.Clamp(spanGap, line * 0.3f, line * 2f);
+            }
+            else
+            {
+                float viewWidth = Mathf.Min(root.rect.width, root.rect.height * (16f / 9f));
+                left = root.rect.center.x - viewWidth * 0.5f + line * 1.5f;
+                right = root.rect.center.x + viewWidth * 0.5f - line * 1.5f;
+                gap = line * 0.6f;
+            }
+            float width = right - left;
+            textRect.offsetMin = new Vector2(pad * 1.5f, pad);
+            textRect.offsetMax = new Vector2(-pad * 1.5f, -pad);
+
+            // the long status-immune list last; the rest side by side, as many to a line as fit
+            var order = new List<string>();
+            string immune = null;
+            foreach (var item in items)
+                if (immune == null && item.Contains(">Status immune<")) immune = item; else order.Add(item);
+            if (immune != null) order.Add(immune);
+            // the remaster's font sets its lines closer than the pixel faces: at least 1.25 font sizes apart
+            text.lineSpacing = 1.05f;
+            var settings = text.GetGenerationSettings(Vector2.zero);
+            var generator = text.cachedTextGeneratorForLayout;
+            float advance = generator.GetPreferredHeight("Ag\nAg", settings) - generator.GetPreferredHeight("Ag", settings);
+            if (advance > 0f && advance < settings.fontSize * 1.25f)
+            {
+                text.lineSpacing = 1.05f * settings.fontSize * 1.25f / advance;
+                settings = text.GetGenerationSettings(Vector2.zero);
+            }
+            float room = width - pad * 3f;
+            var rows = new List<string>();
+            string row = "";
+            foreach (var item in order)
+            {
+                var next = row.Length == 0 ? item : row + Gap + item;
+                if (row.Length > 0 && text.cachedTextGeneratorForLayout.GetPreferredWidth(next, settings) / text.pixelsPerUnit > room)
+                {
+                    rows.Add(row);
+                    row = item;
+                }
+                else row = next;
+            }
+            if (row.Length > 0) rows.Add(row);
+            var value = string.Join("\n", rows);
             if (text.text != value) text.text = value;
-            float maxWidth = Mathf.Min(viewWidth * 0.4f, line * 18f);
-            // Size the box at the original font size so smaller type doesn't narrow the panel.
-            var widthSettings = text.GetGenerationSettings(Vector2.zero);
-            widthSettings.fontSize = layoutSize;
-            float preferredWidth = text.cachedTextGeneratorForLayout.GetPreferredWidth(value, widthSettings) / text.pixelsPerUnit;
-            float width = Mathf.Clamp(preferredWidth + pad * 2f, Mathf.Min(line * 10f, maxWidth), maxWidth);
+
+            panelRect.anchorMin = panelRect.anchorMax = root.pivot;
             panelRect.sizeDelta = new Vector2(width, 10f);
-            int count = value.Split('\n').Length;
-            float height = Mathf.Max(count * line * 1.1f, text.preferredHeight) + pad * 2f;
+            float height = Mathf.Max(rows.Count * line * 1.1f, text.preferredHeight) + pad * 2f;
             panelRect.sizeDelta = new Vector2(width, height);
-            panelRect.anchoredPosition = new Vector2(-rightInset, -line * 0.6f);
-            Shown = Tags.Replace(value, "").Replace("\n", " | ");
+            panelRect.anchoredPosition = new Vector2(left, root.rect.yMax - gap);
+            Placement += $" span {(spanFound ? "menus" : "view")} x {left:0}..{right:0} top gap {gap:0} lines {rows.Count}";
+            Shown = Tags.Replace(string.Join("\n", items), "").Replace("\n", " | ");
         }
 
         // test: bo elements (this game's element names and its unnamed statuses' names)
@@ -460,7 +585,7 @@ namespace BattleOptions
             var parts = new List<string>
             {
                 $"hooks {Hooked} wanted {Wanted} target frame {Time.frameCount - targetFrame} ago, target {(enemy != null ? enemy.UniqueId.ToString() : "none")}",
-                $"panel {(panel != null && panel.activeSelf ? $"shown {panelRect.rect.width:0}x{panelRect.rect.height:0}: {Shown}" : "hidden")}",
+                $"panel {(panel != null && panel.activeSelf ? $"shown {panelRect.rect.width:0}x{panelRect.rect.height:0} ({Placement}): {Shown}" : "hidden")}",
             };
             var bm = BattlePlugManager.Instance();
             if (bm != null && bm.IsBattle())
