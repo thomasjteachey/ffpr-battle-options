@@ -202,6 +202,14 @@ namespace BattleOptions
         internal static bool IsBorderSprite(Sprite sprite) => sprite != null &&
             (sprite == frame || sprite == outline || sprite.name == "UI_Common_WindowFrame01");
 
+        // the interface style's window sprite (null under the remaster's own style)
+        internal static Sprite ThemeFrame()
+        {
+            if (theme == null) return null;
+            if (frame == null) MakeSprites();
+            return frame;
+        }
+
         internal static void DrawFrame(RectTransform parent)
         {
             if (frame == null) MakeSprites();
