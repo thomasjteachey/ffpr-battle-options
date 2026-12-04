@@ -297,8 +297,13 @@ namespace BattleOptions
                 var view = row?.view;
                 PlaceEnemyLabel(panel, view?.nameText?.rectTransform, left, nameWidth);
                 PlaceEnemyLabel(panel, view?.countText?.rectTransform, left + nameWidth, countWidth);
+                // the row's target highlight (lit while that group is targeted) follows the name and count, a little
+                // wider than both; left where it was, it sat over the old, wider row and ran under the command window
+                PlaceEnemyLabel(panel, view?.focusImage?.rectTransform, left - FocusMargin, nameWidth + countWidth + 2 * FocusMargin);
             }
         }
+
+        const float FocusMargin = 6f;
 
         static void PlaceEnemyLabel(RectTransform panel, RectTransform label, float left, float width)
         {
