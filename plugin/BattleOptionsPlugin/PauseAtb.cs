@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using HarmonyLib;
 using Last.Battle;
 using Last.Management;
@@ -81,7 +82,93 @@ namespace BattleOptions
             if (!up) up = ReadyBeforeMenu();
             else ReadyEnded(Time.unscaledTime);
             held = Animating() || up;   // Animating first: it times every action, held or not
+            WatchStall(held, Time.unscaledTime);
             return held;
+        }
+
+        // A long hold logged with its reasons, every time (the Deck, 2026-12-04 03:43: a battle stopped with no menu
+        // and no input under Pause; the once-a-session notes had already been spent, and nothing said why): after
+        // StallLog s held in a row, then every StallRepeat s while it lasts, and when time runs again. Capped a session.
+        const float StallLog = 15f, StallRepeat = 30f;
+        const int StallLines = 40;
+        static float heldSince = -1f, stallNext;
+        static int stallLines;
+        static bool stallLogged;
+
+        static void WatchStall(bool nowHeld, float now)
+        {
+            if (!nowHeld)
+            {
+                if (stallLogged && stallLines < StallLines)
+                {
+                    stallLines++;
+                    Kit.Info($"[pause] time runs again after {now - heldSince:0.0} s held");
+                }
+                heldSince = -1f;
+                stallLogged = false;
+                return;
+            }
+            if (heldSince < 0f) { heldSince = now; stallNext = now + StallLog; return; }
+            if (now < stallNext || stallLines >= StallLines) return;
+            stallNext = now + StallRepeat;
+            stallLogged = true;
+            stallLines++;
+            string why;
+            try { why = Why(); }
+            catch (Exception e) { why = "(state unread: " + e.GetType().Name + ")"; }
+            Kit.Info($"[pause] time held {now - heldSince:0} s in a row: {why}");
+        }
+
+        // why time is held now: the reasons, the queue of turns up and each party member's gauge and state
+        static string Why()
+        {
+            var parts = new List<string>();
+            var bm = BattlePlugManager.Instance();
+            var atb = bm?.BattleProgress?.TryCast<BattleProgressATB>();
+            var stack = atb?.battleATBOrderUiStack?.orderUiStack;
+            if (stack != null && stack.Count > 0)
+            {
+                var names = new List<string>();
+                foreach (var p in stack) names.Add(p?.GetOwnedCharacterData()?.Name ?? "?");
+                parts.Add($"turns up {stack.Count} [{string.Join(", ", names)}]");
+            }
+            if (Ready) parts.Add($"a ready turn without its menu{(readyGaveUp ? " (given up)" : "")}");
+            if (Acting) parts.Add($"an action playing{(gaveUp ? " (given up)" : "")}");
+            if (StatusAnimating) parts.Add($"a status animation{(stagingGaveUp ? " (given up)" : "")}");
+            if (parts.Count == 0) parts.Add("no reason left (held from earlier this frame)");
+            var g = atb?.gaugeStatusDictionary;
+            var ex = bm?.BattleActExection;
+            var players = bm?.GetPlayerUnits();
+            if (players != null)
+            {
+                var who = new List<string>();
+                foreach (var p in players)
+                {
+                    if (p == null) continue;
+                    string s = (p.GetOwnedCharacterData()?.Name ?? "?") + " " + (g != null && g.ContainsKey(p) ? g[p].ToString("0") : "-");
+                    if (atb != null && atb.IsActSelectCheck(p)) s += " ready";
+                    if (ex != null && ex.IsStackAct(p)) s += " act-queued";
+                    var conds = p.BattleUnitDataInfo?.Parameter?.CurrentConditionList;
+                    if (conds != null && conds.Count > 0)
+                    {
+                        var ids = new List<string>();
+                        foreach (var c in conds) if (c != null) ids.Add(c.Id.ToString());
+                        s += " cond " + string.Join("/", ids);
+                    }
+                    who.Add(s);
+                }
+                parts.Add("party: " + string.Join("; ", who));
+            }
+            var enemies = bm?.GetEnemyUnits();
+            if (enemies != null && g != null)
+            {
+                var e = new List<string>();
+                foreach (var u in enemies) if (u != null && g.ContainsKey(u)) e.Add(g[u].ToString("0"));
+                parts.Add("enemies " + string.Join(" ", e));
+            }
+            var ui = Last.UI.BattleUIManager.Instance;
+            if (ui != null) parts.Add($"battle UI waiting {ui.IsWaiting()} forced {ui.IsForceWaiting()}");
+            return string.Join(" | ", parts);
         }
 
         // A character whose turn is ready (the game's own test: gauge full, able to act, nothing being cast:

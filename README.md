@@ -11,7 +11,7 @@ keeps your settings.
 
 | Setting | Choices | What it does |
 |---|---|---|
-| **Battle Mode** | Wait / Active / **Pause** | Pause is Wait, and all of the battle's time also stops while you choose a command and while an action plays out: every ATB gauge (your party's and the enemies'), every chosen action's cast time and every status timer (Regen, Poison, Stop, Doom...). |
+| **Battle Mode** | Wait / Active / **Pause** | Pause is Wait, and all of the battle's time also stops while you choose a command and while an action plays out: every ATB gauge (your party's and the enemies'), every chosen action's cast time and every status timer (Regen, Poison, Stop, Doom...). If time stays stopped for 15 seconds, the BepInEx log says why (whose turn is waiting, what is playing, each gauge) every 30 seconds until it runs again (0.4.71). |
 | **Cast Bars** | Off / On | While a character waits between a chosen command and its action (a spell's cast, an attack's wind-up, Jump's time in the air), their ATB gauge shows the wait left, draining. |
 | **Enemy ATB** | Off / On | Each enemy's ATB gauge is shown under it, behind the battle menus. A defeated enemy's gauge stays until its death animation starts; one that escapes loses it at once. In FINAL FANTASY VI the fill turns red under Stop, yellow under Slow and green under Haste. |
 | **Enemy HP** | Off / On | Each enemy's current HP, in red, under its sprite and above the ATB gauge when one is shown. A defeated enemy's number stays until its death animation starts. A hit the enemy absorbs (green numbers) raises it (0.4.67). |
