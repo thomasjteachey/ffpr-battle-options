@@ -502,9 +502,16 @@ namespace BattleOptions
                 else if (!layerData.ContainsValue(data)) Drop(data);
         }
 
-        // An event started the tile of a redirected cell (a door opens, a chest, a house catches fire): the
-        // game put its own frame's tile there. From then on the cell is the PR's on every layer, as it is when
-        // the map is entered with the tile on that frame: the table's picture is the cell before the event.
+        // An event started the tile of a redirected cell (a door opens, a chest, a house catches fire). From
+        // then on the cell is the PR's on every layer, as it is when the map is entered with the tile on that
+        // frame: the table's picture is the cell before the event. The game shows that two ways: a story
+        // command puts another tile id in the cell (Thamasa's fire), and a door the party walks into is
+        // permitted to play (FieldTileAnimRegionEntity: canAnimation, its clock runs) with its tile id left as
+        // it was, the frames drawn from its own animation (Narshe's inn door, user's Deck 2026-12-04: the SNES
+        // door stayed shut when the PR's opened).
+        static bool Started(Redirected entry) =>
+            entry.Tile.TileId != entry.SnesId || entry.Tile.canAnimation || entry.Tile.elapsedMilliSecond > 0f;
+
         static void Watch()
         {
             if (played.Count == 0) return;
@@ -512,7 +519,7 @@ namespace BattleOptions
             for (int n = played.Count - 1; n >= 0; n--)
             {
                 var entry = played[n];
-                if (entry.Tile.TileId == entry.SnesId) continue;
+                if (!Started(entry)) continue;
                 played.RemoveAt(n);
                 held.Add(entry.Cell);
                 started++;
@@ -860,6 +867,7 @@ namespace BattleOptions
                 if (args[1] == "mesh") return DescribeMeshes();
                 if (args[1] == "drawn") return CheckMeshes();
                 if (args[1] == "anim") return DescribeAnimations();
+                if (args[1] == "played") return DescribePlayed();
                 if (args[1] == "effects") return DescribeEffects();
             }
             var names = new HashSet<string>();
@@ -1045,6 +1053,25 @@ namespace BattleOptions
 
         // How the game holds each layer's cells: empty ones, animated ones (how many frames, how long,
         // looping or played by an event) and what draws the layer.
+        // The cells showing the SNES picture of a tile an event plays, and the ones handed back: each cell's
+        // tile, the ids the plugin knows it by and where the game's playing of it stands.
+        static string DescribePlayed()
+        {
+            var text = new System.Text.StringBuilder();
+            text.Append($"watched {played.Count}, held {held.Count}:");
+            foreach (var entry in redirected)
+            {
+                var tile = entry.Tile;
+                bool watched = played.Contains(entry);
+                if (!watched && !(tile.IsExistAnimation && tile.isTrigger)) continue;
+                text.Append($" [cell {entry.Cell} {(watched ? "watched" : "redirected")} id {tile.TileId} snes {entry.SnesId} pr {entry.NativeId} " +
+                            $"can {tile.canAnimation} elapsed {tile.elapsedMilliSecond:0} now {tile.GetCurrentTileId(tile.elapsedMilliSecond)}]");
+            }
+            text.Append(" held cells:");
+            foreach (int cell in held) text.Append(' ').Append(cell);
+            return text.ToString();
+        }
+
         static string DescribeAnimations()
         {
             var text = new System.Text.StringBuilder();
