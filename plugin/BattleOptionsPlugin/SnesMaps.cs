@@ -622,15 +622,60 @@ namespace BattleOptions
                 if (original == null) return false;
                 int slot = id - 1;
                 doorOriginals[(texture.GetInstanceID(), slot)] = original;
+                // Where the door has swung away: the remaster's cell as it shows it open, its layers below this
+                // one and this frame over them, drawn solid. The remaster's open frame is often see-through
+                // there (Vector's doors: the doorway is the layer below), and below it the SNES picture of the
+                // closed door is drawn (user's Deck 2026-12-05: "the door isn't open").
+                var below = new List<Color[]>();
+                foreach (var other in Below(entry))
+                {
+                    var otherFrames = other.Frames ?? other.Tile.tileAnimDatas;
+                    int otherId = other.Frames == null && !(other.Tile.IsExistAnimation && other.Tile.isTrigger) ? other.NativeId
+                        : otherFrames != null && i < otherFrames.Length && otherFrames[i] != null ? otherFrames[i].tileid : other.NativeId;
+                    var pixels = Pixels(otherId == other.SnesId ? other.NativeId : otherId);
+                    if (pixels != null) below.Add(pixels);
+                }
                 var picture = new Color[TileSize * TileSize];
                 for (int p = 0; p < picture.Length; p++)
-                    picture[p] = original[p] != closed[p] ? original[p] : snes[p];
+                {
+                    if (original[p] == closed[p]) { picture[p] = snes[p]; continue; }
+                    var shown = new Color(0, 0, 0, 0);
+                    foreach (var layer in below)
+                        if (layer[p].a > .125f) shown = layer[p];
+                    if (original[p].a > .125f) shown = original[p];
+                    picture[p] = shown;
+                }
                 texture.SetPixels(slot % columns * TileSize, slot / columns * TileSize, TileSize, TileSize, picture);
                 changed = true;
                 result[i] = new TileMapTileAnimData { duration = duration, tileid = id };
             }
             if (changed) texture.Apply(false, false);
             return true;
+        }
+
+        static readonly string[] LayerOrder = { "BottomLayer", "BottomWater", "GroundLayer", "GroundWater", "UpperLayer", "UpperWater", "CeilLayer" };
+
+        static int LayerRank(IntPtr data)
+        {
+            foreach (var (key, pointer) in layerData)
+                if (pointer == data) return Array.IndexOf(LayerOrder, key.Layer);
+            return -1;
+        }
+
+        // The redirected tiles of the same cell on the layers under this one, bottom first.
+        static List<Redirected> Below(Redirected entry)
+        {
+            int rank = LayerRank(entry.Data);
+            var found = new List<(int Rank, Redirected Entry)>();
+            if (rank > 0)
+                foreach (var other in redirected)
+                {
+                    if (other.Cell != entry.Cell || other.Data == entry.Data) continue;
+                    int at = LayerRank(other.Data);
+                    if (at >= 0 && at < rank) found.Add((at, other));
+                }
+            found.Sort((a, b) => a.Rank.CompareTo(b.Rank));
+            return found.ConvertAll(f => f.Entry);
         }
 
         // The replacement texture a layer's tile data is drawn from.
