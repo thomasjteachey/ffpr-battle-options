@@ -31,6 +31,7 @@ namespace BattleOptions
         const int TileSize = 16;
         const string WaterShader = "Last/MapWaterOpaqueTileShader", PlainShader = "Last/MapOpaqueTileShader";
         sealed record Redirected(MapTileUVData Tile, int NativeId, int SnesId, Il2CppReferenceArray<TileMapTileAnimData> Frames, int Cell, IntPtr Data);
+        sealed record DoorBacking(Redirected Entry, List<Redirected> Animations);
         sealed record Binding(Material Material, Texture Source, Texture2D Replacement, SnesTileRom.Atlas Patch, IntPtr? LayerData);
         sealed record Loaded(SnesTileRom.Table Table, byte[] Rom, SnesTileRom.Art Art, string Status);
 
@@ -63,6 +64,7 @@ namespace BattleOptions
         static readonly HashSet<int> held = new();
         // The redirected tiles an event plays: watched every frame for the game starting them (Watch).
         static readonly List<Redirected> played = new();
+        static readonly List<DoorBacking> doorBackings = new();
         static readonly Dictionary<int, SnesTileRom.Look> looks = new();          // null: the ROM draws it differently
         static readonly Dictionary<SnesTileRom.Atlas, bool> usable = new();
         // material -> its water shader, and the map texture it showed when the shader was taken from it
@@ -191,7 +193,10 @@ namespace BattleOptions
                     dressAt = now + 1f;
                     Verify();
                 }
-                Watch();
+                bool redraw = Watch();
+                if (SyncDoorBackings() || redraw)
+                    foreach (int id in new List<int>(redirectedMeshes.Keys))
+                        if (layers.TryGetValue(id, out var layer) && layer != null) Refresh(layer);
                 Animate();
             }
             catch (Exception e)
@@ -398,6 +403,8 @@ namespace BattleOptions
                 }
                 bool undone = false;
                 if (held.Count > heldBefore)
+                {
+                    doorBackings.RemoveAll(backing => held.Contains(backing.Entry.Cell));
                     for (int n = redirected.Count - 1; n >= 0; n--)
                     {
                         var entry = redirected[n];
@@ -408,6 +415,7 @@ namespace BattleOptions
                         played.Remove(entry);
                         undone = true;
                     }
+                }
                 previous = redirected.Count;
                 for (int i = 0; i < edits.Length; i += 3)
                 {
@@ -445,6 +453,13 @@ namespace BattleOptions
         static void Drop(IntPtr data)
         {
             played.RemoveAll(entry => entry.Data == data);
+            doorBackings.RemoveAll(backing =>
+            {
+                if (backing.Entry.Data == data) return true;
+                if (!backing.Animations.Exists(entry => entry.Data == data)) return false;
+                SetDoorBacking(backing.Entry, open: false);
+                return true;
+            });
             int cells = redirected.RemoveAll(entry =>
             {
                 if (entry.Data != data) return false;
@@ -518,9 +533,9 @@ namespace BattleOptions
         static bool Started(Redirected entry) =>
             entry.Tile.TileId != entry.SnesId || entry.Tile.canAnimation || entry.Tile.elapsedMilliSecond > 0f;
 
-        static void Watch()
+        static bool Watch()
         {
-            if (played.Count == 0) return;
+            if (played.Count == 0) return false;
             var starting = new HashSet<int>();
             int wide = 0;
             for (int n = played.Count - 1; n >= 0; n--)
@@ -530,10 +545,9 @@ namespace BattleOptions
                 starting.Add(entry.Cell);
                 if (wide == 0) wide = CellsWide(entry.Data);
             }
-            if (starting.Count == 0) return;
+            if (starting.Count == 0) return false;
             // A door: one cell wide and two tall, both cells playing, nothing playing beside it (the remaster's
-            // doors: FFVI's Narshe, a window above, the planks below). The SNES never opens its doors on screen
-            // (the remaster added that), so it has no picture of one open: the cell keeps its SNES picture for
+            // doors: FFVI's Narshe, a window above, the planks below). The cell keeps its SNES picture for
             // the closed frame, and each other frame of the door's animation is drawn as the SNES picture with
             // the remaster's own frame where that frame differs from its closed one (the leaf swung away). The
             // frame and the arch around the door stay SNES (user's Deck 2026-12-04: handing the cells to the
@@ -552,6 +566,7 @@ namespace BattleOptions
                     }
                 }
             var exposedLayers = new Dictionary<int, int>();
+            var doorAnimations = new Dictionary<int, List<Redirected>>();
             int started = 0, drawn = 0;
             for (int n = played.Count - 1; n >= 0; n--)
             {
@@ -563,6 +578,9 @@ namespace BattleOptions
                     int at = redirected.IndexOf(entry);
                     if (at >= 0) redirected[at] = entry with { Frames = entry.Tile.tileAnimDatas };
                     entry.Tile.tileAnimDatas = frames;
+                    if (!doorAnimations.TryGetValue(entry.Cell, out var animations))
+                        doorAnimations[entry.Cell] = animations = new List<Redirected>();
+                    animations.Add(entry);
                     int rank = LayerRank(entry.Data);
                     if (exposesBacking && rank > exposedLayers.GetValueOrDefault(entry.Cell, -1))
                         exposedLayers[entry.Cell] = rank;
@@ -572,26 +590,55 @@ namespace BattleOptions
             }
             foreach (int cell in starting)
                 if (!doors.Contains(cell) && held.Add(cell)) started++;
+            if (started > 0)
+                doorBackings.RemoveAll(backing => held.Contains(backing.Entry.Cell));
             for (int n = redirected.Count - 1; n >= 0; n--)
             {
                 var entry = redirected[n];
-                // A transparent opening exposes the native backdrop on its original layer.
-                // Keep the trigger layers so their door frames still play.
                 if (!held.Contains(entry.Cell))
                 {
                     if (!exposedLayers.TryGetValue(entry.Cell, out int front) || (entry.Tile.IsExistAnimation && entry.Tile.isTrigger))
                         continue;
                     int rank = LayerRank(entry.Data);
-                    if (rank < 0 || rank >= front) continue;
+                    if (rank >= 0 && rank < front)
+                        doorBackings.Add(new DoorBacking(entry, doorAnimations[entry.Cell]));
+                    continue;
                 }
                 if (entry.Tile.TileId == entry.SnesId) entry.Tile.tileId = entry.NativeId;
                 if (entry.Frames != null) entry.Tile.tileAnimDatas = entry.Frames;
                 redirected.RemoveAt(n);
             }
-            foreach (int id in new List<int>(redirectedMeshes.Keys))
-                if (layers.TryGetValue(id, out var layer) && layer != null) Refresh(layer);
             Kit.Info($"[snes tiles] map {mapId}: an event plays the tile of {starting.Count} cells; {started} are the PR's from here on" +
                      (doors.Count > 0 ? $", {doors.Count} door cells open in SNES pictures ({drawn} drawn)" : ""));
+            return true;
+        }
+
+        // The closed SNES door may be drawn entirely on a layer below its animation. Show the
+        // native backdrop only while the opening is transparent, and put the SNES door back on close.
+        static bool SyncDoorBackings()
+        {
+            bool changed = false;
+            foreach (var backing in doorBackings)
+                changed |= SetDoorBacking(backing.Entry, backing.Animations.Exists(IsDoorOpen));
+            return changed;
+        }
+
+        static bool IsDoorOpen(Redirected entry)
+        {
+            var tile = entry.Tile;
+            int frame = tile.GetCurrentTileId(tile.elapsedMilliSecond);
+            return frame != entry.SnesId && frame != entry.NativeId;
+        }
+
+        static bool SetDoorBacking(Redirected entry, bool open)
+        {
+            int current = entry.Tile.TileId;
+            int wanted = open ? entry.NativeId : entry.SnesId;
+            if (current == wanted || (current != entry.SnesId && current != entry.NativeId)) return false;
+            entry.Tile.tileId = wanted;
+            if (entry.Frames != null)
+                entry.Tile.tileAnimDatas = open ? entry.Frames : Still(entry.Frames, entry.SnesId);
+            return true;
         }
 
         // The remaster's pixels of a texture's slots, read before a door's picture is drawn over them (every door
@@ -716,6 +763,7 @@ namespace BattleOptions
             }
             redirected.Clear();
             played.Clear();
+            doorBackings.Clear();
             stills.Clear();
             foreach (int id in redirectedMeshes.Keys)
                 if (layers.TryGetValue(id, out var layer) && layer != null)
