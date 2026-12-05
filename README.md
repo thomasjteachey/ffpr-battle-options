@@ -73,7 +73,7 @@ game keeps its room layouts, tile layers and scripted tiles (doors, chests).
   stands behind the counter, and someone below a bush has the head in front of it and the legs behind.
 - Doors, chests, switches and tiles a story event changes show the SNES picture while they rest
   (0.4.56). Once the event plays (a chest is opened, a house burns), that tile is the Pixel
-  Remaster's. A door the party walks into opens too (0.4.73; before, the SNES door stayed shut). The wall above a door keeps its SNES picture while the door opens (0.4.75).
+  Remaster's. A door the party walks into opens too (0.4.73; before, the SNES door stayed shut). A door opens in SNES pictures: its frame and the arch above stay, the door itself swings open (0.4.77).
 - Where the SNES draws a town's river or lake on a layer of its own (Kohlingen, Mobliz), the Pixel
   Remaster's water stays over the SNES's river bed (0.4.58; before, the river looked dry).
 - Where the SNES drew part of a room as a backdrop that scrolls by itself and the Pixel Remaster drew
