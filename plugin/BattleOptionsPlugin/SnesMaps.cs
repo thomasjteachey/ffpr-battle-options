@@ -551,17 +551,21 @@ namespace BattleOptions
                         doors.Add(below);
                     }
                 }
+            var exposedLayers = new Dictionary<int, int>();
             int started = 0, drawn = 0;
             for (int n = played.Count - 1; n >= 0; n--)
             {
                 var entry = played[n];
                 if (!starting.Contains(entry.Cell)) continue;
                 played.RemoveAt(n);
-                if (doors.Contains(entry.Cell) && OpenDoor(entry, out var frames))
+                if (doors.Contains(entry.Cell) && OpenDoor(entry, out var frames, out bool exposesBacking))
                 {
                     int at = redirected.IndexOf(entry);
                     if (at >= 0) redirected[at] = entry with { Frames = entry.Tile.tileAnimDatas };
                     entry.Tile.tileAnimDatas = frames;
+                    int rank = LayerRank(entry.Data);
+                    if (exposesBacking && rank > exposedLayers.GetValueOrDefault(entry.Cell, -1))
+                        exposedLayers[entry.Cell] = rank;
                     drawn++;
                 }
                 else doors.Remove(entry.Cell);
@@ -571,7 +575,15 @@ namespace BattleOptions
             for (int n = redirected.Count - 1; n >= 0; n--)
             {
                 var entry = redirected[n];
-                if (!held.Contains(entry.Cell)) continue;
+                // A transparent opening exposes the native backdrop on its original layer.
+                // Keep the trigger layers so their door frames still play.
+                if (!held.Contains(entry.Cell))
+                {
+                    if (!exposedLayers.TryGetValue(entry.Cell, out int front) || (entry.Tile.IsExistAnimation && entry.Tile.isTrigger))
+                        continue;
+                    int rank = LayerRank(entry.Data);
+                    if (rank < 0 || rank >= front) continue;
+                }
                 if (entry.Tile.TileId == entry.SnesId) entry.Tile.tileId = entry.NativeId;
                 if (entry.Frames != null) entry.Tile.tileAnimDatas = entry.Frames;
                 redirected.RemoveAt(n);
@@ -588,9 +600,10 @@ namespace BattleOptions
 
         // A door cell's frames for its SNES picture: the closed frame shows the cell's SNES picture, each other
         // frame's slot is drawn over (see Watch). False where the texture or the frames are not to be had.
-        static bool OpenDoor(Redirected entry, out Il2CppReferenceArray<TileMapTileAnimData> result)
+        static bool OpenDoor(Redirected entry, out Il2CppReferenceArray<TileMapTileAnimData> result, out bool exposesBacking)
         {
             result = null;
+            exposesBacking = false;
             var tile = entry.Tile;
             var frames = tile.tileAnimDatas;
             var texture = TextureFor(entry.Data);
@@ -622,28 +635,13 @@ namespace BattleOptions
                 if (original == null) return false;
                 int slot = id - 1;
                 doorOriginals[(texture.GetInstanceID(), slot)] = original;
-                // Where the door has swung away: the remaster's cell as it shows it open, its layers below this
-                // one and this frame over them, drawn solid. The remaster's open frame is often see-through
-                // there (Vector's doors: the doorway is the layer below), and below it the SNES picture of the
-                // closed door is drawn (user's Deck 2026-12-05: "the door isn't open").
-                var below = new List<Color[]>();
-                foreach (var other in Below(entry))
-                {
-                    var otherFrames = other.Frames ?? other.Tile.tileAnimDatas;
-                    int otherId = other.Frames == null && !(other.Tile.IsExistAnimation && other.Tile.isTrigger) ? other.NativeId
-                        : otherFrames != null && i < otherFrames.Length && otherFrames[i] != null ? otherFrames[i].tileid : other.NativeId;
-                    var pixels = Pixels(otherId == other.SnesId ? other.NativeId : otherId);
-                    if (pixels != null) below.Add(pixels);
-                }
+                // Keep the opening transparent so a character can pass through the foreground tile.
                 var picture = new Color[TileSize * TileSize];
                 for (int p = 0; p < picture.Length; p++)
                 {
                     if (original[p] == closed[p]) { picture[p] = snes[p]; continue; }
-                    var shown = new Color(0, 0, 0, 0);
-                    foreach (var layer in below)
-                        if (layer[p].a > .125f) shown = layer[p];
-                    if (original[p].a > .125f) shown = original[p];
-                    picture[p] = shown;
+                    picture[p] = original[p];
+                    if (original[p].a <= .125f) exposesBacking = true;
                 }
                 texture.SetPixels(slot % columns * TileSize, slot / columns * TileSize, TileSize, TileSize, picture);
                 changed = true;
@@ -660,22 +658,6 @@ namespace BattleOptions
             foreach (var (key, pointer) in layerData)
                 if (pointer == data) return Array.IndexOf(LayerOrder, key.Layer);
             return -1;
-        }
-
-        // The redirected tiles of the same cell on the layers under this one, bottom first.
-        static List<Redirected> Below(Redirected entry)
-        {
-            int rank = LayerRank(entry.Data);
-            var found = new List<(int Rank, Redirected Entry)>();
-            if (rank > 0)
-                foreach (var other in redirected)
-                {
-                    if (other.Cell != entry.Cell || other.Data == entry.Data) continue;
-                    int at = LayerRank(other.Data);
-                    if (at >= 0 && at < rank) found.Add((at, other));
-                }
-            found.Sort((a, b) => a.Rank.CompareTo(b.Rank));
-            return found.ConvertAll(f => f.Entry);
         }
 
         // The replacement texture a layer's tile data is drawn from.
