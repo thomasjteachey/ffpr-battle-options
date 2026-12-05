@@ -290,6 +290,12 @@ namespace BattleOptions
         static void Discard(Texture2D replacement)
         {
             motions.Remove(replacement);
+            if (replacement != null)
+            {
+                int id = replacement.GetInstanceID();
+                foreach (var key in new List<(int Texture, int Slot)>(doorOriginals.Keys))
+                    if (key.Texture == id) doorOriginals.Remove(key);
+            }
             Object.Destroy(replacement);
         }
 
@@ -525,12 +531,14 @@ namespace BattleOptions
                 if (wide == 0) wide = CellsWide(entry.Data);
             }
             if (starting.Count == 0) return;
-            // The remaster's doors are two cells tall (FFVI's Narshe: a window above, the planks below) and
-            // both cells play; the SNES door is the lower cell alone, the cell above it the wall and the arch
-            // over the door, which stay when it opens (user's Deck 2026-12-04: "loses its sprite above the
-            // opening"). So of a door, one cell wide and two tall with nothing playing beside it, the upper
-            // cell keeps its SNES picture, its frames held on it, and only the lower cell is the PR's.
-            var tops = new HashSet<int>();
+            // A door: one cell wide and two tall, both cells playing, nothing playing beside it (the remaster's
+            // doors: FFVI's Narshe, a window above, the planks below). The SNES never opens its doors on screen
+            // (the remaster added that), so it has no picture of one open: the cell keeps its SNES picture for
+            // the closed frame, and each other frame of the door's animation is drawn as the SNES picture with
+            // the remaster's own frame where that frame differs from its closed one (the leaf swung away). The
+            // frame and the arch around the door stay SNES (user's Deck 2026-12-04: handing the cells to the
+            // remaster lost the arch, and holding the top on its SNES picture left the top of the door shut).
+            var doors = new HashSet<int>();
             if (wide > 0)
                 foreach (int cell in starting)
                 {
@@ -538,31 +546,31 @@ namespace BattleOptions
                     bool pair = starting.Contains(below) && !starting.Contains(cell - wide) && !starting.Contains(below + wide);
                     if (pair && !starting.Contains(cell - 1) && !starting.Contains(cell + 1) &&
                         !starting.Contains(below - 1) && !starting.Contains(below + 1))
-                        tops.Add(cell);
+                    {
+                        doors.Add(cell);
+                        doors.Add(below);
+                    }
                 }
-            int started = 0, kept = 0;
+            int started = 0, drawn = 0;
             for (int n = played.Count - 1; n >= 0; n--)
             {
                 var entry = played[n];
-                if (starting.Contains(entry.Cell)) played.RemoveAt(n);
+                if (!starting.Contains(entry.Cell)) continue;
+                played.RemoveAt(n);
+                if (doors.Contains(entry.Cell) && OpenDoor(entry, out var frames))
+                {
+                    int at = redirected.IndexOf(entry);
+                    if (at >= 0) redirected[at] = entry with { Frames = entry.Tile.tileAnimDatas };
+                    entry.Tile.tileAnimDatas = frames;
+                    drawn++;
+                }
+                else doors.Remove(entry.Cell);
             }
             foreach (int cell in starting)
-                if (!tops.Contains(cell) && held.Add(cell)) started++;
+                if (!doors.Contains(cell) && held.Add(cell)) started++;
             for (int n = redirected.Count - 1; n >= 0; n--)
             {
                 var entry = redirected[n];
-                if (tops.Contains(entry.Cell))
-                {
-                    // the door's upper cell: the SNES picture whatever frame the door's animation is on
-                    var tile = entry.Tile;
-                    if (entry.Frames == null && tile.IsExistAnimation && tile.tileAnimDatas != null)
-                    {
-                        redirected[n] = entry with { Frames = tile.tileAnimDatas };
-                        tile.tileAnimDatas = Still(tile.tileAnimDatas, entry.SnesId);
-                    }
-                    kept++;
-                    continue;
-                }
                 if (!held.Contains(entry.Cell)) continue;
                 if (entry.Tile.TileId == entry.SnesId) entry.Tile.tileId = entry.NativeId;
                 if (entry.Frames != null) entry.Tile.tileAnimDatas = entry.Frames;
@@ -571,7 +579,68 @@ namespace BattleOptions
             foreach (int id in new List<int>(redirectedMeshes.Keys))
                 if (layers.TryGetValue(id, out var layer) && layer != null) Refresh(layer);
             Kit.Info($"[snes tiles] map {mapId}: an event plays the tile of {starting.Count} cells; {started} are the PR's from here on" +
-                     (tops.Count > 0 ? $", {tops.Count} door tops keep the SNES picture ({kept} layer tiles)" : ""));
+                     (doors.Count > 0 ? $", {doors.Count} door cells open in SNES pictures ({drawn} drawn)" : ""));
+        }
+
+        // The remaster's pixels of a texture's slots, read before a door's picture is drawn over them (every door
+        // of a map plays the same frames).
+        static readonly Dictionary<(int Texture, int Slot), Color[]> doorOriginals = new();
+
+        // A door cell's frames for its SNES picture: the closed frame shows the cell's SNES picture, each other
+        // frame's slot is drawn over (see Watch). False where the texture or the frames are not to be had.
+        static bool OpenDoor(Redirected entry, out Il2CppReferenceArray<TileMapTileAnimData> result)
+        {
+            result = null;
+            var tile = entry.Tile;
+            var frames = tile.tileAnimDatas;
+            var texture = TextureFor(entry.Data);
+            if (frames == null || frames.Length < 2 || texture == null || !texture.isReadable) return false;
+            int columns = texture.width / TileSize;
+            Color[] Pixels(int id)
+            {
+                int slot = id - 1, x = slot % columns * TileSize, y = slot / columns * TileSize;
+                if (slot < 0 || y + TileSize > texture.height) return null;
+                var key = (texture.GetInstanceID(), slot);
+                if (doorOriginals.TryGetValue(key, out var kept)) return kept;
+                return texture.GetPixels(x, y, TileSize, TileSize);
+            }
+            var closed = Pixels(entry.NativeId);
+            var snes = Pixels(entry.SnesId);
+            if (closed == null || snes == null) return false;
+            result = new Il2CppReferenceArray<TileMapTileAnimData>(frames.Length);
+            bool changed = false;
+            for (int i = 0; i < frames.Length; i++)
+            {
+                int id = frames[i] == null ? entry.NativeId : frames[i].tileid;
+                int duration = frames[i] == null ? 100 : frames[i].duration;
+                if (id == entry.NativeId || id == entry.SnesId)
+                {
+                    result[i] = new TileMapTileAnimData { duration = duration, tileid = entry.SnesId };
+                    continue;
+                }
+                var original = Pixels(id);
+                if (original == null) return false;
+                int slot = id - 1;
+                doorOriginals[(texture.GetInstanceID(), slot)] = original;
+                var picture = new Color[TileSize * TileSize];
+                for (int p = 0; p < picture.Length; p++)
+                    picture[p] = original[p] != closed[p] ? original[p] : snes[p];
+                texture.SetPixels(slot % columns * TileSize, slot / columns * TileSize, TileSize, TileSize, picture);
+                changed = true;
+                result[i] = new TileMapTileAnimData { duration = duration, tileid = id };
+            }
+            if (changed) texture.Apply(false, false);
+            return true;
+        }
+
+        // The replacement texture a layer's tile data is drawn from.
+        static Texture2D TextureFor(IntPtr data)
+        {
+            foreach (var (key, pointer) in layerData)
+                if (pointer == data)
+                    foreach (var binding in bindings.Values)
+                        if (binding.Patch == key.Atlas && binding.Replacement != null) return binding.Replacement;
+            return null;
         }
 
         // How many cells a row of this tile data has (the map's, from the atlas its layer was redirected for).
@@ -702,7 +771,7 @@ namespace BattleOptions
                 }
                 result.SetPixels32(pixels);
                 var motion = MakeMotion(patch, columns, Native);
-                result.Apply(false, motion == null);         // moving pictures are written into it later
+                result.Apply(false, false);         // kept readable: moving pictures and open doors are written into it later
                 if (motion != null) motions[result] = motion;
                 return result;
             }
@@ -1099,6 +1168,15 @@ namespace BattleOptions
         // looping or played by an event) and what draws the layer.
         // The cells showing the SNES picture of a tile an event plays, and the ones handed back: each cell's
         // tile, the ids the plugin knows it by and where the game's playing of it stands.
+        static string Frames(MapTileUVData tile)
+        {
+            var frames = tile.tileAnimDatas;
+            if (frames == null) return "none";
+            var ids = new List<string>();
+            for (int i = 0; i < frames.Length; i++) ids.Add(frames[i] == null ? "-" : frames[i].tileid.ToString());
+            return string.Join("/", ids);
+        }
+
         static string DescribePlayed()
         {
             var text = new System.Text.StringBuilder();
@@ -1109,7 +1187,7 @@ namespace BattleOptions
                 bool watched = played.Contains(entry);
                 if (!watched && !(tile.IsExistAnimation && tile.isTrigger)) continue;
                 text.Append($" [cell {entry.Cell} {(watched ? "watched" : "redirected")} id {tile.TileId} snes {entry.SnesId} pr {entry.NativeId} " +
-                            $"can {tile.canAnimation} elapsed {tile.elapsedMilliSecond:0} now {tile.GetCurrentTileId(tile.elapsedMilliSecond)}]");
+                            $"can {tile.canAnimation} elapsed {tile.elapsedMilliSecond:0} now {tile.GetCurrentTileId(tile.elapsedMilliSecond)} frames {Frames(tile)}]");
             }
             text.Append(" held cells:");
             foreach (int cell in held) text.Append(' ').Append(cell);
