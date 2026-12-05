@@ -4,6 +4,7 @@ using System.IO;
 using HarmonyLib;
 using Il2CppInterop.Runtime;
 using Last.Camera;
+using Last.Entity.Field;
 using PrKit;
 using UnityEngine;
 using Object = UnityEngine.Object;
@@ -200,20 +201,21 @@ namespace BattleOptions
         // the 960x540 BirdView) draws the player's sprite at ~3.24 texels a sprite pixel, not the 3 the grid takes
         // (one texel in the middle of each 3x3), so every fourth or fifth row was taken twice: the user (2026-12-04,
         // 1600x900, Mog on the World of Balance) saw his antenna and feet rows stretched. While that camera draws,
-        // each of the player's sprites is scaled about its own pivot (the feet) to exactly d texels a sprite pixel
+        // each character sprite is scaled about its own pivot (the feet) to exactly d texels a sprite pixel
         // at the depth it's drawn, and put back right after, so the game never sees the change. On the SNES the
         // world map's sprites aren't part of Mode 7 either: always the field's pixel size.
-        internal static Last.Entity.Field.FieldPlayer Player;
+        internal static FieldPlayer Player;
         static IntPtr playerPtr;
         static SpriteRenderer[] playerSprites;
         static int spritesFrame;
         static readonly List<(Transform t, Vector3 s)> scaled = new List<(Transform, Vector3)>();
-        static int scaledFrame, scaledCount;
+        static int scaledFrame, scaledCount, scaledWorldActorCount;
         static float scaledFrom;
         internal static string LastWorldSprites => scaledFrame == 0 ? "world map sprites not scaled yet" :
-            $"world map sprites: {scaledCount} at {scaledFrom:0.###} -> {worldCell} texels a pixel (f{scaledFrame})";
+            $"world map sprites: {scaledCount} at {scaledFrom:0.###} -> {worldCell} texels a pixel (f{scaledFrame})" +
+            (scaledWorldActorCount > 0 ? $", {scaledWorldActorCount} world actor sprite(s)" : "");
 
-        public static void PlayerUpdate_Postfix(Last.Entity.Field.FieldPlayer __instance) => Player = __instance;
+        public static void PlayerUpdate_Postfix(FieldPlayer __instance) => Player = __instance;
 
         static void OnPreCull(Camera cam)
         {
@@ -230,38 +232,76 @@ namespace BattleOptions
         static void ScaleWorldSprites(Camera cam)
         {
             var p = Player;
-            if (p == null || p.Pointer == IntPtr.Zero) return;
             // the player's renderers (the body, the head, the shadow), looked up again when the player changes and
             // once a second (a vehicle's sprites come and go)
-            if (p.Pointer != playerPtr || playerSprites == null || Time.frameCount - spritesFrame > 60)
-            {
-                playerPtr = p.Pointer;
-                spritesFrame = Time.frameCount;
-                playerSprites = p.GetComponentsInChildren<SpriteRenderer>(false);
-            }
             int n = 0;
-            foreach (var r in playerSprites)
+            if (p != null && p.Pointer != IntPtr.Zero)
             {
-                if (r == null || !r.enabled || !r.gameObject.activeInHierarchy || r.sprite == null) continue;
-                if ((cam.cullingMask & (1 << r.gameObject.layer)) == 0) continue;
-                var t = r.transform;
-                bool inside = false;   // a renderer under one already scaled scales with it
-                foreach (var (o, _) in scaled) if (o != null && t.IsChildOf(o)) { inside = true; break; }
-                if (inside) continue;
-                // one sprite pixel up the sprite (its own up, in the world) at the pivot, through the projection as
-                // it is now, right before the camera draws
-                float ppu = Math.Max(1e-4f, r.sprite.pixelsPerUnit);
-                Vector3 va = cam.WorldToViewportPoint(t.position), vb = cam.WorldToViewportPoint(t.position + t.up * (t.lossyScale.y / ppu));
-                if (va.z <= 0 || vb.z <= 0) continue;
-                float texels = Math.Abs(vb.y - va.y) * cam.targetTexture.height;
-                float f = worldCell / Math.Max(1e-3f, texels);
-                if (f < 0.5f || f > 1.5f || Math.Abs(f - 1f) < 1e-4f) continue;   // not a character drawn near the grid's size
-                scaled.Add((t, t.localScale));
-                t.localScale = t.localScale * f;
-                scaledFrom = texels;
-                n++;
+                if (p.Pointer != playerPtr || playerSprites == null || Time.frameCount - spritesFrame > 60)
+                {
+                    playerPtr = p.Pointer;
+                    spritesFrame = Time.frameCount;
+                    playerSprites = p.GetComponentsInChildren<SpriteRenderer>(false);
+                }
+                foreach (var renderer in playerSprites)
+                    if (ScaleSprite(cam, renderer)) n++;
             }
-            if (n > 0) { scaledCount = n; scaledFrame = Time.frameCount; }
+#if FF6_BUILD
+            int actors = ScaleWorldActors(cam);
+#else
+            const int actors = 0;
+#endif
+            if (n + actors > 0)
+            {
+                scaledCount = n + actors;
+                scaledWorldActorCount = actors;
+                scaledFrame = Time.frameCount;
+            }
+        }
+
+#if FF6_BUILD
+        static int ScaleWorldActors(Camera cam)
+        {
+            var entities = FieldMaps.Controller?.entityList;
+            if (entities == null) return 0;
+            int n = 0;
+            for (int i = 0; i < entities.Count; i++)
+            {
+                var entity = entities[i];
+                // The map marks its world-view actors, including dismount puppets, in their properties.
+                // Character entities use the sprite grid. Map props, effects and vehicles have their own scale.
+                if (entity == null || entity.Property?.BirdviewPuppet != true) continue;
+                var actor = entity.TryCast<FieldCharaEntity>();
+                if (actor == null) continue;
+                // The field character shader draws the body and head separately from the same animation frame.
+                if (ScaleSprite(cam, actor.SpriteRenderer)) n++;
+                if (ScaleSprite(cam, actor.HeadSpriteRenderer)) n++;
+            }
+            return n;
+        }
+#endif
+
+        static bool ScaleSprite(Camera cam, SpriteRenderer renderer)
+        {
+            if (renderer == null || !renderer.enabled || !renderer.gameObject.activeInHierarchy ||
+                (cam.cullingMask & (1 << renderer.gameObject.layer)) == 0) return false;
+            var sprite = renderer.sprite;
+            if (sprite == null) return false;
+            var t = renderer.transform;
+            // A renderer under one already scaled scales with it.
+            foreach (var (parent, _) in scaled)
+                if (parent != null && t.IsChildOf(parent)) return false;
+            // Measure a single sprite pixel through the world's projection at its pivot.
+            float ppu = Math.Max(1e-4f, sprite.pixelsPerUnit);
+            Vector3 va = cam.WorldToViewportPoint(t.position), vb = cam.WorldToViewportPoint(t.position + t.up * (t.lossyScale.y / ppu));
+            if (va.z <= 0 || vb.z <= 0) return false;
+            float texels = Math.Abs(vb.y - va.y) * cam.targetTexture.height;
+            float f = worldCell / Math.Max(1e-3f, texels);
+            if (f < 0.5f || f > 1.5f || Math.Abs(f - 1f) < 1e-4f) return false;   // not a character drawn near the grid's size
+            scaled.Add((t, t.localScale));
+            t.localScale = t.localScale * f;
+            scaledFrom = texels;
+            return true;
         }
 
         static void PutBack()
