@@ -174,17 +174,19 @@ namespace BattleOptions
                 var name = sprite.name.ToLowerInvariant();
                 var file = Path.Combine(folder, "g_" + name + ".png");
                 if (!File.Exists(file)) { Status = $"no {Path.GetFileName(file)}"; return; }
+                var rect = sprite.rect;
+                bool scrollingSky = name == "bg_ff6_08";
                 if (!textures.TryGetValue(file, out var tex) || tex == null)
                 {
                     tex = new Texture2D(2, 2, TextureFormat.RGBA32, false)
                     { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp, name = Path.GetFileName(file) };
                     if (!ImageConversion.LoadImage(tex, File.ReadAllBytes(file))) throw new InvalidDataException("bad background PNG");
+                    if (scrollingSky) ExpandScrollingSky(tex, (int)rect.width, (int)rect.height);
                     tex.filterMode = FilterMode.Point;
                     tex.hideFlags = HideFlags.HideAndDontSave;
                     textures[file] = tex;
                 }
-                var rect = sprite.rect;
-                if (GameFeatures.HasSnesArt && tex.height != 256) throw new InvalidDataException("bad background frame");
+                if (!scrollingSky && GameFeatures.HasSnesArt && tex.height != 256) throw new InvalidDataException("bad background frame");
                 var made = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height),
                     new Vector2(0.5f, sprite.pivot.y / rect.height), sprite.pixelsPerUnit, 0, SpriteMeshType.FullRect);
                 made.name = sprite.name;
@@ -194,10 +196,25 @@ namespace BattleOptions
                 replacement = made;
                 next.sprite = made;
                 if (GameFeatures.HasSnesArt) PlaceFormation();
-                Status = $"{sprite.name}: {GameFeatures.ArtSystem} picture as supplied ({tex.width}x{tex.height}); {layout.Count} actors placed at {when}";
+                var picture = scrollingSky ? "SNES scrolling sky" : $"{GameFeatures.ArtSystem} picture as supplied";
+                Status = $"{sprite.name}: {picture} ({tex.width}x{tex.height}); {layout.Count} actors placed at {when}";
                 Kit.Info($"[{GameFeatures.ArtSystem.ToLowerInvariant()} background] {Status}");
             }
             catch (Exception e) { Status = $"error: {e.Message}"; Kit.Warn($"[{GameFeatures.ArtSystem.ToLowerInvariant()} background] {e}"); Off(); }
+        }
+
+        static void ExpandScrollingSky(Texture2D image, int width, int height)
+        {
+            // The native sky scrolls the entire background render target. The usual
+            // centered SNES picture has black margins that then wrap across the sky.
+            // Recover its cloud region and fill the original sprite's footprint.
+            if (image.width != SnesArtBuild.BackgroundWidth || image.height != SnesArtBuild.BackgroundHeight)
+                throw new InvalidDataException("bad sky background frame");
+            Color32[] source = image.GetPixels32();
+            var pixels = SnesArtBuild.ExpandScrollingBackground(source, width, height);
+            if (!image.Resize(width, height)) throw new InvalidDataException("cannot resize sky background");
+            image.SetPixels32(pixels);
+            image.Apply(false, true);
         }
 
         internal static void Off()

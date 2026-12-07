@@ -513,13 +513,15 @@ namespace BattleOptions
         // Keep the complete native picture in a centered 288px strip. The renderer
         // draws the cached image as supplied.
         // Black margins in this cached image preserve the ROM builder's output format.
+        internal const int BackgroundWidth = 512, BackgroundHeight = 256;
+        const int StageWidth = 288, StageTop = 20;
+
         internal static Image StageBackground(Image native)
         {
-            const int w = 512, h = 256;
-            const int stageW = 288, stageTop = 20;
-            int fittedW = stageW;
+            const int w = BackgroundWidth, h = BackgroundHeight;
+            int fittedW = StageWidth;
             int fittedH = (int)Math.Round(native.H * (double)fittedW / native.W);
-            int x0 = (w - fittedW) / 2, y0 = stageTop;
+            int x0 = (w - fittedW) / 2, y0 = StageTop;
             var img = new Image { W = w, H = h, Rgba = new byte[w * h * 4] };
             for (int p = 3; p < img.Rgba.Length; p += 4) img.Rgba[p] = 255;
             for (int y = 0; y < fittedH; y++)
@@ -533,6 +535,30 @@ namespace BattleOptions
                 }
             }
             return img;
+        }
+
+        // Unity's pixel arrays run from bottom to top. Remove the stage margins
+        // before the background shader scrolls and wraps the whole render target.
+        internal static T[] ExpandScrollingBackground<T>(T[] staged, int width, int height)
+        {
+            const int left = (BackgroundWidth - StageWidth) / 2;
+            const int stageHeight = (BgLines * StageWidth + 128) / 256;
+            const int stageBottom = BackgroundHeight - StageTop - stageHeight;
+            int fittedHeight = (BgLines * width + 128) / 256;
+            int bottom = (height - fittedHeight) / 2;
+            var pixels = new T[width * height];
+            for (int y = 0; y < height; y++)
+            {
+                // Reflect the cloud rows into the overscan above and below the visible sky.
+                int row = y - bottom;
+                if (row < 0) row = -row - 1;
+                row %= 2 * fittedHeight;
+                if (row >= fittedHeight) row = 2 * fittedHeight - row - 1;
+                int sy = stageBottom + (2 * row + 1) * stageHeight / (2 * fittedHeight);
+                for (int x = 0; x < width; x++)
+                    pixels[y * width + x] = staged[sy * BackgroundWidth + left + (2 * x + 1) * StageWidth / (2 * width)];
+            }
+            return pixels;
         }
 
         // Legacy cropped preview retained for the ROM fingerprint in snes_art.json.
