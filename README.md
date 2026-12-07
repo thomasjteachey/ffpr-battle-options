@@ -94,6 +94,9 @@ game keeps its room layouts, tile layers and scripted tiles (doors, chests).
   Remaster's tile; so does a backdrop the SNES scrolled by itself (Zozo's skyline).
 - Torches and water: the SNES tile's own flame and water are shown, and the Pixel Remaster's flame
   objects and water highlights on those tiles are hidden while the option is on.
+- In FFVI 0.4.84, shoreline masks keep animated water within the banks at Dragon's Neck Cabin,
+  Kohlingen, Mobliz and the other maps that retain the remaster's water. Doma Castle's tower tops
+  now cover characters with the original SNES silhouettes.
 
 ## Install
 
