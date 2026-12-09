@@ -102,6 +102,7 @@ namespace BattleOptions
 #endif
                 if (args.Length == 2 && args[0] == "menu" && args[1] == "entry") return ConfigMenu.CursorToEntry();
                 if (args.Length >= 1 && args[0] == "menu") return ConfigMenu.Describe();
+                if (args.Length >= 1 && args[0] == "flashes") return $"Extra Options {Plugin.Version}: " + PrKit.FlashLimiter.Report();
                 if (args.Length == 2 && args[0] == "fontstep" && args[1] is "left" or "right")
                     return ConfigMenu.StepFont(args[1] == "right");
                 if (args.Length >= 1 && args[0] == "ui") return BattleWindowStyle.Status();
@@ -347,6 +348,13 @@ namespace BattleOptions
                             return "menu font: " + string.Join(", ", Enum.GetNames<MenuFont>());
                         Settings.Set(Settings.RetroMenuFont, font);
                         return $"menu font set to {font}";
+                    }
+                    if (args[1] == "flashes")
+                    {
+                        if (!Enum.TryParse<PrKit.FlashLimiter.Level>(args[2], true, out var level) || !Enum.IsDefined(typeof(PrKit.FlashLimiter.Level), level))
+                            return "flashes: off, worst, most";
+                        Settings.Set(Settings.Flashes, level);
+                        return $"flashes set to {level}; {PrKit.FlashLimiter.Report()}";
                     }
                     if (args[1] == "crtmenus" && int.TryParse(args[2], out int menuPixels))
                     {

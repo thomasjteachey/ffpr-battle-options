@@ -19,6 +19,7 @@ namespace BattleOptions
         internal static ConfigEntry<int> SnesBackgroundMode;
         internal static ConfigEntry<MenuFont> RetroMenuFont;
         internal static ConfigEntry<string> InterfaceStyle;
+        internal static ConfigEntry<PrKit.FlashLimiter.Level> Flashes;
         internal static ConfigEntry<bool> CrtFilter, CrtGridOnly, CrtFill, CrtMatchField;
         internal static ConfigEntry<float> CrtScanlines, CrtMask, CrtSharpness, CrtBrightness, CrtLines;
         internal static ConfigEntry<int> CrtMenuPixels;
@@ -78,6 +79,9 @@ namespace BattleOptions
             RetroMenuFont = cfg.Bind("Settings", "MenuFont", MenuFont.Current,
                 "Current uses the game's own font (Modern or Classic in its Config). The others are fonts from the original releases.");
             BindCrt(cfg);
+            Flashes = cfg.Bind("Settings", "ReduceFlashes", PrKit.FlashLimiter.Level.Off,
+                "Reduce Flashes (photosensitivity): Off; Worst = the bright full-screen battle flashes and bright white event flashes; " +
+                "Most = every battle background flash, the critical-hit flash and every event screen flash. Effects keep their timing. Config menu: Reduce Flashes.");
             // FF5 SNES and FF2 NES now share FF6's and FF1's choices.
             if (RetroMenuFonts.Merged(RetroMenuFont.Value) != RetroMenuFont.Value)
                 RetroMenuFont.Value = RetroMenuFonts.Merged(RetroMenuFont.Value);
@@ -167,6 +171,9 @@ namespace BattleOptions
         internal static string SnesBackgroundsName => $"{GameFeatures.ArtSystem} Battle Backgrounds";
         internal const string InterfaceStyleName = "Interface Style";
         internal const string CrtFilterName = "CRT Filter";
+        internal const string FlashesName = "Reduce Flashes";
+        internal const string FlashesHelp = "For light sensitivity. Worst removes the bright full-screen flashes of spells and events; Most removes nearly all screen flashes, critical hits included.";
+        internal static readonly string[] FlashesChoices = { "Off", "Worst", "Most" };
         internal const string CrtFilterHelp = "Draw the field, world map and battles with every pixel the same size, with CRT scanlines.";
         internal const string ExtraOptionsName = "Extra Options";
         internal const string ExtraOptionsHelp = "Open the Extra Options mod's settings: battle displays, original art and interface styles.";

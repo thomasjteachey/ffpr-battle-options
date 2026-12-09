@@ -36,6 +36,7 @@ namespace BattleOptions
         internal const int SnesTilesType = 7112, SnesBackgroundsType = 7113;
         internal const int InterfaceStyleType = 7114;
         internal const int CrtFilterType = 7115;
+        internal const int FlashesType = 7117;
         internal const int ExtraOptionsType = 7120;   // the main list's row that opens the Extra Options page
         internal const int FontStyleType = (int)ConfigCommandType.SwitchFont;
         internal const int EnemyMpType = 7109;
@@ -90,9 +91,10 @@ namespace BattleOptions
             (SnesBackgroundsType, () => null, Words.SnesBackgroundsName, Words.SnesBackgroundsHelp, () => SnesArt.BackgroundsOffered),
             (InterfaceStyleType, () => null, Words.InterfaceStyleName, Words.InterfaceStyleHelp, () => true),
             (CrtFilterType, () => Settings.CrtFilter, Words.CrtFilterName, Words.CrtFilterHelp, () => GameFeatures.HasCrtFilter),
+            (FlashesType, () => null, Words.FlashesName, Words.FlashesHelp, () => true),
         };
 
-        static bool Ours(int type) => type >= CastBarsType && type <= CrtFilterType;
+        static bool Ours(int type) => (type >= CastBarsType && type <= CrtFilterType) || type == FlashesType;
 
         static int OurRow(int type)
         {
@@ -146,6 +148,7 @@ namespace BattleOptions
                 {
                     SnesBackgroundsType => Settings.SnesBackgroundMode.Definition.Key,
                     InterfaceStyleType => Settings.InterfaceStyle.Definition.Key,
+                    FlashesType => Settings.Flashes.Definition.Key,
                     _ => r.Entry().Definition.Key,
                 }));
             var page = new Page();
@@ -411,6 +414,16 @@ namespace BattleOptions
                     ShowBundledFont(__0, native);
                     __0.SetArrowChangeText(names[__0.targetIndex]);
                 }
+                else if (t == FlashesType)
+                {
+                    var names = __0.NameList;
+                    if (names == null) return;
+                    names.Clear();
+                    foreach (string name in Words.FlashesChoices) names.Add(name);
+                    int index = (int)Settings.Flashes.Value;
+                    __0.targetIndex = index >= 0 && index < names.Count ? index : 0;
+                    __0.SetArrowChangeText(names[__0.targetIndex]);
+                }
                 else if (Ours(t)) OnOff(__0, OurRows[OurRow(t)].Entry().Value);
             }
             catch (Exception e) { Hooks.WarnOnce("config.names", e); }
@@ -541,6 +554,12 @@ namespace BattleOptions
                         ? RetroMenuFonts.Choices[choice].Font : MenuFont.Current);
                     if (__instance.SelectedCommand != null && __instance.SelectedCommand.Pointer == __0.Pointer)
                         __instance.SetDescriptionText(__instance.SwitchDescriptionText((ConfigCommandType)FontStyleType));
+                }
+                else if (t == FlashesType)
+                {
+                    int index = __0.targetIndex;
+                    if (index >= 0 && index < Words.FlashesChoices.Length)
+                        Settings.Set(Settings.Flashes, (PrKit.FlashLimiter.Level)index);
                 }
                 else if (Ours(t)) Settings.Set(OurRows[OurRow(t)].Entry(), __0.targetIndex == 1);
             }
