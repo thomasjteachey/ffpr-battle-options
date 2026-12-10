@@ -200,6 +200,13 @@ namespace BattleOptions
                     var made = BattleUtility.CreateDamageView(foes[ei], pv, args[3] == "1", false);
                     return made != null ? $"popup made: e{ei} value {pv} recovery {args[3] == "1"}" : "no popup";
                 }
+                if (args.Length == 1 && args[0] == "autospeed")
+                {
+                    var ui = Last.UI.BattleUIManager.Instance;
+                    var option = Last.Battle.BattlePlugManager.Instance()?.BattleOption;
+                    return $"auto-battle speed setting {Settings.AutoSpeed.Value}x, hook {PrKit.AutoBattleSpeed.Hooked}, auto {ui != null && ui.IsAuto()}, " +
+                           $"game speed {option?.GetGameSpeed():0.##}, time scale {UnityEngine.Time.timeScale:0.##}, frames rescaled {PrKit.AutoBattleSpeed.Frames}";
+                }
                 if (args.Length >= 1 && args[0] == "auto")
                 {
                     // Wait freezes a headless battle (command menus open with nobody to answer); "auto wait" keeps Wait
@@ -386,6 +393,13 @@ namespace BattleOptions
                             return "flashes: off, worst, most";
                         Settings.Set(Settings.Flashes, level);
                         return $"flashes set to {level}; {PrKit.FlashLimiter.Report()}";
+                    }
+                    if (args[1] == "autospeed")
+                    {
+                        if (!float.TryParse(args[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float speed) || speed <= 0f)
+                            return "autospeed: " + string.Join(", ", Words.AutoSpeedChoices);
+                        Settings.Set(Settings.AutoSpeed, Words.AutoSpeedValues[Words.AutoSpeedIndex(speed)]);
+                        return $"auto-battle speed set to {Settings.AutoSpeed.Value}x";
                     }
                     if (args[1] == "crtmenus" && int.TryParse(args[2], out int menuPixels))
                     {

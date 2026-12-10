@@ -20,6 +20,7 @@ namespace BattleOptions
         internal static ConfigEntry<MenuFont> RetroMenuFont;
         internal static ConfigEntry<string> InterfaceStyle;
         internal static ConfigEntry<PrKit.FlashLimiter.Level> Flashes;
+        internal static ConfigEntry<float> AutoSpeed;
         internal static ConfigEntry<bool> CrtFilter, CrtGridOnly, CrtFill, CrtMatchField;
         internal static ConfigEntry<float> CrtScanlines, CrtMask, CrtSharpness, CrtBrightness, CrtLines;
         internal static ConfigEntry<int> CrtMenuPixels;
@@ -82,6 +83,9 @@ namespace BattleOptions
             Flashes = cfg.Bind("Settings", "ReduceFlashes", PrKit.FlashLimiter.Level.Off,
                 "Reduce Flashes (photosensitivity): Off; Worst = the bright full-screen battle flashes and bright white event flashes; " +
                 "Most = every battle background flash, the critical-hit flash and every event screen flash. Effects keep their timing. Config menu: Reduce Flashes.");
+            AutoSpeed = cfg.Bind("Settings", "AutoBattleSpeed", PrKit.AutoBattleSpeed.GameMultiplier,
+                "How fast a battle runs while auto-battle is on, as a multiple of normal speed: 1, 1.5 (the game's own), 2, 3 or 4. " +
+                "Config menu: Auto-Battle Speed.");
             // FF5 SNES and FF2 NES now share FF6's and FF1's choices.
             if (RetroMenuFonts.Merged(RetroMenuFont.Value) != RetroMenuFont.Value)
                 RetroMenuFont.Value = RetroMenuFonts.Merged(RetroMenuFont.Value);
@@ -174,6 +178,19 @@ namespace BattleOptions
         internal const string FlashesName = "Reduce Flashes";
         internal const string FlashesHelp = "For light sensitivity. Worst removes the bright full-screen flashes of spells and events; Most removes nearly all screen flashes, critical hits included.";
         internal static readonly string[] FlashesChoices = { "Off", "Worst", "Most" };
+        internal const string AutoSpeedName = "Auto-Battle Speed";
+        internal const string AutoSpeedHelp = "How fast battles play while auto-battle is on. 1.5x is the game's own speed-up.";
+        internal static readonly float[] AutoSpeedValues = { 1f, 1.5f, 2f, 3f, 4f };
+        internal static readonly string[] AutoSpeedChoices = { "1x", "1.5x", "2x", "3x", "4x" };
+
+        // the choice nearest a saved multiplier (a hand-edited value lands on the closest one)
+        internal static int AutoSpeedIndex(float value)
+        {
+            int best = 1;
+            for (int i = 0; i < AutoSpeedValues.Length; i++)
+                if (Math.Abs(AutoSpeedValues[i] - value) < Math.Abs(AutoSpeedValues[best] - value)) best = i;
+            return best;
+        }
         internal const string CrtFilterHelp = "Draw the field, world map and battles with every pixel the same size, with CRT scanlines.";
         internal const string ExtraOptionsName = "Extra Options";
         internal const string ExtraOptionsHelp = "Open the Extra Options mod's settings: battle displays, original art and interface styles.";
