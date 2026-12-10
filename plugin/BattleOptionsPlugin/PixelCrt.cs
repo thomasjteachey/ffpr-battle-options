@@ -221,6 +221,85 @@ namespace BattleOptions
         internal static bool TraceWorldSprites;
         static string traceWhy, traceSprites = "";
 
+        // test switch (`bo wmcam N`): the world map camera and the leader's sprite size, every frame for N frames
+        internal static int CamFrames;
+
+        // test switch (`bo wmscan N`): every character sprite drawn anywhere (any layer), logged when the set changes
+        internal static int ScanFrames;
+        static string lastScan;
+
+        static void ScanCharacters()
+        {
+            ScanFrames--;
+            try
+            {
+                var body = Player?.SpriteRenderer;
+                Vector3 at = body != null ? body.transform.position : Vector3.zero;
+                Transform pt = Player != null ? Player.transform : null;
+                var sb = new System.Text.StringBuilder();
+                int n = 0;
+                foreach (var r in Object.FindObjectsOfType<Renderer>())
+                {
+                    if (r == null || !r.enabled || !r.gameObject.activeInHierarchy) continue;
+                    var sr = r.TryCast<SpriteRenderer>();
+                    string tex = sr != null ? sr.sprite?.texture?.name : r.sharedMaterial?.mainTexture?.name;
+                    if (tex == null || !tex.StartsWith("f_mo_")) continue;
+                    var par = r.transform.parent;
+                    var d = r.transform.position - at;
+                    sb.Append($"\n   {r.GetType().Name} {r.name} < {(par == null ? "-" : par.name)}{(par?.parent == null ? "" : " < " + par.parent.name)}{(par?.parent?.parent == null ? "" : " < " + par.parent.parent.name)} " +
+                              $"layer {r.gameObject.layer} tex {tex}{(sr?.sprite == null ? "" : $" rect {sr.sprite.rect.x},{sr.sprite.rect.y} {sr.sprite.name}")} d ({d.x:0.#},{d.y:0.#},{d.z:0.#}) " +
+                              $"scale {r.transform.lossyScale.y:0.###} order {r.sortingOrder} {(pt != null && r.transform.IsChildOf(pt) ? "PLAYER" : "other")}");
+                    if (body?.sprite != null && sr?.sprite != null && sr.sprite.texture == body.sprite.texture && !(pt != null && r.transform.IsChildOf(pt)))
+                    {
+                        string who = "";
+                        for (var x = r.transform; x != null; x = x.parent)
+                            foreach (var c in x.GetComponents<Component>())
+                            {
+                                var tn = c.GetIl2CppType().FullName;
+                                if (tn.StartsWith("Last.") || tn.StartsWith("Serial.")) who += $" {x.name}:{tn}";
+                            }
+                        bool listed = false;
+#if FF6_BUILD
+                        var ents = FieldMaps.Controller?.entityList;
+                        var fe = r.GetComponentInParent<Last.Entity.Field.FieldEntity>();
+                        if (ents != null && fe != null) for (int i = 0; i < ents.Count; i++) if (ents[i] != null && ents[i].Pointer == fe.Pointer) listed = true;
+#endif
+                        sb.Append($" [chain{who}; in entityList {listed}]");
+                    }
+                    n++;
+                }
+                string head = $"player {(Player == null ? "none" : Player.Pointer.ToString("x"))} body {(body == null ? "-" : (body.enabled && body.gameObject.activeInHierarchy).ToString())}";
+                string sig = head + sb;
+                if (sig == lastScan) return;
+                lastScan = sig;
+                Kit.Info($"[crt] wmscan f{Time.frameCount} t{Time.time:0.000}: {head}, {n} character sprites{sb}");
+            }
+            catch (Exception e) { Kit.Info($"[crt] wmscan: {e.Message}"); }
+        }
+
+        public override void Update()
+        {
+            if (ScanFrames > 0) ScanCharacters();
+            if (CamFrames <= 0) return;
+            CamFrames--;
+            try
+            {
+                Camera bird = null;
+                foreach (var c in Camera.allCameras) if (c != null && c.name == "CameraBirdView") bird = c;
+                var r = Player?.SpriteRenderer;
+                string size = "-";
+                if (bird != null && bird.targetTexture != null && r != null && r.sprite != null)
+                {
+                    var t = r.transform;
+                    Vector3 va = bird.WorldToViewportPoint(t.position), vb = bird.WorldToViewportPoint(t.position + t.up * (t.lossyScale.y / Math.Max(1e-4f, r.sprite.pixelsPerUnit)));
+                    size = $"{Math.Abs(vb.y - va.y) * bird.targetTexture.height:0.###} texels a pixel, on {r.enabled && r.gameObject.activeInHierarchy}";
+                }
+                Kit.Info($"[crt] wmcam f{Time.frameCount} t{Time.time:0.000}: " + (bird == null ? "no world map camera" :
+                    $"cam on {bird.enabled} pos {bird.transform.position} rot {bird.transform.eulerAngles} fov {bird.fieldOfView:0.###}, leader {size}"));
+            }
+            catch (Exception e) { Kit.Info($"[crt] wmcam: {e.Message}"); }
+        }
+
         static void OnPreCull(Camera cam)
         {
             if (TraceWorldSprites && cam != null && cam.name == "CameraBirdView")
@@ -297,22 +376,44 @@ namespace BattleOptions
 #if FF6_BUILD
         static int ScaleWorldActors(Camera cam)
         {
-            var entities = FieldMaps.Controller?.entityList;
-            if (entities == null) return 0;
+            var fc = FieldMaps.Controller;
+            if (fc == null) return 0;
             int n = 0;
-            for (int i = 0; i < entities.Count; i++)
-            {
-                var entity = entities[i];
-                // The map marks its world-view actors, including dismount puppets, in their properties.
-                // Character entities use the sprite grid. Map props, effects and vehicles have their own scale.
-                if (entity == null || entity.Property?.BirdviewPuppet != true) continue;
-                var actor = entity.TryCast<FieldCharaEntity>();
-                if (actor == null) continue;
-                // The field character shader draws the body and head separately from the same animation frame.
-                var anchor = Anchor(actor);
-                if (ScaleSprite(cam, actor.SpriteRenderer, anchor)) n++;
-                if (ScaleSprite(cam, actor.HeadSpriteRenderer, anchor)) n++;
-            }
+            // The map marks its world-view actors, including dismount puppets, in their properties.
+            // Character entities use the sprite grid. Map props, effects and vehicles have their own scale.
+            var entities = fc.entityList;
+            if (entities != null)
+                for (int i = 0; i < entities.Count; i++)
+                {
+                    var entity = entities[i];
+                    if (entity != null && entity.Property?.BirdviewPuppet == true) n += ScaleActor(cam, entity);
+                }
+            // The resident party: the party's members as event actors, outside the map's entity list. After a
+            // Veldt battle with Gau in the party the game hides the leader and shows its resident party entity in
+            // its place for a few frames, which drew unscaled (the user, 12-10, Deck: the leader a frame too
+            // big, two leaders overlapped).
+            n += ScaleActors(cam, fc.residentPartyEntityList);
+            return n;
+        }
+
+        static int ScaleActors<T>(Camera cam, Il2CppSystem.Collections.Generic.List<T> list) where T : Last.Entity.Field.FieldEntity
+        {
+            int n = 0;
+            if (list != null)
+                for (int i = 0; i < list.Count; i++)
+                    if (list[i] != null) n += ScaleActor(cam, list[i]);
+            return n;
+        }
+
+        static int ScaleActor(Camera cam, Last.Entity.Field.FieldEntity entity)
+        {
+            var actor = entity.TryCast<FieldCharaEntity>();
+            if (actor == null) return 0;
+            // The field character shader draws the body and head separately from the same animation frame.
+            var anchor = Anchor(actor);
+            int n = 0;
+            if (ScaleSprite(cam, actor.SpriteRenderer, anchor)) n++;
+            if (ScaleSprite(cam, actor.HeadSpriteRenderer, anchor)) n++;
             return n;
         }
 #endif
