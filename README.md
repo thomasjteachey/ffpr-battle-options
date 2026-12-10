@@ -40,7 +40,8 @@ dragons keep the SNES's own wing beats. Walking left or right, a character no lo
 pose longer than the stride: each step is half standing, half stride, as on the SNES (0.4.58). A walking character's head and body always show the same frame: walking down, Mog's lower half no longer vanishes on every second step (0.4.59). The remaster's shadow under the characters is not drawn under the SNES sprites, as on the SNES (Mog showed two, 0.4.61).
 FF V's SNES party walks with the SNES's own poses in all four directions (0.4.57; before, the down and
 up walks showed side and back views). In battle and in the menus a Freelancer shows the SNES Freelancer and a Knight
-the SNES Knight (0.4.90; before, the two were swapped, so a new party looked like Knights).
+the SNES Knight (0.4.90; before, the two were swapped, so a new party looked like Knights). Casting, getting hit, victory and being
+knocked out show the SNES's own poses; a knocked-out character lies down (0.4.91).
 
 **Smooth walking** (a fix, always on, no Config row): the Pixel Remasters move the party a little more
 than a pixel a frame, so every few frames a step jumps two pixels and walking stutters. With the mod every
