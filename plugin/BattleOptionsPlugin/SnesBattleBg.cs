@@ -233,14 +233,56 @@ namespace BattleOptions
             var tr = quad.transform;
             if (fitted == null || fitted.Pointer != tr.Pointer) { UnfitTarget(); fitted = tr; fittedScale = tr.localScale; fittedPos = tr.position; }
             float unitPx = cam.pixelHeight / (2f * cam.orthographicSize);   // battle pixels a world unit
-            var b = quad.bounds;
-            if (b.size.x <= 0f || b.size.y <= 0f || unitPx <= 0f) return;
+            if (unitPx <= 0f) return;
+            // where the target's edges (texture coordinates 0 and 1) fall in the world: from the quad's mesh, whose
+            // coordinates may stop short of the edges (FF IV and V: half a texel in, which dropped a row mid-picture)
+            if (!UvSpan(quad, out var at0, out var per1))
+            {
+                var b = quad.bounds;
+                at0 = b.min; per1 = b.size;
+            }
+            if (Math.Abs(per1.x) < 1e-3f || Math.Abs(per1.y) < 1e-3f) return;
             var s = tr.localScale;
-            tr.localScale = new Vector3(s.x * rt.width / unitPx / b.size.x, s.y * rt.height / unitPx / b.size.y, s.z);
-            b = quad.bounds;
+            tr.localScale = new Vector3(s.x * rt.width / unitPx / Math.Abs(per1.x), s.y * rt.height / unitPx / Math.Abs(per1.y), s.z);
+            if (!UvSpan(quad, out at0, out per1)) { var b = quad.bounds; at0 = b.min; per1 = b.size; }
             var c = cam.transform.position;
-            tr.position += new Vector3(c.x - b.center.x, c.y - b.center.y, 0f);
+            tr.position += new Vector3(c.x - (at0.x + per1.x / 2f), c.y - (at0.y + per1.y / 2f), 0f);
+            fitNote = $"quad '{quad.name}' fitted: texture 0..1 now world x {at0.x:0.##}+{per1.x:0.##}, y {at0.y:0.##}+{per1.y:0.##} (before: scale {fittedScale}, at {fittedPos})";
         }
+
+        static string fitNote = "";
+
+        // The world point of texture coordinate (0, 0) on a quad's mesh and the world distance from 0 to 1 on each
+        // axis (signed), from its two corners farthest apart in texture coordinates; false when the mesh is not readable.
+        static bool UvSpan(Renderer quad, out Vector3 at0, out Vector3 per1)
+        {
+            at0 = per1 = Vector3.zero;
+            try
+            {
+                var mesh = quad.GetComponent<MeshFilter>()?.sharedMesh;
+                if (mesh == null || !mesh.isReadable) return false;
+                var v = mesh.vertices; var uv = mesh.uv;
+                if (v == null || uv == null || v.Length < 3 || uv.Length != v.Length) return false;
+                int lo = 0, hi = 0;
+                for (int i = 1; i < v.Length; i++)
+                {
+                    if (uv[i].x + uv[i].y < uv[lo].x + uv[lo].y) lo = i;
+                    if (uv[i].x + uv[i].y > uv[hi].x + uv[hi].y) hi = i;
+                }
+                Vector2 a = uv[lo], z = uv[hi];
+                if (Math.Abs(z.x - a.x) < 1e-4f || Math.Abs(z.y - a.y) < 1e-4f) return false;
+                var wa = quad.transform.TransformPoint(v[lo]);
+                var wz = quad.transform.TransformPoint(v[hi]);
+                float sx = (wz.x - wa.x) / (z.x - a.x), sy = (wz.y - wa.y) / (z.y - a.y);
+                per1 = new Vector3(sx, sy, 0f);
+                at0 = new Vector3(wa.x - a.x * sx, wa.y - a.y * sy, wa.z);
+                uvNote = $"mesh uv ({a.x:0.#####}, {a.y:0.#####})-({z.x:0.#####}, {z.y:0.#####})";
+                return true;
+            }
+            catch (Exception) { return false; }
+        }
+
+        static string uvNote = "";
 
         static void UnfitTarget()
         {
@@ -632,6 +674,7 @@ namespace BattleOptions
                     var b = r.bounds;
                     var lo = cam != null ? cam.WorldToScreenPoint(b.min) : Vector3.zero;
                     var hi = cam != null ? cam.WorldToScreenPoint(b.max) : Vector3.zero;
+                    parts.Add($"{fitNote}; {uvNote}");
                     parts.Add($"target drawn by renderer '{r.name}' (layer {r.gameObject.layer}, scale {r.transform.lossyScale}): world {b.min}-{b.max}, CameraBattle px ({lo.x:0.#}, {lo.y:0.#})-({hi.x:0.#}, {hi.y:0.#}), uv scale {r.sharedMaterial.mainTextureScale} offset {r.sharedMaterial.mainTextureOffset}");
                 }
                 foreach (var g in Object.FindObjectsOfType<UnityEngine.UI.RawImage>())
