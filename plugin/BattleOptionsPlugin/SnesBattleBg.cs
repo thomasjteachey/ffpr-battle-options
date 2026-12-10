@@ -220,7 +220,9 @@ namespace BattleOptions
 
         // An enemy of a party with a party-feet table (SnesPartyFeet) stands its feet where the SNES draws them, on the
         // SNES picture's floor: the offset moving the bottom-centre of its picture there. Front attacks and first
-        // strikes only: back attacks, pincers, side attacks and parties with no table keep the game's layout.
+        // strikes as listed; back attacks mirrored left to right (the SNES draws a back attack as the front formation
+        // flipped: feet x -> 256 - x, the picture itself unflipped). Pincers, side attacks and parties with no table
+        // keep the game's layout.
         static Feet SnesFeetOffset(BattleSpriteEntity actor, out Vector3 offset)
         {
             offset = Vector3.zero;
@@ -228,7 +230,8 @@ namespace BattleOptions
             if (!wholePicture || actor.TryCast<BattleEnemyEntity>() == null) return Feet.NotListed;
             var battle = BattlePlugManager.Instance();
             var state = battle?.BattlePopPlug?.GetResult();
-            if (state != BattlePopPlug.PreeMptiveState.Normal && state != BattlePopPlug.PreeMptiveState.PreeMptive)
+            bool back = state == BattlePopPlug.PreeMptiveState.BackAttack;
+            if (state != BattlePopPlug.PreeMptiveState.Normal && state != BattlePopPlug.PreeMptiveState.PreeMptive && !back)
                 return Feet.NotListed;
             var party = battle.InstantiateManager?.battleEnemyInstanceData?.monsterParty;
             if (party == null || party.Id <= 0) party = battle.MonsterParty;
@@ -244,14 +247,15 @@ namespace BattleOptions
                 6 => party.Monster6, 7 => party.Monster7, 8 => party.Monster8, 9 => party.Monster9, _ => 0,
             };
             if (monster <= 0 || !SnesPartyFeet.TryGet(party.Id, slot, monster, out var x, out var y)) return Feet.NotListed;
+            if (back) x = 256f - x;
             var body = actor.CharacterSR?.MeshRenderer;
             if (body == null || !body.enabled || body.bounds.size.y <= 0f) return Feet.NotReady;
             var b = body.bounds;
             var feet = new Vector3(b.center.x, b.min.y, b.center.z);
             if (!ScreenPoint(x, y, feet, out var target)) return Feet.NotListed;
             offset = new Vector3(target.x - feet.x, target.y - feet.y, 0f);
-            lastPlaced = $"party {party.Id} slot {slot} monster {monster}: SNES ({x:0.#}, {y:0.#}), feet {feet:F1} -> {target:F1}; {lastMapping}";
-            Kit.Info($"[snes feet] party {party.Id} slot {slot}: SNES ({x:0.#}, {y:0.#}), moved {offset.x:F1}, {offset.y:F1}");
+            lastPlaced = $"party {party.Id} slot {slot} monster {monster}{(back ? " (back attack)" : "")}: SNES ({x:0.#}, {y:0.#}), feet {feet:F1} -> {target:F1}; {lastMapping}";
+            Kit.Info($"[snes feet] party {party.Id} slot {slot}{(back ? " back attack" : "")}: SNES ({x:0.#}, {y:0.#}), moved {offset.x:F1}, {offset.y:F1}");
             return Feet.Placed;
 #else
             return Feet.NotListed;

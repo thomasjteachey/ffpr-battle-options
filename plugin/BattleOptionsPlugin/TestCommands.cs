@@ -31,6 +31,7 @@ namespace BattleOptions
     //   bo walk <frames>       record the field player's position for that many frames; bo walk: the record
     //   bo walkfix <on|off>    smooth walking off/on for this run (a before/after; players always have it)
     //   bo snesbg <enable|disable>  toggle the SNES battle background
+    //   bo opening [normal|back|first|pincer|side|off]  FF VI: the next battles' encounter type (headless test runs only)
     //   bo snesbg step [start|path] observe the next FFVI action step or check its native destination
     static class TestCommands
     {
@@ -51,6 +52,35 @@ namespace BattleOptions
             PrKit.Ff6.HarnessStory.Register();   // story join/leave: a test's party (Mog walking, 2026-12-03)
 #endif
         }
+
+#if FF6_BUILD
+        // bo opening: forces the encounter type of the battles that follow, through the kit's BattleOpening (headless
+        // test runs only: a back attack can't be had on demand otherwise). Battle flag 27 still forces a side attack.
+        static Last.Battle.BattlePopPlug.PreeMptiveState? forcedOpening;
+        static bool openingRegistered;
+
+        static string Opening(string which)
+        {
+            if (which == null) return $"opening {(forcedOpening?.ToString() ?? "the game's roll")}; last decided by {PrKit.Ff6.BattleOpening.TypeDecidedBy}";
+            if (!TestRun.Headless) return "error: bo opening is for headless test runs";
+            Last.Battle.BattlePopPlug.PreeMptiveState? type = which switch
+            {
+                "normal" => Last.Battle.BattlePopPlug.PreeMptiveState.Normal,
+                "back" => Last.Battle.BattlePopPlug.PreeMptiveState.BackAttack,
+                "first" => Last.Battle.BattlePopPlug.PreeMptiveState.PreeMptive,
+                "pincer" => Last.Battle.BattlePopPlug.PreeMptiveState.EnemySideAttack,
+                "side" => Last.Battle.BattlePopPlug.PreeMptiveState.SideAttack,
+                "off" => null,
+                _ => Last.Battle.BattlePopPlug.PreeMptiveState.Non,
+            };
+            if (type == Last.Battle.BattlePopPlug.PreeMptiveState.Non) return "error: bo opening normal|back|first|pincer|side|off";
+            if (!openingRegistered)
+                openingRegistered = PrKit.Ff6.BattleOpening.RegisterType(new HarmonyLib.Harmony(Plugin.Guid + ".opening"), "bo opening (test)", _ => forcedOpening, priority: 1000);
+            if (!openingRegistered) return "error: the opening hook is not installed";
+            forcedOpening = type;
+            return $"opening {(type?.ToString() ?? "the game's roll")} for the battles that follow";
+        }
+#endif
 
         static string Run(string[] args)
         {
@@ -361,6 +391,7 @@ namespace BattleOptions
                 }
                 if (args.Length >= 2 && args[0] == "find") return Find(string.Join(" ", args, 1, args.Length - 1));
 #if FF6_BUILD
+                if (args.Length >= 1 && args[0] == "opening") return Opening(args.Length > 1 ? args[1] : null);
                 if (args.Length >= 1 && args[0] == "blitzbar") return BlitzBar(args.Length >= 2 && args[1] == "fill");
 #endif
                 if (args.Length >= 1 && args[0] == "layout")
