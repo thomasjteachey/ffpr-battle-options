@@ -25,6 +25,11 @@ namespace BattleOptions
         internal const string BattleAddress = "Assets/GameAssets/Serial/Res/Chara/Battle/{0}/{1}";
         internal const string FaceAddress = "Assets/GameAssets/Serial/Res/Chara/Face/{0}/Default_00";
         const int MonInfo = 0x127000, MonPal = 0x127820, MonGfx = 0x297000, MonComp8 = 0x12A820, MonComp16 = 0x12A822;
+        // Poison, Zombie and Berserk: C1/2F0B writes a pair of colours from C2/E3AE (4 bytes a status, in this
+        // order) into a body's palette slots 6 and 7, the skin's light and dark shades.
+        internal const string SkinFile = "skin.json";
+        const int StatusSkin = 0x2E3AE, SkinLight = 6, SkinDark = 7;
+        static readonly string[] StatusSkinGroups = { "poison", "zombie", "bersak" };   // the PR's skin_color groups
         static readonly int[][] PortraitTiles =
         {
             new[] { 0, 1, 2, 3, 8 }, new[] { 16, 17, 18, 19, 9 }, new[] { 4, 5, 6, 7, 10 },
@@ -206,8 +211,28 @@ namespace BattleOptions
                 }
             var art = new SortedDictionary<string, object>(StringComparer.Ordinal) { ["sprites"] = sprites, ["atlases"] = atlases };
             File.WriteAllText(Path.Combine(folder, "art.json"), JsonSerializer.Serialize(art));
+            File.WriteAllText(Path.Combine(folder, SkinFile), JsonSerializer.Serialize(Skin(rom, data)));
             return res;
         }
+
+        // skin.json: each battle group's two skin shades and each status's two colours, as "rrggbb" the way the PNGs
+        // draw them. The PR recolours a body with a shader that swaps listed colours (SnesSkin.cs).
+        internal static SortedDictionary<string, object> Skin(byte[] rom, JsonElement data)
+        {
+            var groups = new SortedDictionary<string, string[]>(StringComparer.Ordinal);
+            foreach (var g in Sorted(data.GetProperty("battle")))
+            {
+                var pal = Palette(rom, g.Value.GetProperty("pal").GetInt32(), 16);
+                groups[g.Name] = new[] { Hex(pal[SkinLight]), Hex(pal[SkinDark]) };
+            }
+            var status = new SortedDictionary<string, string[]>(StringComparer.Ordinal);
+            var pairs = Palette(rom, StatusSkin, 2 * StatusSkinGroups.Length);
+            for (int i = 0; i < StatusSkinGroups.Length; i++)
+                status[StatusSkinGroups[i]] = new[] { Hex(pairs[2 * i]), Hex(pairs[2 * i + 1]) };
+            return new SortedDictionary<string, object>(StringComparer.Ordinal) { ["groups"] = groups, ["status"] = status };
+        }
+
+        static string Hex(byte[] rgb) => $"{rgb[0]:x2}{rgb[1]:x2}{rgb[2]:x2}";
 
         // preload: a sprite address (battle frame, portrait, monster) goes into the game's completeAssetDic when the layer
         // comes on: the battle reads them from that cache without asking CheckCompleteAsset (2026-11-29, headless: no

@@ -27,6 +27,7 @@ namespace BattleOptions
         internal static string BattleArtFolder => folder;
         static Task<string> building;
         static bool partyApplied, enemyApplied, externalPartyApplied, externalEnemyApplied;
+        static string skinApplied;
         internal static bool PartyShown => !GameFeatures.HasNesArt && (partyApplied || externalPartyApplied);   // SnesWalkCycle
 
         internal static string Dir => Path.Combine(Game.BepInExDir, "BattleOptions");
@@ -77,6 +78,9 @@ namespace BattleOptions
             TilesOffered = SnesMaps.Offered(folder);
             var fieldAtlasPrefix = $"MO_FF{(int)Game.Current}_";
             ArtSwap.Install(h, name => name.StartsWith(fieldAtlasPrefix, StringComparison.OrdinalIgnoreCase));
+#if FF6_BUILD
+            SnesSkin.Install(h);
+#endif
             if (TilesOffered) SnesMaps.Install(h);
             if (BackgroundsOffered) SnesBattleBg.Install(h);
             Status = bundled ? "bundled art" : "external art";
@@ -131,6 +135,11 @@ namespace BattleOptions
                     externalParty ? ExternalSnesArt.Folder(partyRoot, "party") : null)}");
                 externalPartyApplied = externalParty;
             }
+#if FF6_BUILD
+            // Status skin colours follow the bodies drawn: our art's palettes, not an imported pack's.
+            string skinFolder = party && !externalParty ? folder : null;
+            if (skinFolder != skinApplied) { SnesSkin.Use(skinFolder); skinApplied = skinFolder; }
+#endif
             if (enemies != enemyApplied)
             {
                 Kit.Info($"[snes art] enemies: {ArtSwap.SetLayer(EnemyLayer, enemies ? folder : null, IncludeEnemy,
