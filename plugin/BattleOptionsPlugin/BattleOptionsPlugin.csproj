@@ -17,6 +17,8 @@
   <!-- SNES Graphics' map (tools/snes_art.py: ROM offsets and pose numbers, no game data), read by SnesArt.cs -->
   <ItemGroup>
     <EmbeddedResource Include="snes_art.json" LogicalName="snes_art.json" />
+    <!-- the game's own parties' SNES feet (the kit's tools/snes_party_feet.py: SNES coordinates only), read by SnesPartyFeet.cs -->
+    <EmbeddedResource Include="snes_party_feet_ff6.json" LogicalName="BattleOptions.snes_party_feet_ff6.json" />
     <EmbeddedResource Include="Portraits\*.png" LogicalName="BattleOptions.Portraits.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Shaders\pixel-crt.bundle" LogicalName="BattleOptions.Shaders.pixel-crt.bundle" />
     <EmbeddedResource Include="Fonts\*.bundle;Fonts\*-OFL.txt;Fonts\*-source.zip" LogicalName="BattleOptions.Fonts.%(Filename)%(Extension)" />
