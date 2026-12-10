@@ -37,6 +37,7 @@ namespace BattleOptions
         internal const int InterfaceStyleType = 7114;
         internal const int CrtFilterType = 7115;
         internal const int FlashesType = 7117;
+        internal const int AutoSpeedType = 7118;
         internal const int ExtraOptionsType = 7120;   // the main list's row that opens the Extra Options page
         internal const int FontStyleType = (int)ConfigCommandType.SwitchFont;
         internal const int EnemyMpType = 7109;
@@ -92,9 +93,10 @@ namespace BattleOptions
             (InterfaceStyleType, () => null, Words.InterfaceStyleName, Words.InterfaceStyleHelp, () => true),
             (CrtFilterType, () => Settings.CrtFilter, Words.CrtFilterName, Words.CrtFilterHelp, () => GameFeatures.HasCrtFilter),
             (FlashesType, () => null, Words.FlashesName, Words.FlashesHelp, () => true),
+            (AutoSpeedType, () => null, Words.AutoSpeedName, Words.AutoSpeedHelp, () => PrKit.AutoBattleSpeed.Hooked),
         };
 
-        static bool Ours(int type) => (type >= CastBarsType && type <= CrtFilterType) || type == FlashesType;
+        static bool Ours(int type) => (type >= CastBarsType && type <= CrtFilterType) || type == FlashesType || type == AutoSpeedType;
 
         static int OurRow(int type)
         {
@@ -149,6 +151,7 @@ namespace BattleOptions
                     SnesBackgroundsType => Settings.SnesBackgroundMode.Definition.Key,
                     InterfaceStyleType => Settings.InterfaceStyle.Definition.Key,
                     FlashesType => Settings.Flashes.Definition.Key,
+                    AutoSpeedType => Settings.AutoSpeed.Definition.Key,
                     _ => r.Entry().Definition.Key,
                 }));
             var page = new Page();
@@ -424,6 +427,15 @@ namespace BattleOptions
                     __0.targetIndex = index >= 0 && index < names.Count ? index : 0;
                     __0.SetArrowChangeText(names[__0.targetIndex]);
                 }
+                else if (t == AutoSpeedType)
+                {
+                    var names = __0.NameList;
+                    if (names == null) return;
+                    names.Clear();
+                    foreach (string name in Words.AutoSpeedChoices) names.Add(name);
+                    __0.targetIndex = Words.AutoSpeedIndex(Settings.AutoSpeed.Value);
+                    __0.SetArrowChangeText(names[__0.targetIndex]);
+                }
                 else if (Ours(t)) OnOff(__0, OurRows[OurRow(t)].Entry().Value);
             }
             catch (Exception e) { Hooks.WarnOnce("config.names", e); }
@@ -560,6 +572,12 @@ namespace BattleOptions
                     int index = __0.targetIndex;
                     if (index >= 0 && index < Words.FlashesChoices.Length)
                         Settings.Set(Settings.Flashes, (PrKit.FlashLimiter.Level)index);
+                }
+                else if (t == AutoSpeedType)
+                {
+                    int index = __0.targetIndex;
+                    if (index >= 0 && index < Words.AutoSpeedValues.Length)
+                        Settings.Set(Settings.AutoSpeed, Words.AutoSpeedValues[index]);
                 }
                 else if (Ours(t)) Settings.Set(OurRows[OurRow(t)].Entry(), __0.targetIndex == 1);
             }

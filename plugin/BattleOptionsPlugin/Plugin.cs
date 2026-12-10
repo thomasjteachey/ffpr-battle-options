@@ -26,7 +26,7 @@ namespace BattleOptions
     public class Plugin : BasePlugin
     {
         public const string Guid = "prmod.battleoptions";
-        public const string Version = "0.4.87";
+        public const string Version = "0.4.88";
         internal static FeatureHost Features;
 
         public override void Load()
@@ -84,6 +84,9 @@ namespace BattleOptions
             // Reduce Flashes: the kit's flash limiter (PrKit/FlashLimiter.cs) at the setting's level
             PrKit.FlashLimiter.Current = () => Settings.Flashes?.Value ?? PrKit.FlashLimiter.Level.Off;
             PrKit.FlashLimiter.Apply(harmony, "[bo]");
+            // Auto-Battle Speed: the kit's auto-battle time scale (PrKit/AutoBattleSpeed.cs) at the setting's multiplier
+            PrKit.AutoBattleSpeed.Current = () => Settings.AutoSpeed?.Value ?? PrKit.AutoBattleSpeed.GameMultiplier;
+            PrKit.AutoBattleSpeed.Apply(harmony, "[bo]");
             if (TestRun.Running)
             {
                 if (TestRun.Settings.ContainsKey("savesandbox"))
@@ -96,7 +99,7 @@ namespace BattleOptions
             Lap("hooks");
             AddComponent<BattleOptionsRunner>();
             Lap("runner");
-            Kit.Info($"[settings] {Game.Describe()}, art {GameFeatures.ArtSystem}, ATB {GameFeatures.HasAtb}, Enemy HP {Settings.EnemyHp.Value}, Enemy MP {Settings.EnemyMp.Value}, Status {Settings.EnemyStatus.Value}, Interface Style {Settings.InterfaceStyle.Value}, Reduce Flashes {Settings.Flashes.Value}");
+            Kit.Info($"[settings] {Game.Describe()}, art {GameFeatures.ArtSystem}, ATB {GameFeatures.HasAtb}, Enemy HP {Settings.EnemyHp.Value}, Enemy MP {Settings.EnemyMp.Value}, Status {Settings.EnemyStatus.Value}, Interface Style {Settings.InterfaceStyle.Value}, Reduce Flashes {Settings.Flashes.Value}, Auto-Battle Speed {Settings.AutoSpeed.Value}x");
             Kit.Info($"[load] {clock.Elapsed.TotalSeconds:0.00} s (ms: {string.Join(", ", laps)})");
         }
     }
