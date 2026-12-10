@@ -11,7 +11,7 @@ using UnityEngine.U2D;
 namespace PrKit
 {
     // Art served from a folder instead of the game's bundles, swapped live (no restart, no Magicite
-    // files): a randomizer seed's character sprites, portraits and monster images (Beyond Chaos'
+    // files): a randomizer seed's character sprites, portraits and monster images (a mod's
     // makeover and remonsterate, 2026-11-20). Magicite can't do that: it only maps files present at
     // its start, and keeps the sprites of the atlases it builds for good.
     //
@@ -80,7 +80,7 @@ namespace PrKit
         static readonly Dictionary<IntPtr, (UnityEngine.UI.Image Image, string Address)> watched = new Dictionary<IntPtr, (UnityEngine.UI.Image, string)>();
         static float swapUntil = -1f;
         public static int Swapped;
-        public static int CorrectedAssignments;
+        static int correctedAssignments;
         sealed class Layer
         {
             public string Name, Folder;
@@ -107,8 +107,9 @@ namespace PrKit
                 postfix: liveAtlas == null ? null : nameof(GetSpritePost), args: new[] { typeof(string) });
             Hooks.Patch(h, typeof(SpriteAtlas), "GetSprites", typeof(ArtSwap), postfix: nameof(GetSpritesPost),
                 args: new[] { typeof(Il2CppReferenceArray<Sprite>) });
-            Hooks.Patch(h, AccessTools.PropertySetter(typeof(SpriteRenderer), nameof(SpriteRenderer.sprite)),
-                typeof(ArtSwap), prefix: nameof(SpriteRendererSetPre));
+            if (liveAtlas != null)
+                Hooks.Patch(h, AccessTools.PropertySetter(typeof(SpriteRenderer), nameof(SpriteRenderer.sprite)),
+                    typeof(ArtSwap), prefix: nameof(SpriteRendererSetPre));
             Hooks.Patch(h, typeof(UnityEngine.UI.Image), "OnEnable", typeof(ArtSwap), postfix: nameof(ImageEnablePost));
             if (newGroupNames.Count > 0) InstallGroupHooks();
         }
@@ -406,7 +407,7 @@ namespace PrKit
                     var replacement = Replacement(__0);
                     if (replacement is null) return;
                     __0 = replacement;
-                    CorrectedAssignments++;
+                    correctedAssignments++;
                 }
             }
             catch (Exception ex) { Hooks.WarnOnce("art sprite assignment", ex); }
@@ -485,7 +486,7 @@ namespace PrKit
                 }
                 return $"screen: {images} images ({imagesOurs} made here, {empty} empty; watched empty [{string.Join(", ", emptyNames)}]), " +
                        $"{renderers} sprite renderers ({renderersOurs} made here, {copied} atlas copies); {reloading.Count} addresses loading again, " +
-                       $"{watched.Count} images watched, {Swapped} swapped, {CorrectedAssignments} assignments corrected, swapping {(swapUntil > 0 ? "on" : "off")}";
+                       $"{watched.Count} images watched, {Swapped} swapped, {correctedAssignments} assignments corrected, swapping {(swapUntil > 0 ? "on" : "off")}";
             }
         }
 
@@ -551,13 +552,13 @@ namespace PrKit
         }
 
         // A new group's atlas has to be in completeAssetDic BEFORE a room asks for it (2026-11-26, decompiled in
-        // tools/decomp/ted_newgroups*, patterns pr/tools/ghidra/ted_newgroups*.txt). The field loads an NPC group through
+        // a mod's decomp notes and Ghidra patterns). The field loads an NPC group through
         // MapManager.LoadCharaEntityAnimationStructure -> FieldCharacterLoader: RequestLoadAssetBundle<object>(group, key)
         // -> LoadAssetBundle<object>(address), which asks Addressables for any address not already in completeAssetDic
         // (the new atlas address is in no bundle), and the load is "done" once ResourceManager.CheckLoadAssetCompleted
         // (group, key) / CheckGroupLoadAssetCompleted(group) find the address in completeAssetDic: both look there
         // directly, never through CheckCompleteAsset (the only method hooked before), so NewAtlas was never asked and a
-        // room placing a new group never finished loading (T-Edition's ted-final / ted-newgroups-1, 2026-11-25).
+        // room placing a new group never finished loading (2026-11-25).
         // So: `like`'s atlas is requested as soon as the game can load (Addressables up) and the renamed copy goes into
         // completeAssetDic once it's there (EnsureNewAtlases: from every asset check and from the two completion checks,
         // hooked here); unloading a new group (DestroyGroupAsset) is skipped, and so is destroying the copy's address

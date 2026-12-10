@@ -135,9 +135,11 @@ namespace BattleOptions
         static bool feetPending, feetGiveUp;
         static int snesFeetPlaced, feetTries;
 
-        // FF VI's SNES picture is drawn whole, one texel a SNES pixel: the size the SNES sprites are drawn at (the
-        // bundled pictures come staged 1.125 times bigger, SnesArtBuild.StageBackground: undone here, exactly), its
-        // bottom line against the top of the battle window as on the SNES, black around it. On the CRT Filter's grid
+        // An SNES picture (FF IV, V and VI) is drawn whole, one texel a SNES pixel: the size the SNES sprites are drawn
+        // at (all three PRs: the battle camera and the backdrop's draw a unit a battle pixel, the SNES monster art is a
+        // unit a pixel; the bundled pictures come staged 1.125 times bigger, SnesArtBuild.StageBackground and
+        // tools/snes_art_45.py: undone here, exactly), the line the SNES window starts on against the top of the PR's
+        // battle window, black around it. On the CRT Filter's grid
         // (PixelCrt: the largest whole scale that fits, under such a picture) every SNES pixel is then k by k screen
         // pixels, and every monster stands on its SNES line.
         internal static bool WholePicture => Showing && wholePicture;
@@ -146,15 +148,25 @@ namespace BattleOptions
         static readonly Dictionary<string, Color32[]> natives = new Dictionary<string, Color32[]>(StringComparer.OrdinalIgnoreCase);
         static int pictureTop;          // the texture row (from its top) of the picture's line 0
         static float windowRow;         // the battle window's top edge in the battle picture's rows (from its top)
-        // The battle window's top edge, from the screen's top, as a fraction of its height (500 of 720 lines)
-        const float WindowTop = 25f / 36f;
+        // Each game's picture: its SNES lines; the picture line at the top edge of the SNES battle window (the SNES
+        // shows picture line r on screen line r - 1 in all three; measured 12-10 with tools/snes_harness.py: the
+        // window's frame starts on screen line 151 in FF VI, 140 in FF IV, which hides the picture's last 3 lines, and
+        // 160 in FF V); and the top edge of the PR's battle window, from the screen's top, as a fraction of its height
+        // (FF VI 500 of 720 lines, FF IV 1007 of 1440, FF V 532 of 720).
+        static (int Lines, int WindowLine, float WindowTop) Layout => Game.Current switch
+        {
+            PrGame.FF4 => (144, 141, 1007f / 1440f),
+            PrGame.FF5 => (160, 161, 133f / 180f),
+            _ => (SnesArtBuild.BgLines, SnesArtBuild.BgLines, 25f / 36f),
+        };
+        static float WindowTop => Layout.WindowTop;
         const int PictureLeft = (SnesArtBuild.BackgroundWidth - 256) / 2;
 
         // The native 256-pixel picture (rows from the top) out of a staged one (Unity's rows, from the bottom): a
         // nearest-pixel stretch by 1.125 keeps every native pixel whole.
-        static Color32[] Unstage(Color32[] staged)
+        static Color32[] Unstage(Color32[] staged, int lines)
         {
-            const int w = SnesArtBuild.BackgroundWidth, h = SnesArtBuild.BackgroundHeight, lines = SnesArtBuild.BgLines;
+            const int w = SnesArtBuild.BackgroundWidth, h = SnesArtBuild.BackgroundHeight;
             const int sw = SnesArtBuild.StageWidth, x0 = (w - sw) / 2;
             int fittedH = (int)Math.Round(lines * (double)sw / 256);
             var native = new Color32[256 * lines];
@@ -199,28 +211,117 @@ namespace BattleOptions
             return true;
         }
 
-        // Draws the native picture into wholeTex with its bottom on the battle window's top edge.
+        static Transform fitted;
+        static Vector3 fittedScale, fittedPos;
+
+        // The battle camera shows the backdrop camera's target on a quad. FF VI's quad is the target's own size in
+        // battle pixels; FF IV and V draw a 512 x 256 target on a 564 x 257 quad (1.1 times as wide). A whole picture
+        // wants one texel to a battle pixel, so while it shows the quad is the target's size, centred on the battle
+        // camera (what BattlePoint assumes). Off puts it back.
+        static void FitTarget()
+        {
+            var cam = CameraNamed("CameraBattle");
+            var rt = CameraNamed("CameraBattlebackGround")?.targetTexture;
+            if (rt == null || cam == null || !cam.orthographic || cam.orthographicSize <= 0f) return;
+            Renderer quad = null;
+            foreach (var r in Object.FindObjectsOfType<Renderer>())
+            {
+                var t = r?.sharedMaterial?.mainTexture;
+                if (t != null && t.Pointer == rt.Pointer) { quad = r; break; }
+            }
+            if (quad == null) return;
+            var tr = quad.transform;
+            if (fitted == null || fitted.Pointer != tr.Pointer) { UnfitTarget(); fitted = tr; fittedScale = tr.localScale; fittedPos = tr.position; }
+            float unitPx = cam.pixelHeight / (2f * cam.orthographicSize);   // battle pixels a world unit
+            if (unitPx <= 0f) return;
+            // where the target's edges (texture coordinates 0 and 1) fall in the world: from the quad's mesh, whose
+            // coordinates may stop short of the edges (FF IV and V: half a texel in, which dropped a row mid-picture)
+            if (!UvSpan(quad, out var at0, out var per1))
+            {
+                var b = quad.bounds;
+                at0 = b.min; per1 = b.size;
+            }
+            if (Math.Abs(per1.x) < 1e-3f || Math.Abs(per1.y) < 1e-3f) return;
+            var s = tr.localScale;
+            tr.localScale = new Vector3(s.x * rt.width / unitPx / Math.Abs(per1.x), s.y * rt.height / unitPx / Math.Abs(per1.y), s.z);
+            if (!UvSpan(quad, out at0, out per1)) { var b = quad.bounds; at0 = b.min; per1 = b.size; }
+            var c = cam.transform.position;
+            tr.position += new Vector3(c.x - (at0.x + per1.x / 2f), c.y - (at0.y + per1.y / 2f), 0f);
+            fitNote = $"quad '{quad.name}' fitted: texture 0..1 now world x {at0.x:0.##}+{per1.x:0.##}, y {at0.y:0.##}+{per1.y:0.##} (before: scale {fittedScale}, at {fittedPos})";
+        }
+
+        static string fitNote = "";
+
+        // The world point of texture coordinate (0, 0) on a quad's mesh and the world distance from 0 to 1 on each
+        // axis (signed), from its two corners farthest apart in texture coordinates; false when the mesh is not readable.
+        static bool UvSpan(Renderer quad, out Vector3 at0, out Vector3 per1)
+        {
+            at0 = per1 = Vector3.zero;
+            try
+            {
+                var mesh = quad.GetComponent<MeshFilter>()?.sharedMesh;
+                if (mesh == null || !mesh.isReadable) return false;
+                var v = mesh.vertices; var uv = mesh.uv;
+                if (v == null || uv == null || v.Length < 3 || uv.Length != v.Length) return false;
+                int lo = 0, hi = 0;
+                for (int i = 1; i < v.Length; i++)
+                {
+                    if (uv[i].x + uv[i].y < uv[lo].x + uv[lo].y) lo = i;
+                    if (uv[i].x + uv[i].y > uv[hi].x + uv[hi].y) hi = i;
+                }
+                Vector2 a = uv[lo], z = uv[hi];
+                if (Math.Abs(z.x - a.x) < 1e-4f || Math.Abs(z.y - a.y) < 1e-4f) return false;
+                var wa = quad.transform.TransformPoint(v[lo]);
+                var wz = quad.transform.TransformPoint(v[hi]);
+                float sx = (wz.x - wa.x) / (z.x - a.x), sy = (wz.y - wa.y) / (z.y - a.y);
+                per1 = new Vector3(sx, sy, 0f);
+                at0 = new Vector3(wa.x - a.x * sx, wa.y - a.y * sy, wa.z);
+                uvNote = $"mesh uv ({a.x:0.#####}, {a.y:0.#####})-({z.x:0.#####}, {z.y:0.#####})";
+                return true;
+            }
+            catch (Exception) { return false; }
+        }
+
+        static string uvNote = "";
+
+        static void UnfitTarget()
+        {
+            try { if (fitted != null) { fitted.localScale = fittedScale; fitted.position = fittedPos; } }
+            catch (Exception) { }   // gone with its battle
+            fitted = null;
+        }
+
+        // Draws the native picture into wholeTex with its SNES window line on the battle window's top edge.
         static void DrawWhole(Color32[] picture)
         {
+            FitTarget();
             var battle = BattleSize();
             int lines = battle.y, sh = Math.Max(16, Screen.height);
             windowRow = PixelCrt.PredictBattleGrid(lines, out int k, out float topRows) ? (WindowTop * sh - topRows) / k : WindowTop * lines;
-            const int h = SnesArtBuild.BackgroundHeight, n = SnesArtBuild.BgLines;
+            const int h = SnesArtBuild.BackgroundHeight;
+            var (n, windowLine, _) = Layout;
+            n = Math.Min(n, picture.Length / 256);
             pictureTop = (h - n) / 2;
             if (BattlePoint(PictureLeft, 0f, battle, out var top))
-                // the texture row at the window's edge (whole battle rows), less the picture's lines
-                pictureTop = Mathf.Clamp(Mathf.RoundToInt(Mathf.Floor(windowRow + 0.01f) - top.y) - n, 0, h - n);
+                // the texture row at the window's edge (whole battle rows), less the picture lines above it
+                pictureTop = Mathf.Clamp(Mathf.RoundToInt(Mathf.Floor(windowRow + 0.01f) - top.y) - windowLine, 0, h - n);
             var px = new Color32[SnesArtBuild.BackgroundWidth * h];
             for (int i = 0; i < px.Length; i++) px[i] = new Color32(0, 0, 0, 255);
             for (int y = 0; y < n; y++)
                 Array.Copy(picture, y * 256, px, (h - 1 - (pictureTop + y)) * SnesArtBuild.BackgroundWidth + PictureLeft, 256);
+            // a window line past the picture (FF V): the SNES shows its tilemap's next row there, which repeats the
+            // row above (FF V picture 1: screen line 159 = picture line 152), so those lines copy the lines 8 above
+            for (int y = n; y < windowLine && pictureTop + y < h && y >= 8; y++)
+                Array.Copy(picture, (y - 8) * 256, px, (h - 1 - (pictureTop + y)) * SnesArtBuild.BackgroundWidth + PictureLeft, 256);
             wholeTex.SetPixels32(px);
             wholeTex.Apply(false, false);
         }
 
         // An enemy of a party with a party-feet table (SnesPartyFeet) stands its feet where the SNES draws them, on the
         // SNES picture's floor: the offset moving the bottom-centre of its picture there. Front attacks and first
-        // strikes only: back attacks, pincers, side attacks and parties with no table keep the game's layout.
+        // strikes as listed; back attacks mirrored left to right (the SNES draws a back attack as the front formation
+        // flipped: feet x -> 256 - x, the picture itself unflipped). Pincers, side attacks and parties with no table
+        // keep the game's layout.
         static Feet SnesFeetOffset(BattleSpriteEntity actor, out Vector3 offset)
         {
             offset = Vector3.zero;
@@ -228,7 +329,8 @@ namespace BattleOptions
             if (!wholePicture || actor.TryCast<BattleEnemyEntity>() == null) return Feet.NotListed;
             var battle = BattlePlugManager.Instance();
             var state = battle?.BattlePopPlug?.GetResult();
-            if (state != BattlePopPlug.PreeMptiveState.Normal && state != BattlePopPlug.PreeMptiveState.PreeMptive)
+            bool back = state == BattlePopPlug.PreeMptiveState.BackAttack;
+            if (state != BattlePopPlug.PreeMptiveState.Normal && state != BattlePopPlug.PreeMptiveState.PreeMptive && !back)
                 return Feet.NotListed;
             var party = battle.InstantiateManager?.battleEnemyInstanceData?.monsterParty;
             if (party == null || party.Id <= 0) party = battle.MonsterParty;
@@ -244,14 +346,15 @@ namespace BattleOptions
                 6 => party.Monster6, 7 => party.Monster7, 8 => party.Monster8, 9 => party.Monster9, _ => 0,
             };
             if (monster <= 0 || !SnesPartyFeet.TryGet(party.Id, slot, monster, out var x, out var y)) return Feet.NotListed;
+            if (back) x = 256f - x;
             var body = actor.CharacterSR?.MeshRenderer;
             if (body == null || !body.enabled || body.bounds.size.y <= 0f) return Feet.NotReady;
             var b = body.bounds;
             var feet = new Vector3(b.center.x, b.min.y, b.center.z);
             if (!ScreenPoint(x, y, feet, out var target)) return Feet.NotListed;
             offset = new Vector3(target.x - feet.x, target.y - feet.y, 0f);
-            lastPlaced = $"party {party.Id} slot {slot} monster {monster}: SNES ({x:0.#}, {y:0.#}), feet {feet:F1} -> {target:F1}; {lastMapping}";
-            Kit.Info($"[snes feet] party {party.Id} slot {slot}: SNES ({x:0.#}, {y:0.#}), moved {offset.x:F1}, {offset.y:F1}");
+            lastPlaced = $"party {party.Id} slot {slot} monster {monster}{(back ? " (back attack)" : "")}: SNES ({x:0.#}, {y:0.#}), feet {feet:F1} -> {target:F1}; {lastMapping}";
+            Kit.Info($"[snes feet] party {party.Id} slot {slot}{(back ? " back attack" : "")}: SNES ({x:0.#}, {y:0.#}), moved {offset.x:F1}, {offset.y:F1}");
             return Feet.Placed;
 #else
             return Feet.NotListed;
@@ -371,12 +474,12 @@ namespace BattleOptions
                     textures[file] = tex;
                 }
                 if (!scrollingSky && GameFeatures.HasSnesArt && tex.height != 256) throw new InvalidDataException("bad background frame");
-                bool whole = !scrollingSky && Game.Current == PrGame.FF6 &&
+                bool whole = !scrollingSky && (Game.Current == PrGame.FF4 || Game.Current == PrGame.FF5 || Game.Current == PrGame.FF6) &&
                     tex.width == SnesArtBuild.BackgroundWidth && tex.height == SnesArtBuild.BackgroundHeight;
                 Color32[] picture = null;
                 if (whole)
                 {
-                    if (!natives.TryGetValue(file, out picture)) natives[file] = picture = Unstage(tex.GetPixels32());
+                    if (!natives.TryGetValue(file, out picture)) natives[file] = picture = Unstage(tex.GetPixels32(), Layout.Lines);
                     if (wholeTex == null)
                         wholeTex = new Texture2D(SnesArtBuild.BackgroundWidth, SnesArtBuild.BackgroundHeight, TextureFormat.RGBA32, false)
                         { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp, name = "snes picture 1:1", hideFlags = HideFlags.HideAndDontSave };
@@ -442,6 +545,7 @@ namespace BattleOptions
             layout.Clear();
             feetPending = wholePicture = camerasPending = false;
             wholeSource = null;
+            UnfitTarget();
             if (renderer != null && renderer.sprite == replacement) renderer.sprite = original;
             if (replacement != null) ClearBattleTargets();
             if (replacement != null) Object.Destroy(replacement);
@@ -540,6 +644,65 @@ namespace BattleOptions
             }
         }
 #endif
+
+        // How big things are drawn in the battle picture (its pixels): a texel of the shown backdrop (through
+        // BattlePoint), and each monster's sprite pixel (its body's on-screen size over its sprite's pixels, through
+        // CameraBattle). A whole picture wants both at 1.
+        internal static string DescribeScale()
+        {
+            var parts = new List<string>();
+            var battle = BattleSize();
+            parts.Add($"battle picture {battle.x}x{battle.y}; window top at {WindowTop * battle.y:0.#} of its rows");
+            foreach (var name in new[] { "CameraBattlebackGround", "CameraBattle" })
+            {
+                var c = CameraNamed(name);
+                parts.Add(c == null ? $"{name} none" : Describe(c) + (c.orthographic ? $", {(c.targetTexture != null ? c.targetTexture.height : c.pixelHeight) / (2f * c.orthographicSize):0.###} target px a unit" : ""));
+            }
+            if (renderer != null && replacement != null && BattlePoint(PictureLeft, 40f, battle, out var p0) && BattlePoint(PictureLeft + 200f, 140f, battle, out var p1))
+                parts.Add($"backdrop '{replacement.name}' {replacement.texture.width}x{replacement.texture.height} (whole {wholePicture}): a texel = {(p1.x - p0.x) / 200f:0.###} x {(p1.y - p0.y) / 100f:0.###} battle px; texture (112, 0) at ({p0.x - 0:0.#}, {p0.y - 40f * (p1.y - p0.y) / 100f:0.#})");
+            else
+                parts.Add($"backdrop: {(renderer == null ? "none replaced" : "no camera")}");
+            var cam = CameraNamed("CameraBattle");
+            var bgCam = CameraNamed("CameraBattlebackGround");
+            var rt = bgCam?.targetTexture;
+            if (rt != null)
+            {
+                foreach (var r in Object.FindObjectsOfType<Renderer>())
+                {
+                    var tex = r?.sharedMaterial?.mainTexture;
+                    if (tex == null || tex.Pointer != rt.Pointer) continue;
+                    var b = r.bounds;
+                    var lo = cam != null ? cam.WorldToScreenPoint(b.min) : Vector3.zero;
+                    var hi = cam != null ? cam.WorldToScreenPoint(b.max) : Vector3.zero;
+                    parts.Add($"{fitNote}; {uvNote}");
+                    parts.Add($"target drawn by renderer '{r.name}' (layer {r.gameObject.layer}, scale {r.transform.lossyScale}): world {b.min}-{b.max}, CameraBattle px ({lo.x:0.#}, {lo.y:0.#})-({hi.x:0.#}, {hi.y:0.#}), uv scale {r.sharedMaterial.mainTextureScale} offset {r.sharedMaterial.mainTextureOffset}");
+                }
+                foreach (var g in Object.FindObjectsOfType<UnityEngine.UI.RawImage>())
+                {
+                    if (g?.texture == null || g.texture.Pointer != rt.Pointer) continue;
+                    var corners = new Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<Vector3>(4);
+                    g.rectTransform.GetWorldCorners(corners);
+                    parts.Add($"target drawn by RawImage '{g.name}' rect {g.rectTransform.rect} uv {g.uvRect} corners {corners[0]}-{corners[2]} scale {g.rectTransform.lossyScale}");
+                }
+            }
+            int n = 0;
+            foreach (var e in Object.FindObjectsOfType<BattleSpriteEntity>())
+            {
+                var sr = e?.CharacterSR;
+                var r = sr?.MeshRenderer;
+                if (r == null || !r.enabled || cam == null) continue;
+                var b = r.bounds;
+                var lo = cam.WorldToViewportPoint(b.min);
+                var hi = cam.WorldToViewportPoint(b.max);
+                float w = Mathf.Abs(hi.x - lo.x) * battle.x, h = Mathf.Abs(hi.y - lo.y) * battle.y;
+                var sprite = r.GetComponent<SpriteRenderer>()?.sprite;
+                string px = sprite == null ? "" : $"; sprite '{sprite.name}' {sprite.rect.width}x{sprite.rect.height} px ppu {sprite.pixelsPerUnit:0.##} -> " +
+                    $"{w / Math.Max(1f, sprite.rect.width):0.###} x {h / Math.Max(1f, sprite.rect.height):0.###} battle px a sprite px";
+                parts.Add($"{e.gameObject.name}: {w:0.#}x{h:0.#} battle px, feet at ({(lo.x + hi.x) * 0.5f * battle.x:0.#}, {(1f - Mathf.Min(lo.y, hi.y)) * battle.y:0.#}){px}");
+                if (++n >= 8) break;
+            }
+            return string.Join(" | ", parts);
+        }
 
         internal static string DescribeBodies()
         {

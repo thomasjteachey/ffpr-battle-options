@@ -26,7 +26,7 @@ namespace BattleOptions
     public class Plugin : BasePlugin
     {
         public const string Guid = "prmod.battleoptions";
-        public const string Version = "0.4.89";
+        public const string Version = "0.4.92";
         internal static FeatureHost Features;
 
         public override void Load()
@@ -87,6 +87,9 @@ namespace BattleOptions
             // Auto-Battle Speed: the kit's auto-battle time scale (PrKit/AutoBattleSpeed.cs) at the setting's multiplier
             PrKit.AutoBattleSpeed.Current = () => Settings.AutoSpeed?.Value ?? PrKit.AutoBattleSpeed.GameMultiplier;
             PrKit.AutoBattleSpeed.Apply(harmony, "[bo]");
+#if FF6_BUILD
+            TestCommands.OpeningFromMarker();   // headless tests only
+#endif
             if (TestRun.Running)
             {
                 if (TestRun.Settings.ContainsKey("savesandbox"))
@@ -111,7 +114,7 @@ namespace BattleOptions
         public BattleOptionsRunner(IntPtr ptr) : base(ptr) { }
         void Update()
         {
-            if (TestRun.Headless) TestRun.Mute();
+            if (TestRun.Headless) { TestRun.Mute(); TestCommands.KeepTestResolution(); }
             BattleLifecycle.Update();
             Plugin.Features?.Update();
         }
