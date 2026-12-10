@@ -31,11 +31,39 @@ namespace BattleOptions
     //   bo walk <frames>       record the field player's position for that many frames; bo walk: the record
     //   bo walkfix <on|off>    smooth walking off/on for this run (a before/after; players always have it)
     //   bo snesbg <enable|disable>  toggle the SNES battle background
-    //   bo opening [normal|back|first|pincer|side|off]  FF VI: the next battles' encounter type (headless test runs only)
+    //   bo encountertype [normal|back|first|pincer|side|off]  FF VI: the next battles' encounter type (headless test runs only)
     //   bo snesbg step [start|path] observe the next FFVI action step or check its native destination
     static class TestCommands
     {
         static float freezeScale = 1f;
+
+        // A screen size for a headless run another plugin's harness drives (one without the kit's `resolution`):
+        // BepInEx/battleoptions_test_resolution.txt holding "1280 800", set again whenever the game's own config
+        // changes it (as the kit's harness does). Headless runs only.
+        static int testWidth = -1, testHeight;
+        static float testSizeCheckedAt;
+        internal static void KeepTestResolution()
+        {
+            if (testWidth == 0 || UnityEngine.Time.realtimeSinceStartup - testSizeCheckedAt < 0.5f) return;
+            testSizeCheckedAt = UnityEngine.Time.realtimeSinceStartup;
+            try
+            {
+                if (testWidth < 0)
+                {
+                    testWidth = 0;
+                    var path = System.IO.Path.Combine(Game.BepInExDir, "battleoptions_test_resolution.txt");
+                    if (!System.IO.File.Exists(path)) return;
+                    var parts = System.IO.File.ReadAllText(path).Split(new[] { ' ', 'x', '\r', '\n', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+                    if (parts.Length < 2 || !int.TryParse(parts[0], out var w) || !int.TryParse(parts[1], out var h) || w < 160 || h < 120) return;
+                    testWidth = w;
+                    testHeight = h;
+                    Kit.Info($"[test] screen {w}x{h} kept for the run (from {path})");
+                }
+                if (UnityEngine.Screen.width != testWidth || UnityEngine.Screen.height != testHeight)
+                    UnityEngine.Screen.SetResolution(testWidth, testHeight, UnityEngine.FullScreenMode.Windowed);
+            }
+            catch (Exception e) { testWidth = 0; Kit.Warn("[test] resolution marker: " + e.Message); }
+        }
         internal static void Register()
         {
             if (SnesArt.Offered) ArtHarness.Register("boart", GameFeatures.ArtSystem + " Graphics");
@@ -54,15 +82,28 @@ namespace BattleOptions
         }
 
 #if FF6_BUILD
-        // bo opening: forces the encounter type of the battles that follow, through the kit's BattleOpening (headless
+        // bo encountertype: forces the encounter type of the battles that follow, through the kit's BattleOpening (headless
         // test runs only: a back attack can't be had on demand otherwise). Battle flag 27 still forces a side attack.
         static Last.Battle.BattlePopPlug.PreeMptiveState? forcedOpening;
         static bool openingRegistered;
 
+        // The same from a marker file, for a test run another plugin's harness drives (its harness can't reach bo):
+        // BepInEx/battleoptions_encountertype.txt holding normal|back|first|pincer|side. Headless runs only.
+        internal static void OpeningFromMarker()
+        {
+            try
+            {
+                var path = System.IO.Path.Combine(Game.BepInExDir, "battleoptions_encountertype.txt");
+                if (!TestRun.Headless || !System.IO.File.Exists(path)) return;
+                Kit.Info("[test] " + Opening(System.IO.File.ReadAllText(path).Trim().ToLowerInvariant()) + " (from " + path + ")");
+            }
+            catch (Exception e) { Kit.Warn("[test] encounter type marker: " + e.Message); }
+        }
+
         static string Opening(string which)
         {
-            if (which == null) return $"opening {(forcedOpening?.ToString() ?? "the game's roll")}; last decided by {PrKit.Ff6.BattleOpening.TypeDecidedBy}";
-            if (!TestRun.Headless) return "error: bo opening is for headless test runs";
+            if (which == null) return $"encounter type {(forcedOpening?.ToString() ?? "the game's roll")}; last decided by {PrKit.Ff6.BattleOpening.TypeDecidedBy}";
+            if (!TestRun.Headless) return "error: bo encountertype is for headless test runs";
             Last.Battle.BattlePopPlug.PreeMptiveState? type = which switch
             {
                 "normal" => Last.Battle.BattlePopPlug.PreeMptiveState.Normal,
@@ -73,12 +114,12 @@ namespace BattleOptions
                 "off" => null,
                 _ => Last.Battle.BattlePopPlug.PreeMptiveState.Non,
             };
-            if (type == Last.Battle.BattlePopPlug.PreeMptiveState.Non) return "error: bo opening normal|back|first|pincer|side|off";
+            if (type == Last.Battle.BattlePopPlug.PreeMptiveState.Non) return "error: bo encountertype normal|back|first|pincer|side|off";
             if (!openingRegistered)
-                openingRegistered = PrKit.Ff6.BattleOpening.RegisterType(new HarmonyLib.Harmony(Plugin.Guid + ".opening"), "bo opening (test)", _ => forcedOpening, priority: 1000);
+                openingRegistered = PrKit.Ff6.BattleOpening.RegisterType(new HarmonyLib.Harmony(Plugin.Guid + ".opening"), "bo encountertype (test)", _ => forcedOpening, priority: 1000);
             if (!openingRegistered) return "error: the opening hook is not installed";
             forcedOpening = type;
-            return $"opening {(type?.ToString() ?? "the game's roll")} for the battles that follow";
+            return $"encounter type {(type?.ToString() ?? "the game's roll")} for the battles that follow";
         }
 #endif
 
@@ -207,6 +248,7 @@ namespace BattleOptions
                     if (args.Length > 1 && args[1] == "step") return SnesBattleBg.CheckStep(args.Length > 2);
 #endif
                     if (args.Length > 1 && args[1] == "bodies") return SnesBattleBg.DescribeBodies();
+                    if (args.Length > 1 && args[1] == "scale") return SnesBattleBg.DescribeScale();
                     if (args.Length > 1 && args[1] == "cursors") return SnesBattleBg.DescribeCursors();
                     if (args.Length > 1 && args[1] == "enable") Settings.Set(Settings.SnesBackgroundMode, Settings.BackgroundOn);
                     if (args.Length > 1 && args[1] == "disable") { Settings.Set(Settings.SnesBackgroundMode, Settings.BackgroundOff); SnesBattleBg.Mode = Settings.BackgroundOff; SnesBattleBg.Off(); }
@@ -391,7 +433,7 @@ namespace BattleOptions
                 }
                 if (args.Length >= 2 && args[0] == "find") return Find(string.Join(" ", args, 1, args.Length - 1));
 #if FF6_BUILD
-                if (args.Length >= 1 && args[0] == "opening") return Opening(args.Length > 1 ? args[1] : null);
+                if (args.Length >= 1 && args[0] == "encountertype") return Opening(args.Length > 1 ? args[1] : null);
                 if (args.Length >= 1 && args[0] == "blitzbar") return BlitzBar(args.Length >= 2 && args[1] == "fill");
 #endif
                 if (args.Length >= 1 && args[0] == "layout")
