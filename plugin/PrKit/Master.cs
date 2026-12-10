@@ -12,7 +12,7 @@ namespace PrKit
     public static class Master
     {
         // The tables are there, not only the manager: at startup isInitialized was true while
-        // GetList<T>() still returned nothing (WC's seeds applied to empty tables, 2026-11).
+        // GetList<T>() still returned nothing (a mod's seeds applied to empty tables, 2026-11).
         public static bool Ready
         {
             get

@@ -323,7 +323,12 @@ namespace PrKit
         [DllImport("kernel32", CharSet = CharSet.Unicode)]
         static extern IntPtr GetModuleHandle(string name);
 
-        public static unsafe bool ReplaceVirtual<T>(MethodBase method, Delegate fn, out string what, out IntPtr gameCode)
+        public static bool ReplaceVirtual<T>(MethodBase method, Delegate fn, out string what, out IntPtr gameCode)
+            where T : Il2CppObjectBase => ReplaceVirtual<T>(method, fn == null ? null : _ => fn, out what, out gameCode);
+
+        // Bind the original before publishing the replacement to native callers.
+        internal static unsafe bool ReplaceVirtual<T>(MethodBase method, Func<IntPtr, Delegate> bind,
+            out string what, out IntPtr gameCode)
             where T : Il2CppObjectBase
         {
             gameCode = IntPtr.Zero;
@@ -331,7 +336,7 @@ namespace PrKit
             {
                 var info = method == null ? IntPtr.Zero : MethodInfoPtr(method);
                 var klass = ClassOf<T>.Ptr;
-                if (info == IntPtr.Zero || klass == IntPtr.Zero || fn == null)
+                if (info == IntPtr.Zero || klass == IntPtr.Zero || bind == null)
                 {
                     what = $"not replaced: no {(info == IntPtr.Zero ? "method info" : klass == IntPtr.Zero ? "game class" : "function")}";
                     return false;
@@ -350,9 +355,11 @@ namespace PrKit
                     {
                         var e = vt + 2 * i;   // VirtualInvokeData { methodPtr, method }: both must be the method's own
                         if (e[0] != code || e[1] != info) continue;
-                        e[0] = Marshal.GetFunctionPointerForDelegate(fn);
+                        var fn = bind(code);
+                        var target = Marshal.GetFunctionPointerForDelegate(fn);
                         what = $"vtable slot {i} of {typeof(T).Name} is the plugin's (the game's code at {at} left as it is)";
                         replaced[(klass, info)] = (fn, what);
+                        System.Threading.Volatile.Write(ref e[0], target);
                         return true;
                     }
                     what = $"not replaced: no vtable slot of {typeof(T).Name} ({slots} slots) runs {method.Name}'s code at {at} " +

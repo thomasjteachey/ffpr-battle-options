@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using HarmonyLib;
 using Last.Data.User;
+using SysCall = Last.Interpreter.Instructions.SystemCall.Current;
 using Last.Management;
 
 namespace PrKit.Ff6
@@ -12,7 +14,7 @@ namespace PrKit.Ff6
     // learning (a randomizer's start skills, rages won while nobody holds Rage) teaches them to the command's holders:
     // Teach(command, abilities). Abilities for a command nobody holds yet wait in a queue (this session only) until
     // TeachPending() finds a holder (call it on joins / the field's sync). Opt-in: nothing runs unless a mod calls it.
-    // Generalized from Worlds Collide's WcRages/WcSkills (2026-11-20, the kit lead's OK; WC moves onto it later).
+    // Generalized from a mod's own rage and skill code (2026-11-20, the kit lead's OK; a mod moves onto it later).
     public static class StartSkills
     {
         // the PR's command ids
@@ -25,9 +27,114 @@ namespace PrKit.Ff6
         };
 
         public static string Tag = "[kit]";
-        public static Action<string, Exception> Warn = Hooks.WarnOnce;   // a mod's own warning (WC: WcRunner.WarnOnce)
+        public static Action<string, Exception> Warn = Hooks.WarnOnce;   // a mod's own warning (e.g. its runner's WarnOnce)
         public static string Last = "";
         static readonly Dictionary<int, HashSet<int>> pending = new Dictionary<int, HashSet<int>>();
+
+        const int Strago = 8;
+        static readonly int[] VanillaStartingLores = { 143, 147, 160 };
+        static Func<IReadOnlyCollection<int>> startingLores;
+        static Func<IReadOnlyCollection<int>> learningExclusions;
+
+        public static void ExcludeBattleLearning(Harmony harmony, Func<IReadOnlyCollection<int>> getExclusions)
+        {
+            learningExclusions = getExclusions;
+            Hooks.Patch(harmony, typeof(Last.Systems.StatusUpProvider), "GetLearningAbility", typeof(StartSkills),
+                postfix: nameof(FilterBattleLearning));
+        }
+
+        public static void FilterBattleLearning(Il2CppSystem.Collections.Generic.List<int> __result)
+        {
+            var excluded = learningExclusions?.Invoke();
+            if (__result == null || excluded == null || excluded.Count == 0) return;
+            for (int i = __result.Count - 1; i >= 0; i--)
+                if (excluded.Contains(__result[i])) __result.RemoveAt(i);
+        }
+
+        // The PR grants these slots when Strago is first recruited. Keep the game's first-join check,
+        // and let a port or seed supply the abilities that belong in its own starting set.
+        public static void ApplyStartingLores(Harmony harmony, Func<IReadOnlyCollection<int>> getStartingLores)
+        {
+            startingLores = getStartingLores;
+            Hooks.Patch(harmony, typeof(SysCall), "CorrectLevel", typeof(StartSkills), postfix: nameof(StartingLoresAfterJoin));
+            Harness.Register("startinglores", _ =>
+            {
+                var c = Owned().FirstOrDefault(x => x.characterStatusId == Strago);
+                if (c == null) return "startinglores: Strago unavailable";
+                string KnownCopy(bool list, bool menu) => string.Join(" ", Entries(c, list, menu)
+                    .Where(a => a.SkillLevel >= 100 && a.Ability.Id >= 140 && a.Ability.Id <= 163)
+                    .Select(a => a.Ability.Id).Distinct().OrderBy(id => id));
+                return $"startinglores: list [{KnownCopy(true, false)}]; menu [{KnownCopy(false, true)}]";
+            }, "startinglores: Strago's known Lore slots in the two ability collections");
+        }
+
+        public static void StartingLoresAfterJoin(int characterStatusId, bool isFirstTimeJoin)
+        {
+            if (!isFirstTimeJoin || characterStatusId != Strago) return;
+            try
+            {
+                var wanted = startingLores?.Invoke();
+                if (wanted == null) return;
+                var c = Owned().FirstOrDefault(x => x.characterStatusId == Strago);
+                if (c == null) return;
+                UpdateLores(c, Has(c, Lore) ? wanted : Array.Empty<int>(), VanillaStartingLores);
+            }
+            catch (Exception e) { Warn("StartSkills.StartingLoresAfterJoin", e); }
+        }
+
+        // A save cannot distinguish a starter from the same skill learned in battle. Ports pass only
+        // abilities that could never legitimately be owned to the migration.
+        public static void RepairStartingLores(IReadOnlyCollection<int> wanted, IReadOnlyCollection<int> obsolete)
+        {
+            if (wanted == null || FieldMaps.Controller == null || Harness.InBattle) return;
+            try
+            {
+                var c = Owned().FirstOrDefault(x => x.characterStatusId == Strago);
+                if (c != null && Has(c, Lore)) UpdateLores(c, wanted, obsolete);
+            }
+            catch (Exception e) { Warn("StartSkills.RepairStartingLores", e); }
+        }
+
+        static void UpdateLores(OwnedCharacterData c, IReadOnlyCollection<int> wanted, IReadOnlyCollection<int> remove)
+        {
+            var dropped = Forget(c, id => remove.Contains(id) && !wanted.Contains(id));
+            var learned = wanted.Where(id => !Knows(c, id) && Teach(c, id)).ToList();
+            FileStartingLoresInMenu(c, wanted);
+            if (dropped.Count > 0 || learned.Count > 0)
+                Note($"Strago's starting Lores: removed [{string.Join(" ", dropped)}], taught [{string.Join(" ", learned)}]");
+        }
+
+        // Newly recruited characters can have a dictionary with no Lore command group yet.
+        // Build that group even when the character already knows the starter in the owned list.
+        static void FileStartingLoresInMenu(OwnedCharacterData c, IReadOnlyCollection<int> wanted)
+        {
+            var dict = c.AbilityDictionary;
+            if (dict == null || c.CommandList == null || wanted.Count == 0) return;
+            Last.Data.Master.Command command = null;
+            foreach (var entry in c.CommandList)
+                if (entry?.Id == Lore) { command = entry; break; }
+            if (command == null) return;
+
+            var starters = Entries(c, true, false)
+                .Where(a => wanted.Contains(a.Ability.Id) && a.Ability.AbilityGroupId == command.AbilityGroupId)
+                .ToList();
+            if (starters.Count == 0) return;
+            Il2CppSystem.Collections.Generic.List<OwnedAbility> group = null;
+            foreach (var pair in dict)
+                if (pair.Key?.Id == Lore) { command = pair.Key; group = pair.Value; break; }
+            if (group == null)
+            {
+                group = new Il2CppSystem.Collections.Generic.List<OwnedAbility>();
+                dict[command] = group;
+            }
+            foreach (var starter in starters)
+            {
+                bool filed = false;
+                foreach (var entry in group)
+                    if (entry?.Ability?.Id == starter.Ability.Id) { filed = true; break; }
+                if (!filed) group.Add(starter);
+            }
+        }
 
         // the playable characters (status 1 Terra .. 14 Umaro) the player owns
         public static IEnumerable<OwnedCharacterData> Owned()
@@ -53,7 +160,7 @@ namespace PrKit.Ff6
         // which a save's load fills (the save keeps both). The Abilities menu shows an ability known in EITHER copy; the
         // two can hold different OwnedAbility objects for one ability, and OwnedCharacterClient.AddAbility adds a new
         // one to the list only. So a skill level written to the list alone (an un-learn, or a teach of a list entry at
-        // 0) leaves the menu's copy as it was (BNW's Gau on the Deck, 2026-11-27). Everything below reads and writes
+        // 0) leaves the menu's copy as it was (a mod's Gau on the Deck, 2026-11-27). Everything below reads and writes
         // both: Knows = known in every copy, Shown = in any (what the menu shows), Teach / Forget set both, and Teach
         // puts the list's object in the dictionary's group for its set when the dictionary lacks it.
 
@@ -220,7 +327,7 @@ namespace PrKit.Ff6
 
         public static int Pending(int command) => pending.TryGetValue(command, out var s) ? s.Count : 0;
 
-        // the queued abilities of a command, taken out of the queue (a mod that keeps them its own way: BC teaches them
+        // the queued abilities of a command, taken out of the queue (a mod that keeps them its own way: a mod teaches them
         // to an owned character, so the save keeps them and Sync shares them with a later holder)
         public static List<int> TakePending(int command)
         {
@@ -230,8 +337,8 @@ namespace PrKit.Ff6
         }
 
         // The SNES's party-wide sets: every holder of a set's command knows what any owned character knows of that set
-        // (taught to 100). For a mod that moves commands (WC, BC's `o`): call it on joins and every few seconds in the
-        // field. Returns what was taught ("" when nothing). From Worlds Collide's WcSkills.Sync (2026-11-21).
+        // (taught to 100). For a mod that moves commands (some mods' `o`): call it on joins and every few seconds in the
+        // field. Returns what was taught ("" when nothing). From a mod's own skill sync (2026-11-21).
         public static string LastSync = "";
 
         public static string Sync() => Sync(null);
