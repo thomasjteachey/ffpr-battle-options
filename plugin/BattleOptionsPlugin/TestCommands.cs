@@ -268,6 +268,8 @@ namespace BattleOptions
                 if (args.Length >= 1 && args[0] == "fonts") return EnemyAtb.DescribeFonts();
                 if (args.Length >= 1 && args[0] == "elements") return EnemyInfo.DescribeNames();
                 if (args.Length >= 1 && args[0] == "addstatus") return EnemyInfo.AddStatus(args.Length > 1 && int.TryParse(args[1], out var sid) ? sid : 0);
+                if (args.Length == 3 && args[0] == "partycond" && int.TryParse(args[1], out var slot) && int.TryParse(args[2], out var ctype))
+                    return PartyCondition(slot, ctype);
                 if (args.Length == 4 && args[0] == "popup" && args[1].StartsWith("e") && int.TryParse(args[1].Substring(1), out var ei)
                     && int.TryParse(args[2], out var pv))
                 {
@@ -523,6 +525,24 @@ namespace BattleOptions
                 return State();
             }
             catch (Exception e) { return "error: " + e; }
+        }
+
+        // test: bo partycond <slot> <ConditionType number>: a status on a party member through the battle's own
+        // condition controller, so its condition function (pose, skin colours) runs as in play; a negative number
+        // takes that status off.
+        static string PartyCondition(int slot, int type)
+        {
+            var bm = BattlePlugManager.Instance();
+            if (bm == null || !bm.IsBattle()) return "error: no battle";
+            var players = bm.GetPlayerUnits();
+            if (players == null || slot < 0 || slot >= players.Count) return $"error: no party slot {slot}";
+            if (type < 0)
+            {
+                bm.BattleConditionController.InterruptRemoveCondition(players[slot], (Last.Defaine.ConditionType)(-type));
+                return $"partycond: condition {-type} off party slot {slot}";
+            }
+            bm.BattleConditionController.InterruptAddCondition(players[slot], (Last.Defaine.ConditionType)type);
+            return $"partycond: condition {type} on party slot {slot}";
         }
 
         // Read the active background without changing it.

@@ -78,7 +78,7 @@ namespace BattleOptions
             TilesOffered = SnesMaps.Offered(folder);
             var fieldAtlasPrefix = $"MO_FF{(int)Game.Current}_";
             ArtSwap.Install(h, name => name.StartsWith(fieldAtlasPrefix, StringComparison.OrdinalIgnoreCase));
-#if FF6_BUILD
+#if FF4_BUILD || FF5_BUILD || FF6_BUILD
             SnesSkin.Install(h);
 #endif
             if (TilesOffered) SnesMaps.Install(h);
@@ -135,9 +135,10 @@ namespace BattleOptions
                     externalParty ? ExternalSnesArt.Folder(partyRoot, "party") : null)}");
                 externalPartyApplied = externalParty;
             }
-#if FF6_BUILD
-            // Status skin colours follow the bodies drawn: our art's palettes, not an imported pack's.
-            string skinFolder = party && !externalParty ? folder : null;
+#if FF4_BUILD || FF5_BUILD || FF6_BUILD
+            // Status skin colours: skin.json lists the SNES palettes' colours both as our art draws them and as
+            // SNES rips do (an imported pack, FF IV's bundled one), so it serves whichever party art is drawn.
+            string skinFolder = party ? folder : null;
             if (skinFolder != skinApplied) { SnesSkin.Use(skinFolder); skinApplied = skinFolder; }
 #endif
             if (enemies != enemyApplied)
