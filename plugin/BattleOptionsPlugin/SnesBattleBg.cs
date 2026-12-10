@@ -212,7 +212,7 @@ namespace BattleOptions
         }
 
         static Transform fitted;
-        static Vector3 fittedScale, fittedPos;
+        static Vector3 fittedScale, fittedPos, fittedWorld;
 
         // The battle camera shows the backdrop camera's target on a quad. FF VI's quad is the target's own size in
         // battle pixels; FF IV and V draw a 512 x 256 target on a 564 x 257 quad (1.1 times as wide). A whole picture
@@ -231,7 +231,7 @@ namespace BattleOptions
             }
             if (quad == null) return;
             var tr = quad.transform;
-            if (fitted == null || fitted.Pointer != tr.Pointer) { UnfitTarget(); fitted = tr; fittedScale = tr.localScale; fittedPos = tr.position; }
+            if (fitted == null || fitted.Pointer != tr.Pointer) { UnfitTarget(); fitted = tr; fittedScale = tr.localScale; fittedPos = tr.localPosition; fittedWorld = tr.position; }
             float unitPx = cam.pixelHeight / (2f * cam.orthographicSize);   // battle pixels a world unit
             if (unitPx <= 0f) return;
             // where the target's edges (texture coordinates 0 and 1) fall in the world: from the quad's mesh, whose
@@ -286,7 +286,16 @@ namespace BattleOptions
 
         static void UnfitTarget()
         {
-            try { if (fitted != null) { fitted.localScale = fittedScale; fitted.position = fittedPos; } }
+            try
+            {
+                if (fitted != null)
+                {
+                    var was = fitted.position;
+                    fitted.localScale = fittedScale;
+                    fitted.localPosition = fittedPos;
+                    Kit.Info($"[snes background] quad '{fitted.name}' put back: local {fittedPos}, world {fitted.position} (was {was}; at fit {fittedWorld}), parent '{fitted.parent?.name}'");
+                }
+            }
             catch (Exception) { }   // gone with its battle
             fitted = null;
         }
