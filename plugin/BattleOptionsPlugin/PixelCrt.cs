@@ -217,11 +217,37 @@ namespace BattleOptions
 
         public static void PlayerUpdate_Postfix(FieldPlayer __instance) => Player = __instance;
 
+        // test switch (`bo wmtrace on`): each world map camera draw logged
+        internal static bool TraceWorldSprites;
+        static string traceWhy, traceSprites = "";
+
         static void OnPreCull(Camera cam)
         {
-            if (cam == null || errors > 20 || lastKind != Kind.WorldMap || worldCell < 2 || mat == null || Settings.CrtFilter == null ||
-                !Settings.CrtFilter.Value || cam.targetTexture == null || cam.name != "CameraBirdView") return;
-            try { ScaleWorldSprites(cam); }
+            if (TraceWorldSprites && cam != null && cam.name == "CameraBirdView")
+            {
+                string body = "";
+                try
+                {
+                    var r = Player?.SpriteRenderer;
+                    if (r != null && r.sprite != null)
+                        body = $", body {r.sprite.name} {r.sprite.rect.width}x{r.sprite.rect.height} ppu {r.sprite.pixelsPerUnit:0.##} tex {r.sprite.texture?.name} scale {r.transform.lossyScale.y:0.###} on {r.enabled && r.gameObject.activeInHierarchy}";
+                }
+                catch (Exception) { }
+                Kit.Info($"[crt] wmtrace f{Time.frameCount} t{Time.time:0.000}: last picture {lastKind}, cell {worldCell}, player {(Player == null ? "none" : Player.Pointer == playerPtr ? "same" : "new")}{body}");
+            }
+            // This camera is the world map, whatever the filter drew last. Waiting for the filter to see a world map
+            // picture (it looks after this camera has drawn) left the first frames back from a battle, a menu or a
+            // load unscaled: the user (12-10, Deck, BNW on the Veldt) saw the leader shrink a few frames after each
+            // battle. The grid's cell is the last world map picture's, else the camera's own lines over the filter's.
+            if (cam == null || errors > 20 || mat == null || Settings.CrtFilter == null || !Settings.CrtFilter.Value ||
+                cam.targetTexture == null || cam.name != "CameraBirdView") return;
+            if (worldCell < 2) worldCell = (int)Math.Round(cam.targetTexture.height / (float)Math.Max(1, Settings.CrtLines.Value));
+            if (worldCell < 2) return;
+            try
+            {
+                ScaleWorldSprites(cam);
+                if (TraceWorldSprites) Kit.Info($"[crt] wmtrace f{Time.frameCount}: {(scaledFrame == Time.frameCount ? $"{scaledCount} scaled from {scaledFrom:0.###}" : "none scaled")} ({traceWhy})");
+            }
             catch (Exception e)
             {
                 PutBack();
@@ -257,6 +283,9 @@ namespace BattleOptions
 #else
             const int actors = 0;
 #endif
+            if (TraceWorldSprites)
+                traceWhy = $"player {(p == null ? "none" : $"{playerSprites?.Length ?? -1} renderers")}, {n} of the player's scaled, {actors} actors;{traceSprites}";
+            traceSprites = "";
             if (n + actors > 0)
             {
                 scaledCount = n + actors;
@@ -314,6 +343,7 @@ namespace BattleOptions
             if (va.z <= 0 || vb.z <= 0) return false;
             float texels = Math.Abs(vb.y - va.y) * cam.targetTexture.height;
             float f = worldCell / Math.Max(1e-3f, texels);
+            if (TraceWorldSprites) traceSprites += $" {renderer.name} {texels:0.###}";
             if (f < 0.5f || f > 1.5f || Math.Abs(f - 1f) < 1e-4f) return false;   // not a character drawn near the grid's size
             scaled.Add((t, t.localScale, t.position));
             t.localScale = t.localScale * f;
