@@ -139,6 +139,11 @@ namespace BattleOptions
                     return args.Length > 1 && int.TryParse(args[1], out var cf) ? CharaProbe.Start(cf) : CharaProbe.Dump();
                 if (args.Length >= 1 && args[0] == "wmsprite") return CharaProbe.WorldSprites();
                 // each world map camera draw logged: whether the party's sprites were scaled to the grid ([crt] wmtrace)
+                // the world map camera and the leader's size every frame for N frames, drawn or not ([crt] wmcam)
+                if (args.Length == 2 && args[0] == "wmscan" && int.TryParse(args[1], out var wms))
+                { PixelCrt.ScanFrames = wms; return $"character sprites scanned for {wms} frames"; }
+                if (args.Length == 2 && args[0] == "wmcam" && int.TryParse(args[1], out var wmc))
+                { PixelCrt.CamFrames = wmc; return $"world map camera logged for {wmc} frames"; }
                 if (args.Length >= 2 && args[0] == "wmtrace")
                 {
                     PixelCrt.TraceWorldSprites = args[1] == "on";
