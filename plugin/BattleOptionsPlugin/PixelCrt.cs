@@ -447,7 +447,9 @@ namespace BattleOptions
             EnsureOutput(ow, oh);
             // every scene at the field's pixel size (the user, 12-03: battles crop to match the field),
             // so a battle's 216 lines come out as big as the field's 180 and its edges go off screen
-            int k = Settings.CrtMatchField.Value ? FieldScale(view, sw, sh) : Scale(gw, gh, sw, sh);
+            // a battle on a whole SNES picture (SnesBattleBg.WholePicture): the largest whole scale that shows all of it
+            int k = kind == Kind.Battle && SnesBattleBg.WholePicture ? Fit(gw, gh, sw, sh)
+                : Settings.CrtMatchField.Value ? FieldScale(view, sw, sh) : Scale(gw, gh, sw, sh);
             float ox = Mathf.Round(view.x * ow) + Mathf.Floor((sw - k * gw) * 0.5f);
             float oy = Mathf.Round(view.z * oh) + Mathf.Floor((sh - k * gh) * 0.5f);
 
@@ -546,6 +548,27 @@ namespace BattleOptions
         }
 
         // screen pixels per game pixel for a grid of gw x gh: the largest whole number that fits (Fill: the nearest)
+        static int Fit(int gw, int gh, int sw, int sh) => Math.Max(1, (int)Math.Floor(Math.Min((float)sw / gw, (float)sh / gh) + 1e-4f));
+
+        // How a battle on a whole SNES picture will be drawn, before its first frame: k screen pixels a battle pixel and
+        // the screen rows above it (its `lines` rows centred). False when the CRT Filter is off (the game's own stretch).
+        internal static bool PredictBattleGrid(int lines, out int k, out float topRows)
+        {
+            k = 1;
+            topRows = 0;
+            if (Settings.CrtFilter?.Value != true || loadFailed && mat == null) return false;
+            int sw = Math.Max(16, Screen.width), sh = Math.Max(16, Screen.height), columns = lines * 16 / 9;
+            try
+            {
+                var t = FrontRenderTarget.GetRenderTex(FrontRenderTarget.Type.kBattle);
+                if (t != null && t.width > 0) columns = t.width;
+            }
+            catch (Exception) { }
+            k = Fit(columns, lines, sw, sh);
+            topRows = sh - k * lines - Mathf.Floor((sh - k * lines) * 0.5f);
+            return true;
+        }
+
         static int Scale(int gw, int gh, int sw, int sh)
         {
             float fit = Math.Min((float)sw / gw, (float)sh / gh);

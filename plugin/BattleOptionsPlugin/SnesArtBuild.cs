@@ -444,7 +444,8 @@ namespace BattleOptions
         // loads it: set 1 at chars 0-127 (an 8 KB set: 0-255), set 2 at 128-255, set 3 at 896-1023; tile palettes 5-7 are
         // the 48 colours' rows. The top 152 lines are the picture (the menu covers the rest); the PR's sprite is 512x256
         // (pivot centre, 1 px a unit): the SNES picture at 2x, lines 30-151, its bottom at the PR painting's bottom (y 244).
-        const int BgTable = 0x270000, BgGfx = 0x271650, BgLayouts = 0x271848, BgPals = 0x270150, BgLines = 152, BgTop = 30;
+        const int BgTable = 0x270000, BgGfx = 0x271650, BgLayouts = 0x271848, BgPals = 0x270150, BgTop = 30;
+        internal const int BgLines = 152;
 
         static byte[] BgSet(byte[] rom, int i, int size)
         {
@@ -514,7 +515,9 @@ namespace BattleOptions
         // draws the cached image as supplied.
         // Black margins in this cached image preserve the ROM builder's output format.
         internal const int BackgroundWidth = 512, BackgroundHeight = 256;
-        const int StageWidth = 288, StageTop = 20;
+        internal const int StageWidth = 288, StageTop = 20;
+        // The battle shows the picture's line r on screen line r - 1 (matched against an emulator capture).
+        internal const int ScreenLineOffset = 1;
 
         internal static Image StageBackground(Image native)
         {

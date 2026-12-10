@@ -94,7 +94,7 @@ namespace BattleOptions
 
         static void PlaceCreatedActor(BattleSpriteEntity actor)
         {
-            if (Showing) PlaceActor(actor);
+            if (Showing && !camerasPending) PlaceActor(actor);
         }
 
         static void PlaceFormation()
@@ -119,10 +119,173 @@ namespace BattleOptions
             foreach (var entry in layout)
                 if (entry.Actor == actor) return;
             var transform = actor.transform;
-            var offset = new Vector3(transform.position.x * (PartySpacing - 1f), 0f, 0f);
+            Vector3 offset;
+            switch (SnesFeetOffset(actor, out offset))
+            {
+                case Feet.Placed: snesFeetPlaced++; break;
+                case Feet.NotReady when !feetGiveUp: feetPending = true; return;   // its picture isn't drawn yet: Update tries again
+                default: offset = new Vector3(transform.position.x * (PartySpacing - 1f), 0f, 0f); break;
+            }
             var localOffset = transform.parent == null ? offset : transform.parent.InverseTransformVector(offset);
             layout.Add((actor, localOffset));
             Translate(actor, localOffset);
+        }
+
+        enum Feet { NotListed, NotReady, Placed }
+        static bool feetPending, feetGiveUp;
+        static int snesFeetPlaced, feetTries;
+
+        // FF VI's SNES picture is drawn whole, one texel a SNES pixel: the size the SNES sprites are drawn at (the
+        // bundled pictures come staged 1.125 times bigger, SnesArtBuild.StageBackground: undone here, exactly), its
+        // bottom line against the top of the battle window as on the SNES, black around it. On the CRT Filter's grid
+        // (PixelCrt: the largest whole scale that fits, under such a picture) every SNES pixel is then k by k screen
+        // pixels, and every monster stands on its SNES line.
+        internal static bool WholePicture => Showing && wholePicture;
+        static bool wholePicture;
+        static Texture2D wholeTex;
+        static readonly Dictionary<string, Color32[]> natives = new Dictionary<string, Color32[]>(StringComparer.OrdinalIgnoreCase);
+        static int pictureTop;          // the texture row (from its top) of the picture's line 0
+        static float windowRow;         // the battle window's top edge in the battle picture's rows (from its top)
+        // The battle window's top edge, from the screen's top, as a fraction of its height (500 of 720 lines)
+        const float WindowTop = 25f / 36f;
+        const int PictureLeft = (SnesArtBuild.BackgroundWidth - 256) / 2;
+
+        // The native 256-pixel picture (rows from the top) out of a staged one (Unity's rows, from the bottom): a
+        // nearest-pixel stretch by 1.125 keeps every native pixel whole.
+        static Color32[] Unstage(Color32[] staged)
+        {
+            const int w = SnesArtBuild.BackgroundWidth, h = SnesArtBuild.BackgroundHeight, lines = SnesArtBuild.BgLines;
+            const int sw = SnesArtBuild.StageWidth, x0 = (w - sw) / 2;
+            int fittedH = (int)Math.Round(lines * (double)sw / 256);
+            var native = new Color32[256 * lines];
+            for (int y = 0; y < fittedH; y++)
+            {
+                int ny = Math.Min(lines - 1, (int)((y + 0.5) * lines / fittedH));
+                int row = (h - 1 - (SnesArtBuild.StageTop + y)) * w + x0;
+                for (int x = 0; x < sw; x++)
+                    native[ny * 256 + Math.Min(255, (int)((x + 0.5) * 256 / sw))] = staged[row + x];
+            }
+            return native;
+        }
+
+        // The battle picture's size: its render target (FrontRenderTarget's battle texture, 384x216).
+        static Vector2Int BattleSize()
+        {
+            try
+            {
+                var t = Last.Camera.FrontRenderTarget.GetRenderTex(Last.Camera.FrontRenderTarget.Type.kBattle);
+                if (t != null && t.width > 0 && t.height > 0) return new Vector2Int(t.width, t.height);
+            }
+            catch (Exception) { }
+            return new Vector2Int(384, 216);
+        }
+
+        // A point of the backdrop texture (texels from its top left) in the battle picture (its pixels from the top
+        // left). The backdrop's camera draws into a texture of its own (512x256, a texel a unit) whose centre the game
+        // shows as the battle picture, texel for texel (measured 12-10: picture columns 64-320 of 384 for texture
+        // 128-384, rows offset by 20): not the cameras' whole views matched, which squeezed points 216/256 to the centre.
+        static bool BattlePoint(float tx, float ty, Vector2Int battle, out Vector2 point)
+        {
+            point = Vector2.zero;
+            var camera = CameraNamed("CameraBattlebackGround");
+            if (camera == null) return false;
+            var tex = replacement.texture;
+            var local = new Vector3((tx - replacement.pivot.x) / replacement.pixelsPerUnit,
+                (tex.height - ty - replacement.pivot.y) / replacement.pixelsPerUnit, 0f);
+            var p = camera.WorldToScreenPoint(renderer.transform.TransformPoint(local));   // its target's pixels, from the bottom left
+            int tw = camera.targetTexture != null ? camera.targetTexture.width : camera.pixelWidth;
+            int th = camera.targetTexture != null ? camera.targetTexture.height : camera.pixelHeight;
+            point = new Vector2(p.x - (tw - battle.x) * 0.5f, th - p.y - (th - battle.y) * 0.5f);
+            return true;
+        }
+
+        // Draws the native picture into wholeTex with its bottom on the battle window's top edge.
+        static void DrawWhole(Color32[] picture)
+        {
+            var battle = BattleSize();
+            int lines = battle.y, sh = Math.Max(16, Screen.height);
+            windowRow = PixelCrt.PredictBattleGrid(lines, out int k, out float topRows) ? (WindowTop * sh - topRows) / k : WindowTop * lines;
+            const int h = SnesArtBuild.BackgroundHeight, n = SnesArtBuild.BgLines;
+            pictureTop = (h - n) / 2;
+            if (BattlePoint(PictureLeft, 0f, battle, out var top))
+                // the texture row at the window's edge (whole battle rows), less the picture's lines
+                pictureTop = Mathf.Clamp(Mathf.RoundToInt(Mathf.Floor(windowRow + 0.01f) - top.y) - n, 0, h - n);
+            var px = new Color32[SnesArtBuild.BackgroundWidth * h];
+            for (int i = 0; i < px.Length; i++) px[i] = new Color32(0, 0, 0, 255);
+            for (int y = 0; y < n; y++)
+                Array.Copy(picture, y * 256, px, (h - 1 - (pictureTop + y)) * SnesArtBuild.BackgroundWidth + PictureLeft, 256);
+            wholeTex.SetPixels32(px);
+            wholeTex.Apply(false, false);
+        }
+
+        // An enemy of a party with a party-feet table (SnesPartyFeet) stands its feet where the SNES draws them, on the
+        // SNES picture's floor: the offset moving the bottom-centre of its picture there. Front attacks and first
+        // strikes only: back attacks, pincers, side attacks and parties with no table keep the game's layout.
+        static Feet SnesFeetOffset(BattleSpriteEntity actor, out Vector3 offset)
+        {
+            offset = Vector3.zero;
+#if FF6_BUILD
+            if (!wholePicture || actor.TryCast<BattleEnemyEntity>() == null) return Feet.NotListed;
+            var battle = BattlePlugManager.Instance();
+            var state = battle?.BattlePopPlug?.GetResult();
+            if (state != BattlePopPlug.PreeMptiveState.Normal && state != BattlePopPlug.PreeMptiveState.PreeMptive)
+                return Feet.NotListed;
+            var party = battle.InstantiateManager?.battleEnemyInstanceData?.monsterParty;
+            if (party == null || party.Id <= 0) party = battle.MonsterParty;
+            if (party == null || party.Id <= 0) return Feet.NotListed;
+            int slot = 0;
+            var enemies = battle.GetEnemyUnits();
+            if (enemies != null)
+                foreach (var enemy in enemies)
+                    if (enemy != null && battle.EventCommand?.GetEnemyEntity(enemy.UniqueId) == actor) { slot = enemy.UniqueId; break; }
+            int monster = slot switch
+            {
+                1 => party.Monster1, 2 => party.Monster2, 3 => party.Monster3, 4 => party.Monster4, 5 => party.Monster5,
+                6 => party.Monster6, 7 => party.Monster7, 8 => party.Monster8, 9 => party.Monster9, _ => 0,
+            };
+            if (monster <= 0 || !SnesPartyFeet.TryGet(party.Id, slot, monster, out var x, out var y)) return Feet.NotListed;
+            var body = actor.CharacterSR?.MeshRenderer;
+            if (body == null || !body.enabled || body.bounds.size.y <= 0f) return Feet.NotReady;
+            var b = body.bounds;
+            var feet = new Vector3(b.center.x, b.min.y, b.center.z);
+            if (!ScreenPoint(x, y, feet, out var target)) return Feet.NotListed;
+            offset = new Vector3(target.x - feet.x, target.y - feet.y, 0f);
+            lastPlaced = $"party {party.Id} slot {slot} monster {monster}: SNES ({x:0.#}, {y:0.#}), feet {feet:F1} -> {target:F1}; {lastMapping}";
+            Kit.Info($"[snes feet] party {party.Id} slot {slot}: SNES ({x:0.#}, {y:0.#}), moved {offset.x:F1}, {offset.y:F1}");
+            return Feet.Placed;
+#else
+            return Feet.NotListed;
+#endif
+        }
+
+        // A point of the SNES battle screen as a point of the actors' world at `near`'s depth: through the whole
+        // picture (the SNES shows its line r on screen line r - 1) to the battle picture (BattlePoint), then the
+        // actors' camera, which draws that picture (found by name: it culls every layer).
+        static bool ScreenPoint(float x, float y, Vector3 near, out Vector3 world)
+        {
+            world = Vector3.zero;
+            float px = PictureLeft + x, py = pictureTop + y + SnesArtBuild.ScreenLineOffset;
+            var battle = BattleSize();
+            var camera = CameraNamed("CameraBattle");
+            if (camera == null || !BattlePoint(px, py, battle, out var b)) return false;
+            var view = new Vector3(b.x / battle.x, 1f - b.y / battle.y, camera.WorldToViewportPoint(near).z);
+            world = camera.ViewportToWorldPoint(view);
+            lastMapping = $"texture ({px:0.#}, {py:0.#}) battle picture ({b.x:0.#}, {b.y:0.#}) of {battle.x}x{battle.y}; " +
+                $"{Describe(CameraNamed("CameraBattlebackGround"))} / {Describe(camera)}";
+            return true;
+        }
+
+        static string lastMapping = "", lastPlaced = "none";
+
+        static string Describe(Camera c) => $"{c.name} {(c.orthographic ? $"ortho {c.orthographicSize:F3}" : $"persp {c.fieldOfView:F1}")} " +
+            $"at {c.transform.position:F3} rot {c.transform.eulerAngles:F1} rect {c.rect} target {(c.targetTexture == null ? "screen" : $"{c.targetTexture.width}x{c.targetTexture.height}")} " +
+            $"aspect {c.aspect:F3} mask {c.cullingMask:X}";
+
+        static Camera CameraNamed(string name)
+        {
+            foreach (var camera in Camera.allCameras)
+                if (camera != null && camera.enabled && camera.name == name) return camera;
+            return null;
         }
 
         // The animator keeps its path in the actor parent's coordinate space. Translate
@@ -148,7 +311,28 @@ namespace BattleOptions
         internal static void Update(string folder)
         {
             if (Mode == Settings.BackgroundOff) { if (replacement != null) Off(); return; }
-            if (renderer != null && renderer.sprite == replacement) return;
+            if (renderer != null && renderer.sprite == replacement)
+            {
+                // a field encounter's opening: the battle's cameras come on after its formation is set up. The whole
+                // picture and everyone's places wait for them (until the battle ends, when Off clears this)
+                if (camerasPending)
+                {
+                    if (++frames % 10 != 1 || !CamerasReady()) return;
+                    camerasPending = false;
+                    DrawWhole(wholeSource);
+                    PlaceFormation();
+                    Report("cameras on");
+                    return;
+                }
+                // enemies whose pictures weren't drawn when the backdrop came: place them once they are (2 s at most)
+                if (feetPending && ++frames % 10 == 1)
+                {
+                    feetPending = false;
+                    if (++feetTries >= 12) { feetGiveUp = true; Kit.Warn("[snes feet] enemies not drawn after 2 s: game layout"); }
+                    PlaceFormation();
+                }
+                return;
+            }
             if (++frames % 10 != 1) return;
             if (BattlePlugManager.Instance()?.IsBattle() != true)
             {
@@ -187,7 +371,18 @@ namespace BattleOptions
                     textures[file] = tex;
                 }
                 if (!scrollingSky && GameFeatures.HasSnesArt && tex.height != 256) throw new InvalidDataException("bad background frame");
-                var made = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height),
+                bool whole = !scrollingSky && Game.Current == PrGame.FF6 &&
+                    tex.width == SnesArtBuild.BackgroundWidth && tex.height == SnesArtBuild.BackgroundHeight;
+                Color32[] picture = null;
+                if (whole)
+                {
+                    if (!natives.TryGetValue(file, out picture)) natives[file] = picture = Unstage(tex.GetPixels32());
+                    if (wholeTex == null)
+                        wholeTex = new Texture2D(SnesArtBuild.BackgroundWidth, SnesArtBuild.BackgroundHeight, TextureFormat.RGBA32, false)
+                        { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp, name = "snes picture 1:1", hideFlags = HideFlags.HideAndDontSave };
+                }
+                var shown = whole ? wholeTex : tex;
+                var made = Sprite.Create(shown, new Rect(0, 0, shown.width, shown.height),
                     new Vector2(0.5f, sprite.pivot.y / rect.height), sprite.pixelsPerUnit, 0, SpriteMeshType.FullRect);
                 made.name = sprite.name;
                 made.hideFlags = HideFlags.HideAndDontSave;
@@ -195,12 +390,36 @@ namespace BattleOptions
                 original = sprite;
                 replacement = made;
                 next.sprite = made;
-                if (GameFeatures.HasSnesArt) PlaceFormation();
-                var picture = scrollingSky ? "SNES scrolling sky" : $"{GameFeatures.ArtSystem} picture as supplied";
-                Status = $"{sprite.name}: {picture} ({tex.width}x{tex.height}); {layout.Count} actors placed at {when}";
-                Kit.Info($"[{GameFeatures.ArtSystem.ToLowerInvariant()} background] {Status}");
+                wholePicture = whole;
+                wholeSource = picture;
+                camerasPending = whole && !CamerasReady();
+                if (whole) DrawWhole(picture);
+                snesFeetPlaced = feetTries = 0;
+                feetPending = feetGiveUp = false;
+                if (GameFeatures.HasSnesArt)
+                {
+                    SnesPartyFeet.Refresh();
+                    if (!camerasPending) PlaceFormation();
+                }
+                pictureName = sprite.name;
+                pictureDrawn = scrollingSky ? "SNES scrolling sky" : $"{GameFeatures.ArtSystem} picture as supplied";
+                Report(when);
             }
             catch (Exception e) { Status = $"error: {e.Message}"; Kit.Warn($"[{GameFeatures.ArtSystem.ToLowerInvariant()} background] {e}"); Off(); }
+        }
+
+        static string pictureName = "", pictureDrawn = "";
+        static Color32[] wholeSource;
+        static bool camerasPending;
+
+        static bool CamerasReady() => CameraNamed("CameraBattlebackGround") != null && CameraNamed("CameraBattle") != null;
+
+        static void Report(string when)
+        {
+            var drawn = wholePicture ? $"SNES picture 1:1 from row {pictureTop} (window at battle row {windowRow:0.#})" : pictureDrawn;
+            Status = $"{pictureName}: {drawn}; {layout.Count} actors placed at {when}, {snesFeetPlaced} on SNES feet" +
+                (camerasPending ? " (battle cameras not on yet)" : feetPending ? " (enemies still undrawn)" : "");
+            Kit.Info($"[{GameFeatures.ArtSystem.ToLowerInvariant()} background] {Status}");
         }
 
         static void ExpandScrollingSky(Texture2D image, int width, int height)
@@ -221,6 +440,8 @@ namespace BattleOptions
         {
             foreach (var (actor, offset) in layout) Translate(actor, -offset);
             layout.Clear();
+            feetPending = wholePicture = camerasPending = false;
+            wholeSource = null;
             if (renderer != null && renderer.sprite == replacement) renderer.sprite = original;
             if (replacement != null) ClearBattleTargets();
             if (replacement != null) Object.Destroy(replacement);
@@ -250,6 +471,7 @@ namespace BattleOptions
         }
 
         internal static string Describe() => $"{GameFeatures.ArtSystem} background: mode {Mode}, {Status}, fighter spacing {(GameFeatures.HasSnesArt ? PartySpacing : 1f):0.00}, " +
+            $"enemies on SNES feet {snesFeetPlaced} ({SnesPartyFeet.Status}; last {lastPlaced}), " +
             (Showing ? "shown" : "not shown") + $", native formation actors {layout.Count}";
 
 #if FF6_BUILD
