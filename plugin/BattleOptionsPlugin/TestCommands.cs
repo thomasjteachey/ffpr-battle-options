@@ -67,6 +67,37 @@ namespace BattleOptions
                 if (args.Length >= 1 && args[0] == "chara")
                     return args.Length > 1 && int.TryParse(args[1], out var cf) ? CharaProbe.Start(cf) : CharaProbe.Dump();
                 if (args.Length >= 1 && args[0] == "wmsprite") return CharaProbe.WorldSprites();
+                if (args.Length >= 2 && args[0] == "wmgroup")
+                {
+                    PixelCrt.GroupScale = args[1] == "on";
+                    return $"world map sprites scale {(PixelCrt.GroupScale ? "about their character" : "each about its own pivot")}";
+                }
+#if FF6_BUILD
+                // a windowless game never hands the world map mesh its map texture (BirdViewMesh.UpdateRenerTexture),
+                // and boarding a chocobo throws on it (BirdViewController.ChangeAllTextureFilterMode): the pre-render
+                // camera's target stands in. Run before a boarding script (sc_chocobo_*_2) in a harness run (crt_sandbox.py chocobo).
+                if (args.Length == 1 && args[0] == "maptex")
+                {
+                    var m = UnityEngine.Object.FindObjectOfType<Last.Map.BirdViewController>()?.birdView?.birdViewMeshCmp;
+                    if (m == null) return "error: no world map mesh";
+                    if (m.mapRenderTexture != null) return $"map texture already {m.mapRenderTexture.name}";
+                    foreach (var cam in UnityEngine.Camera.allCameras)
+                        if (cam != null && cam.name == "CameraBirdViewRT" && cam.targetTexture != null)
+                        {
+                            m.mapRenderTexture = cam.targetTexture;
+                            return $"map texture set to {cam.targetTexture.name}";
+                        }
+                    return "error: no CameraBirdViewRT target";
+                }
+                // the world map's view: 0 Normal, 1 Bird (the tilted 3D view), 2 FlatBird (top-down)
+                if (args.Length == 2 && args[0] == "view" && int.TryParse(args[1], out int viewType))
+                {
+                    var fc = PrKit.FieldMaps.Controller;
+                    if (fc == null) return "error: no field controller";
+                    fc.ChangeTransportationViewType((Last.Map.ViewType)viewType);
+                    return $"world view {(Last.Map.ViewType)viewType} asked";
+                }
+#endif
                 if (args.Length >= 1 && args[0] == "shadows")
                 {
                     if (args.Length >= 2) SnesShadows.On = args[1] == "on";

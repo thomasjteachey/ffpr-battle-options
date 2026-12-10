@@ -208,7 +208,7 @@ namespace BattleOptions
         static IntPtr playerPtr;
         static SpriteRenderer[] playerSprites;
         static int spritesFrame;
-        static readonly List<(Transform t, Vector3 s)> scaled = new List<(Transform, Vector3)>();
+        static readonly List<(Transform t, Vector3 s, Vector3 pos)> scaled = new List<(Transform, Vector3, Vector3)>();
         static int scaledFrame, scaledCount, scaledWorldActorCount;
         static float scaledFrom;
         internal static string LastWorldSprites => scaledFrame == 0 ? "world map sprites not scaled yet" :
@@ -243,8 +243,14 @@ namespace BattleOptions
                     spritesFrame = Time.frameCount;
                     playerSprites = p.GetComponentsInChildren<SpriteRenderer>(false);
                 }
+                // One character's sprites scale together, about its body sprite's pivot (the feet): a rider, the
+                // chocobo and the chocobo's head drawn over the rider are separate sprites at their own offsets
+                // (FieldRideOnEntity), and scaled each about its own pivot they came apart (a player's report,
+                // 12-09: the rider and the chocobo's head out of place under the filter). Not the entity's own
+                // position: on the world map the sprites hang under a BirdOffset far from it.
+                var anchor = Anchor(p);
                 foreach (var renderer in playerSprites)
-                    if (ScaleSprite(cam, renderer)) n++;
+                    if (ScaleSprite(cam, renderer, anchor)) n++;
             }
 #if FF6_BUILD
             int actors = ScaleWorldActors(cam);
@@ -274,14 +280,25 @@ namespace BattleOptions
                 var actor = entity.TryCast<FieldCharaEntity>();
                 if (actor == null) continue;
                 // The field character shader draws the body and head separately from the same animation frame.
-                if (ScaleSprite(cam, actor.SpriteRenderer)) n++;
-                if (ScaleSprite(cam, actor.HeadSpriteRenderer)) n++;
+                var anchor = Anchor(actor);
+                if (ScaleSprite(cam, actor.SpriteRenderer, anchor)) n++;
+                if (ScaleSprite(cam, actor.HeadSpriteRenderer, anchor)) n++;
             }
             return n;
         }
 #endif
 
-        static bool ScaleSprite(Camera cam, SpriteRenderer renderer)
+        // test switch (`bo wmgroup off`): each sprite about its own pivot, as before 0.4.87
+        internal static bool GroupScale = true;
+
+        // where a character's sprites scale about: its body sprite's pivot; null: each about its own
+        static Vector3? Anchor(FieldCharaEntity chara)
+        {
+            var body = chara?.SpriteRenderer;
+            return body == null ? (Vector3?)null : body.transform.position;
+        }
+
+        static bool ScaleSprite(Camera cam, SpriteRenderer renderer, Vector3? anchor)
         {
             if (renderer == null || !renderer.enabled || !renderer.gameObject.activeInHierarchy ||
                 (cam.cullingMask & (1 << renderer.gameObject.layer)) == 0) return false;
@@ -289,7 +306,7 @@ namespace BattleOptions
             if (sprite == null) return false;
             var t = renderer.transform;
             // A renderer under one already scaled scales with it.
-            foreach (var (parent, _) in scaled)
+            foreach (var (parent, _, _) in scaled)
                 if (parent != null && t.IsChildOf(parent)) return false;
             // Measure a single sprite pixel through the world's projection at its pivot.
             float ppu = Math.Max(1e-4f, sprite.pixelsPerUnit);
@@ -298,8 +315,10 @@ namespace BattleOptions
             float texels = Math.Abs(vb.y - va.y) * cam.targetTexture.height;
             float f = worldCell / Math.Max(1e-3f, texels);
             if (f < 0.5f || f > 1.5f || Math.Abs(f - 1f) < 1e-4f) return false;   // not a character drawn near the grid's size
-            scaled.Add((t, t.localScale));
+            scaled.Add((t, t.localScale, t.position));
             t.localScale = t.localScale * f;
+            // the sprite's offset from the character's anchor shrinks with it
+            if (GroupScale && anchor is Vector3 a) t.position = a + (t.position - a) * f;
             scaledFrom = texels;
             return true;
         }
@@ -308,8 +327,8 @@ namespace BattleOptions
         {
             for (int i = scaled.Count - 1; i >= 0; i--)
             {
-                var (t, s) = scaled[i];
-                try { if (t != null) t.localScale = s; }
+                var (t, s, pos) = scaled[i];
+                try { if (t != null) { t.localScale = s; t.position = pos; } }
                 catch (Exception) { }
             }
             scaled.Clear();
