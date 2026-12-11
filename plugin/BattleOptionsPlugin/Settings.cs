@@ -56,7 +56,7 @@ namespace BattleOptions
                     "While the cursor is on an enemy: what can be stolen from it and what it drops. Config menu: Enemy Steal/Drop.");
             if (GameFeatures.HasEnemyGlow)
                 EnemyGlow = cfg.Bind("Settings", "EnemyStatusGlow", true,
-                    "An enemy under Stop, Slow or Haste gets a pulsing outline in red, yellow or green (the colours its ATB gauge takes). Config menu: Enemy Status Glow.");
+                    "An enemy under Haste, Stop or Slow gets a pulsing outline in red, magenta or white, the colours the party's own outlines pulse in for them. Config menu: Enemy Status Glow.");
             if (GameFeatures.HasEsperRespec)
             {
                 FreeRespec = cfg.Bind("Settings", "FreeElRespec", false,
@@ -172,7 +172,7 @@ namespace BattleOptions
         internal const string EnemyElementsHelp = "When you target an enemy, show its elemental weaknesses, resistances and immunities, and the statuses it is immune to.";
         internal const string EnemyItemsHelp = "When you target an enemy, show what you can steal from it and what it drops.";
         internal const string EnemyGlowName = "Enemy Status Glow";
-        internal const string EnemyGlowHelp = "Outline an enemy under Stop, Slow or Haste in red, yellow or green.";
+        internal const string EnemyGlowHelp = "Outline an enemy under Haste, Stop or Slow in red, magenta or white, as the party's.";
         internal const string FreeRespecName = "Free EL Respec";
         internal static string SnesPartyName => $"{GameFeatures.ArtSystem} Party Sprites";
         internal static string SnesEnemiesName => $"{GameFeatures.ArtSystem} Enemy Sprites";

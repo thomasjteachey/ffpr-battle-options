@@ -8,9 +8,12 @@ using Object = UnityEngine.Object;
 
 namespace BattleOptions
 {
-    // Enemy Status Glow: a pulsing outline around an enemy under Stop, Slow or Haste, in the colours the enemy's
-    // ATB gauge takes for them (red, yellow, green: EnemyAtb.StopTint / SlowTint / HasteTint). The PR gives a monster
-    // no picture for these statuses (its party's Haste is an afterimage). Brave New World's own until 0.26.31
+    // Enemy Status Glow: a pulsing outline around an enemy under Haste, Stop or Slow, in the colours the game pulses a
+    // party member's sprite outline in for them (the user, 2026-12-11: "match the status glow on player sprites (NOT
+    // the atb bar)"). Measured headless on FF VI's party sprites (Last/LastSpriteMaster's _OverrideColor1, every
+    // frame): Haste black to pure red, Stop black to magenta, Slow black to white, a linear triangle over 1.5 s on one
+    // clock for every fighter; with two of them the outline shows Haste over Stop over Slow. The game does this only for
+    // the party (BattleConditionFunction.CheckStartOverrideColorShader), so a monster has no picture for these statuses. Brave New World's own until 0.26.31
     // (BnwPlugin/EnemyAura.cs, made 2026-11-28/29 at the user's asks: "make the enemies glow", "i'd probably rather
     // it be an outline", "it should be more dramatic like the character outlines"); the user, 2026-11-29: "should be
     // a new config for battle options; not specific to BNW".
@@ -20,14 +23,18 @@ namespace BattleOptions
     // the texture's alpha in one colour; the game's sprite shader drew its copies in the sprite's own colours) pushed
     // two of the sprite's own pixels out in one of eight directions, so only a rim shows. Separate objects, so the
     // game's own Slow / Haste / Stop effect, which rewrites the sprite's tint every frame, never touches them. Pulses
-    // all the way out and back over the SNES aura's 64 frames. Gone when the status ends or the enemy is KO'd or
+    // in and out with the party's outline (gone where the party's goes black, the sprite's own outline). Gone when the status ends or the enemy is KO'd or
     // (FF6) Clear; hidden while the sprite is.
     class EnemyGlow : Feature
     {
         internal static string Now = "";   // test: what's lit now
         internal static int Lit;            // test: enemies outlined now
 
-        const float Period = 64 / 60.0988f;   // the SNES aura's brightness cycle: 64 frames
+        const float Period = 1.5f;            // the party outline's pulse: black to full colour and back
+        // the party outline's colours, in the order the game picks one when a fighter has more than one
+        internal static readonly Color HasteGlow = new Color(1f, 0f, 0f);
+        internal static readonly Color StopGlow = new Color(1f, 0f, 1f);
+        internal static readonly Color SlowGlow = new Color(1f, 1f, 1f);
         const float Thickness = 2f;           // the outline, in the sprite's own pixels
         // just farther from the camera than the sprite: the battle's sprites share sorting order 0 and draw by depth,
         // so the copies draw after the backdrop and before the sprite (one sorting order lower drew them under it)
@@ -76,7 +83,7 @@ namespace BattleOptions
                 var ec = bm.EventCommand;
                 var enemies = bm.GetEnemyUnits();
                 if (ec == null || enemies == null) return;
-                float pulse = 0.5f + 0.5f * Mathf.Cos(Time.unscaledTime * 2f * Mathf.PI / Period);
+                float pulse = Mathf.PingPong(Time.unscaledTime * 2f / Period, 1f);   // linear, like the party's
                 var conditions = bm.BattleConditionController;
                 var seen = new HashSet<int>();
                 var names = new List<string>();
@@ -98,7 +105,7 @@ namespace BattleOptions
                     }
                     Place(l, src, color.Value, pulse);
                     var c = color.Value;
-                    names.Add($"{id}:{(c == EnemyAtb.StopTint ? "Stop" : c == EnemyAtb.SlowTint ? "Slow" : "Haste")}");
+                    names.Add($"{id}:{(c == StopGlow ? "Stop" : c == SlowGlow ? "Slow" : "Haste")}");
                 }
                 foreach (var id in new List<int>(lit.Keys))
                     if (!seen.Contains(id)) Remove(id);
@@ -113,9 +120,13 @@ namespace BattleOptions
         {
             var p = e.BattleUnitDataInfo?.Parameter;
             if (p == null || p.CurrentHP <= 0 || EnemyAtb.Gone(e, conditions)) return null;
-            var color = EnemyAtb.SafeTint(e);
-            if (color == null || Clear(e)) return null;
-            return color;
+            // the gauge's colour says which of the three the enemy has (Stop over Slow over Haste); Haste and Slow
+            // never stand together, so only Haste + Stop needs a second look to put Haste first as the party's does
+            var tint = EnemyAtb.SafeTint(e);
+            if (tint == null || Clear(e)) return null;
+            if (tint == EnemyAtb.HasteTint) return HasteGlow;
+            if (tint == EnemyAtb.SlowTint) return SlowGlow;
+            return EnemyAtb.HasHaste(e) ? HasteGlow : StopGlow;
         }
 
         // FF6's Clear (ConditionType 604, no name in the enum): the sprite is see-through, the outline would give it away
