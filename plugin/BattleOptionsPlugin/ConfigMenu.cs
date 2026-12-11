@@ -38,6 +38,7 @@ namespace BattleOptions
         internal const int CrtFilterType = 7115;
         internal const int FlashesType = 7117;
         internal const int AutoSpeedType = 7118;
+        internal const int HighContrastMapType = 7119;
         internal const int ExtraOptionsType = 7120;   // the main list's row that opens the Extra Options page
         internal const int FontStyleType = (int)ConfigCommandType.SwitchFont;
         internal const int EnemyMpType = 7109;
@@ -92,11 +93,12 @@ namespace BattleOptions
             (SnesBackgroundsType, () => null, Words.SnesBackgroundsName, Words.SnesBackgroundsHelp, () => SnesArt.BackgroundsOffered),
             (InterfaceStyleType, () => null, Words.InterfaceStyleName, Words.InterfaceStyleHelp, () => true),
             (CrtFilterType, () => Settings.CrtFilter, Words.CrtFilterName, Words.CrtFilterHelp, () => GameFeatures.HasCrtFilter),
+            (HighContrastMapType, () => Settings.HighContrastMap, Words.HighContrastMapName, Words.HighContrastMapHelp, () => PrKit.HighContrastMinimap.Hooked),
             (FlashesType, () => null, Words.FlashesName, Words.FlashesHelp, () => true),
             (AutoSpeedType, () => null, Words.AutoSpeedName, Words.AutoSpeedHelp, () => PrKit.AutoBattleSpeed.Hooked),
         };
 
-        static bool Ours(int type) => (type >= CastBarsType && type <= CrtFilterType) || type == FlashesType || type == AutoSpeedType;
+        static bool Ours(int type) => (type >= CastBarsType && type <= CrtFilterType) || type == FlashesType || type == AutoSpeedType || type == HighContrastMapType;
 
         static int OurRow(int type)
         {

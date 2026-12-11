@@ -26,7 +26,7 @@ namespace BattleOptions
     public class Plugin : BasePlugin
     {
         public const string Guid = "prmod.battleoptions";
-        public const string Version = "0.5.7";
+        public const string Version = "0.5.8";
         internal static FeatureHost Features;
 
         public override void Load()
@@ -87,6 +87,11 @@ namespace BattleOptions
             // Auto-Battle Speed: the kit's auto-battle time scale (PrKit/AutoBattleSpeed.cs) at the setting's multiplier
             PrKit.AutoBattleSpeed.Current = () => Settings.AutoSpeed?.Value ?? PrKit.AutoBattleSpeed.GameMultiplier;
             PrKit.AutoBattleSpeed.Apply(harmony, "[bo]");
+            // High Contrast Map: the kit's world minimap redraw (PrKit/HighContrastMinimap.cs)
+            PrKit.HighContrastMinimap.Current = () => Settings.HighContrastMap?.Value ?? false;
+            PrKit.HighContrastMinimap.Apply(harmony, "[bo]");
+            if (Settings.HighContrastMap != null)
+                Settings.HighContrastMap.SettingChanged += (_, __) => PrKit.HighContrastMinimap.Refresh();
 #if FF6_BUILD
             TestCommands.OpeningFromMarker();   // headless tests only
 #endif

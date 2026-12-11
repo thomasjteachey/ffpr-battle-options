@@ -292,6 +292,16 @@ namespace BattleOptions
                     return $"auto-battle speed setting {Settings.AutoSpeed.Value}x, hook {PrKit.AutoBattleSpeed.Hooked}, auto {ui != null && ui.IsAuto()}, " +
                            $"game speed {option?.GetGameSpeed():0.##}, time scale {UnityEngine.Time.timeScale:0.##}, frames rescaled {PrKit.AutoBattleSpeed.Frames}";
                 }
+                if (args.Length >= 1 && args[0] == "minimap")
+                {
+                    // "bo minimap [on|off]": the High Contrast Map setting and what the world map's minimap is made of
+                    if (args.Length >= 2) Settings.Set(Settings.HighContrastMap, args[1] == "on");
+                    var maps = UnityEngine.Object.FindObjectsOfType<Last.UI.GpsOverlayController>();
+                    var parts = new List<string>();
+                    foreach (var m in maps) parts.Add(PrKit.HighContrastMinimap.Describe(m));
+                    return $"high contrast map {Settings.HighContrastMap.Value}, hooked {PrKit.HighContrastMinimap.Hooked}, last '{PrKit.HighContrastMinimap.Last}', " +
+                           $"{maps.Length} minimap(s): " + string.Join(" | ", parts);
+                }
                 if (args.Length >= 1 && args[0] == "auto")
                 {
                     // Wait freezes a headless battle (command menus open with nobody to answer); "auto wait" keeps Wait
