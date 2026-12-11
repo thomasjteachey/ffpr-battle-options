@@ -393,12 +393,16 @@ namespace BattleOptions
                 // its first frame). A cell is one picture across its layers (the table may have put the SNES
                 // picture on another layer and blanked this one), so every layer keeps its own tile there, also
                 // a layer that was redirected before this one came.
+                // (a scene's tile the game has put on a later frame of its animation, as it does when the map is
+                // entered after the scene, shows that frame's SNES picture: SceneId)
+                Dictionary<int, int[]> sceneFrames = null;
+                atlas.Frames?.TryGetValue(layerName, out sceneFrames);
                 int heldBefore = held.Count;
                 for (int i = 0; i < edits.Length; i += 3)
                 {
                     if (edits[i] >= tiles.Length) continue;
                     var tile = tiles[edits[i]];
-                    if ((tile == null ? 0 : tile.TileId) != edits[i + 1])
+                    if ((tile == null ? 0 : tile.TileId) != edits[i + 1] && SceneId(tile, sceneFrames, edits[i]) < 0)
                         held.Add(edits[i]);
                 }
                 bool undone = false;
@@ -417,29 +421,50 @@ namespace BattleOptions
                     }
                 }
                 previous = redirected.Count;
+                int scenes = 0;
                 for (int i = 0; i < edits.Length; i += 3)
                 {
                     if (edits[i] >= tiles.Length || held.Contains(edits[i])) continue;
                     var tile = tiles[edits[i]];
-                    if (tile == null || tile.TileId != edits[i + 1]) continue;
+                    if (tile == null) continue;
+                    int nativeId = tile.TileId, snesId = edits[i + 2];
+                    if (nativeId != edits[i + 1])
+                    {
+                        snesId = SceneId(tile, sceneFrames, edits[i]);
+                        if (snesId < 0) continue;
+                    }
                     Il2CppReferenceArray<TileMapTileAnimData> frames = null;
                     // (a tile an event plays keeps its frames: the game leaves it alone until the event, and
                     // then its own frames must show. Watch sees that.)
                     bool scripted = tile.IsExistAnimation && tile.isTrigger;
-                    if (tile.IsExistAnimation && !scripted)
+                    // A tile a scene plays that the table has SNES pictures for, frame by frame (the Blackjack's
+                    // railing while the Air Force attacks, the Floating Continent's paths as it falls apart):
+                    // it plays those, and the cell stays the SNES's (until 0.5.9 the cell was the remaster's
+                    // from then on: its railing over Celes's legs, the stairs gone; the user's Deck, 2026-12-11).
+                    if (tile.IsExistAnimation && sceneFrames != null && sceneFrames.TryGetValue(edits[i], out var ids) &&
+                        tile.tileAnimDatas != null && tile.tileAnimDatas.Length == ids.Length)
                     {
                         frames = tile.tileAnimDatas;
-                        if (frames != null) tile.tileAnimDatas = Still(frames, edits[i + 2]);
+                        tile.tileAnimDatas = Scene(frames, ids);
+                        scripted = false;
+                        scenes++;
                     }
-                    tile.tileId = edits[i + 2];
-                    var entry = new Redirected(tile, edits[i + 1], edits[i + 2], frames, edits[i], tiles.Pointer);
+                    else if (tile.IsExistAnimation && !scripted)
+                    {
+                        frames = tile.tileAnimDatas;
+                        if (frames != null) tile.tileAnimDatas = Still(frames, snesId);
+                    }
+                    tile.tileId = snesId;
+                    var entry = new Redirected(tile, nativeId, snesId, frames, edits[i], tiles.Pointer);
                     redirected.Add(entry);
                     if (scripted) played.Add(entry);
                 }
                 if (undone)
                     foreach (int id in redirectedMeshes.Keys)
                         if (id != layer.GetInstanceID() && layers.TryGetValue(id, out var other) && other != null) Refresh(other);
-                Kit.Info($"[snes tiles] map {mapId} {layerName}: {redirected.Count - previous} of {edits.Length / 3} cells redirected in {clock.Elapsed.TotalMilliseconds:0.0} ms");
+                Kit.Info($"[snes tiles] map {mapId} {layerName}: {redirected.Count - previous} of {edits.Length / 3} cells redirected" +
+                         (scenes > 0 ? $", {scenes} play SNES frames when a scene starts them" : "") +
+                         $" in {clock.Elapsed.TotalMilliseconds:0.0} ms");
             }
             Refresh(layer);
         }
@@ -723,6 +748,27 @@ namespace BattleOptions
             foreach (var (key, pointer) in layerData)
                 if (pointer == data) return key.Atlas.CellsWide;
             return 0;
+        }
+
+        // The SNES tile id for a scene cell's tile that stands on a frame of its animation (the game puts a
+        // scene's tiles on their last frame when the map is entered after the scene); -1 if it is not one.
+        static int SceneId(MapTileUVData tile, Dictionary<int, int[]> sceneFrames, int cell)
+        {
+            if (tile == null || sceneFrames == null || !tile.IsExistAnimation || !sceneFrames.TryGetValue(cell, out var ids)) return -1;
+            var frames = tile.tileAnimDatas;
+            if (frames == null || frames.Length != ids.Length) return -1;
+            for (int k = 0; k < frames.Length; k++)
+                if (frames[k] != null && frames[k].tileid == tile.TileId) return ids[k];
+            return -1;
+        }
+
+        // A scene cell's frames with the table's SNES tile ids (SnesTileRom.Atlas.Frames), the PR's timing kept.
+        static Il2CppReferenceArray<TileMapTileAnimData> Scene(Il2CppReferenceArray<TileMapTileAnimData> frames, int[] ids)
+        {
+            var result = new Il2CppReferenceArray<TileMapTileAnimData>(frames.Length);
+            for (int i = 0; i < frames.Length; i++)
+                result[i] = new TileMapTileAnimData { duration = frames[i] == null ? 100 : frames[i].duration, tileid = ids[i] };
+            return result;
         }
 
         // The frames of a cell the PR animates, all showing one tile: the cell keeps its timing and the

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
+using System.Linq;
 using System.Text;
 
 namespace BattleOptions
@@ -60,6 +61,9 @@ namespace BattleOptions
             // that now have the SNES's own.
             public bool PlainWater;
             public short[] Effects;
+            // Tiles a scene plays (table version 5): layer -> cell -> the tile id each frame of its animation shows,
+            // SNES pictures in every frame, so the cell stays the SNES's when the scene starts it.
+            public Dictionary<string, Dictionary<int, int[]>> Frames;
         }
 
         internal sealed class Table
@@ -82,7 +86,7 @@ namespace BattleOptions
             using var r = new BinaryReader(gzip, Encoding.UTF8);
             if (Encoding.ASCII.GetString(r.ReadBytes(8)) != "SNESCELL") throw new InvalidDataException("not a SNES Tiles table");
             int version = r.ReadByte();
-            if (version != 4) throw new InvalidDataException($"SNES Tiles table version {version}");
+            if (version != 4 && version != 5) throw new InvalidDataException($"SNES Tiles table version {version}");
             var table = new Table { Game = r.ReadByte() };
             table.Checks = new int[r.ReadByte()][];
             for (int i = 0; i < table.Checks.Length; i++)
@@ -165,6 +169,23 @@ namespace BattleOptions
                 atlas.PlainWater = (r.ReadByte() & 1) != 0;
                 atlas.Effects = new short[r.ReadUInt16() * 2];
                 for (int k = 0; k < atlas.Effects.Length; k++) atlas.Effects[k] = r.ReadInt16();
+                atlas.Frames = new Dictionary<string, Dictionary<int, int[]>>(StringComparer.Ordinal);
+                int frameLayers = version >= 5 ? r.ReadByte() : 0;
+                for (int l = 0; l < frameLayers; l++)
+                {
+                    string layer = Encoding.ASCII.GetString(r.ReadBytes(r.ReadByte()));
+                    var rows = new List<(int Cell, int Frame, int Id)>();
+                    int count = checked((int)r.ReadUInt32());
+                    for (int k = 0; k < count; k++) rows.Add((r.ReadUInt16(), r.ReadUInt16(), r.ReadUInt16()));
+                    var cells = new Dictionary<int, int[]>();
+                    foreach (var group in rows.GroupBy(row => row.Cell))
+                    {
+                        var ids = new int[group.Max(row => row.Frame) + 1];
+                        foreach (var row in group) ids[row.Frame] = row.Id;
+                        cells[group.Key] = ids;
+                    }
+                    atlas.Frames[layer] = cells;
+                }
                 table.Atlases[key] = atlas;
             }
             return table;
