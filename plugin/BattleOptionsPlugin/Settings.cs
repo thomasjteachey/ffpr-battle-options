@@ -21,6 +21,7 @@ namespace BattleOptions
         internal static ConfigEntry<string> InterfaceStyle;
         internal static ConfigEntry<PrKit.FlashLimiter.Level> Flashes;
         internal static ConfigEntry<float> AutoSpeed;
+        internal static ConfigEntry<float> BattleSpeed;
         internal static ConfigEntry<int> TypewriterSpeed;
         internal static ConfigEntry<bool> CrtFilter, CrtGridOnly, CrtFill, CrtMatchField;
         internal static ConfigEntry<bool> HighContrastMap;
@@ -90,6 +91,9 @@ namespace BattleOptions
             AutoSpeed = cfg.Bind("Settings", "AutoBattleSpeed", PrKit.AutoBattleSpeed.GameMultiplier,
                 "How fast a battle runs while auto-battle is on, as a multiple of normal speed: 1, 1.5 (the game's own), 2, 3 or 4. " +
                 "Config menu: Auto-Battle Speed.");
+            BattleSpeed = cfg.Bind("Settings", "ExtraBattleSpeed", 1f,
+                "How fast every battle runs, as a multiple of normal speed: 1 (the game's own), 1.25, 1.5, 2, 3 or 4. " +
+                "Multiplies with Auto-Battle Speed while auto-battle is on (2 here and 1.5 there = 3). Config menu: Extra Battle Speed.");
             TypewriterSpeed = cfg.Bind("Settings", "TypewriterText", 0,
                 "Message window letters typed out one by one: 0 Off (pages appear whole, the game's own), 1 Slow, 2 Normal, 3 Fast. " +
                 "A press shows the rest of the page. Config menu: Typewriter Text.");
@@ -193,6 +197,10 @@ namespace BattleOptions
         internal const string AutoSpeedHelp = "How fast battles play while auto-battle is on. 1.5x is the game's own speed-up.";
         internal static readonly float[] AutoSpeedValues = { 1f, 1.5f, 2f, 3f, 4f };
         internal static readonly string[] AutoSpeedChoices = { "1x", "1.5x", "2x", "3x", "4x" };
+        internal const string BattleSpeedName = "Extra Battle Speed";
+        internal const string BattleSpeedHelp = "Speeds up every battle: gauges, animations and effects together. Multiplies with Auto-Battle Speed.";
+        internal static readonly float[] BattleSpeedValues = { 1f, 1.25f, 1.5f, 2f, 3f, 4f };
+        internal static readonly string[] BattleSpeedChoices = { "1x", "1.25x", "1.5x", "2x", "3x", "4x" };
 
         internal const string TypewriterName = "Typewriter Text";
         internal const string TypewriterHelp = "Type out message text letter by letter, as in the original releases. A button press shows the rest of the page.";
@@ -202,11 +210,13 @@ namespace BattleOptions
         internal static int TypewriterIndex(int value) => Math.Clamp(value, 0, TypewriterChoices.Length - 1);
 
         // the choice nearest a saved multiplier (a hand-edited value lands on the closest one)
-        internal static int AutoSpeedIndex(float value)
+        internal static int AutoSpeedIndex(float value) => Nearest(AutoSpeedValues, value, 1);
+        internal static int BattleSpeedIndex(float value) => Nearest(BattleSpeedValues, value, 0);
+
+        static int Nearest(float[] values, float value, int best)
         {
-            int best = 1;
-            for (int i = 0; i < AutoSpeedValues.Length; i++)
-                if (Math.Abs(AutoSpeedValues[i] - value) < Math.Abs(AutoSpeedValues[best] - value)) best = i;
+            for (int i = 0; i < values.Length; i++)
+                if (Math.Abs(values[i] - value) < Math.Abs(values[best] - value)) best = i;
             return best;
         }
         internal const string CrtFilterHelp = "Modern: the remaster's own picture. Pixel Perfect: every pixel of the field, world map and battles the same size. CRT: Pixel Perfect with scanlines.";

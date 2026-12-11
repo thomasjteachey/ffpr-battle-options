@@ -297,7 +297,7 @@ namespace BattleOptions
                 {
                     var ui = Last.UI.BattleUIManager.Instance;
                     var option = Last.Battle.BattlePlugManager.Instance()?.BattleOption;
-                    return $"auto-battle speed setting {Settings.AutoSpeed.Value}x, hook {PrKit.AutoBattleSpeed.Hooked}, auto {ui != null && ui.IsAuto()}, " +
+                    return $"auto-battle speed setting {Settings.AutoSpeed.Value}x, extra battle speed {Settings.BattleSpeed.Value}x, hook {PrKit.AutoBattleSpeed.Hooked}, auto {ui != null && ui.IsAuto()}, " +
                            $"game speed {option?.GetGameSpeed():0.##}, time scale {UnityEngine.Time.timeScale:0.##}, frames rescaled {PrKit.AutoBattleSpeed.Frames}";
                 }
 #if FF6_BUILD
@@ -547,6 +547,13 @@ namespace BattleOptions
                             return "autospeed: " + string.Join(", ", Words.AutoSpeedChoices);
                         Settings.Set(Settings.AutoSpeed, Words.AutoSpeedValues[Words.AutoSpeedIndex(speed)]);
                         return $"auto-battle speed set to {Settings.AutoSpeed.Value}x";
+                    }
+                    if (args[1] == "battlespeed")
+                    {
+                        if (!float.TryParse(args[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float speed) || speed <= 0f)
+                            return "battlespeed: " + string.Join(", ", Words.BattleSpeedChoices);
+                        Settings.Set(Settings.BattleSpeed, Words.BattleSpeedValues[Words.BattleSpeedIndex(speed)]);
+                        return $"extra battle speed set to {Settings.BattleSpeed.Value}x";
                     }
                     if (args[1] == "typewriter")
                     {
