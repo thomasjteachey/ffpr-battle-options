@@ -37,6 +37,15 @@ namespace BattleOptions
         internal static void Install(HarmonyLib.Harmony harmony)
         {
             formationHooked = BattleConstruction.ObserveFormation(harmony, FormationInitialized);
+            // A battle's background swapped mid-battle (FF VI's Dance, scripted swaps; decompiled 12-10,
+            // tools/decomp/dance_bg, dance_bg2): EffectReactionAction.ChangeBackGround destroys the background's sprite
+            // object and instantiates the new one with the remaster's picture if it has loaded, else
+            // InstantiateManager.UpdateLoad does on a later frame; both (and a battle's first background) then call
+            // BattleBackgroundController.StartAnimation. SwitchBackGroundSprite changes the sprite on the same object.
+            // The new picture is put on in the same frame, so the remaster's never shows.
+            swapHooked = Hooks.Patch(harmony, typeof(BattleBackgroundController), nameof(BattleBackgroundController.StartAnimation),
+                typeof(SnesBattleBg), postfix: nameof(BackgroundChanged));
+            Hooks.Patch(harmony, typeof(EffectReactionAction), "SwitchBackGroundSprite", typeof(SnesBattleBg), postfix: nameof(BackgroundSpriteSwitched));
             if (!GameFeatures.HasSnesArt) return;
             BattleConstruction.ObservePlayer(harmony, PlaceCreatedActor);
             BattleConstruction.ObserveEnemy(harmony, PlaceCreatedActor);
@@ -85,6 +94,25 @@ namespace BattleOptions
             __result += stepPositionOffset;
         }
 #endif
+
+        static bool swapHooked;
+        internal static bool SwapOff;   // test runs only (bo bgswap off): the old way, the swap left to Update
+        static int swaps, gapFrames;
+
+        public static void BackgroundChanged() => Swapped("background swap");
+
+        public static void BackgroundSpriteSwitched() => Swapped("background sprite switch");
+
+        static void Swapped(string when)
+        {
+            try
+            {
+                if (Mode == Settings.BackgroundOff || replacement == null || SwapOff) return;
+                swaps++;
+                PrepareBackdrop(SnesArt.BattleArtFolder, when, swap: true);
+            }
+            catch (Exception e) { Hooks.WarnOnce("snesbg.swap", e); }
+        }
 
         static void FormationInitialized(BattleController _)
         {
@@ -423,6 +451,15 @@ namespace BattleOptions
         internal static void Update(string folder)
         {
             if (Mode == Settings.BackgroundOff) { if (replacement != null) Off(); return; }
+            if (replacement != null && (renderer == null || renderer.sprite != replacement))
+            {
+                gapFrames++;   // the remaster's picture back on: a swap the hooks missed is taken at once, not on the 10th frame
+                if (!SwapOff && wholePicture && layout.Count > 0 && BattlePlugManager.Instance()?.IsBattle() == true)
+                {
+                    PrepareBackdrop(folder, "battle update (swap)", swap: true);
+                    return;
+                }
+            }
             if (renderer != null && renderer.sprite == replacement)
             {
                 // a field encounter's opening: the battle's cameras come on after its formation is set up. The whole
@@ -456,20 +493,24 @@ namespace BattleOptions
             PrepareBackdrop(folder, "battle update");
         }
 
-        static void PrepareBackdrop(string folder, string when)
+        // swap: the battle's background changed mid-battle (Swapped). A whole picture replacing a whole picture keeps
+        // what the first one set up (the fitted quad, everyone's places, the CRT grid's scale): only the picture changes.
+        // Anything else starts over, as at the battle's start.
+        static void PrepareBackdrop(string folder, string when, bool swap = false)
         {
             try
             {
                 var bg = Object.FindObjectOfType<BattleBackgroundController>();
                 var next = bg?.GetSpriteObj()?.GetComponentInChildren<SpriteRenderer>(true);
-                if (next == null) { Off(); return; }
+                if (next == null) { if (!swap) Off(); return; }   // mid-swap: the new object isn't there yet
                 if (next == renderer && next.sprite == replacement) return;
-                Off();
+                bool keep = swap && wholePicture && layout.Count > 0 && !camerasPending;
+                if (keep) Release(); else Off();
                 var sprite = next.sprite;
-                if (sprite == null || !sprite.name.StartsWith($"BG_FF{(int)Game.Current}_", StringComparison.OrdinalIgnoreCase)) return;
+                if (sprite == null || !sprite.name.StartsWith($"BG_FF{(int)Game.Current}_", StringComparison.OrdinalIgnoreCase)) { if (keep) Off(); return; }
                 var name = sprite.name.ToLowerInvariant();
                 var file = Path.Combine(folder, "g_" + name + ".png");
-                if (!File.Exists(file)) { Status = $"no {Path.GetFileName(file)}"; return; }
+                if (!File.Exists(file)) { Status = $"no {Path.GetFileName(file)}"; if (keep) Off(); return; }
                 var rect = sprite.rect;
                 bool scrollingSky = name == "bg_ff6_08";
                 if (!textures.TryGetValue(file, out var tex) || tex == null)
@@ -485,6 +526,7 @@ namespace BattleOptions
                 if (!scrollingSky && GameFeatures.HasSnesArt && tex.height != 256) throw new InvalidDataException("bad background frame");
                 bool whole = !scrollingSky && (Game.Current == PrGame.FF4 || Game.Current == PrGame.FF5 || Game.Current == PrGame.FF6) &&
                     tex.width == SnesArtBuild.BackgroundWidth && tex.height == SnesArtBuild.BackgroundHeight;
+                if (keep && !whole) { Off(); keep = false; }
                 Color32[] picture = null;
                 if (whole)
                 {
@@ -506,8 +548,11 @@ namespace BattleOptions
                 wholeSource = picture;
                 camerasPending = whole && !CamerasReady();
                 if (whole) DrawWhole(picture);
-                snesFeetPlaced = feetTries = 0;
-                feetPending = feetGiveUp = false;
+                if (!keep)
+                {
+                    snesFeetPlaced = feetTries = 0;
+                    feetPending = feetGiveUp = false;
+                }
                 if (GameFeatures.HasSnesArt)
                 {
                     SnesPartyFeet.Refresh();
@@ -548,6 +593,16 @@ namespace BattleOptions
             image.Apply(false, true);
         }
 
+        // The picture off its old object (going with the swap) without undoing anyone's place or the quad's fit
+        static void Release()
+        {
+            try { if (renderer != null && renderer.sprite == replacement) renderer.sprite = original; }
+            catch (Exception) { }   // gone with the swap
+            if (replacement != null) Object.Destroy(replacement);
+            renderer = null;
+            original = replacement = null;
+        }
+
         internal static void Off()
         {
             foreach (var (actor, offset) in layout) Translate(actor, -offset);
@@ -585,7 +640,7 @@ namespace BattleOptions
 
         internal static string Describe() => $"{GameFeatures.ArtSystem} background: mode {Mode}, {Status}, fighter spacing {(GameFeatures.HasSnesArt ? PartySpacing : 1f):0.00}, " +
             $"enemies on SNES feet {snesFeetPlaced} ({SnesPartyFeet.Status}; last {lastPlaced}), " +
-            (Showing ? "shown" : "not shown") + $", native formation actors {layout.Count}";
+            (Showing ? "shown" : "not shown") + $", native formation actors {layout.Count}; swaps {swaps} (hook {swapHooked}), frames without it {gapFrames}";
 
 #if FF6_BUILD
         static readonly List<(BattleSpriteEntity Actor, FF6BattlePlayerAnimatorBase Animator, float X)> stepPlayers = new();

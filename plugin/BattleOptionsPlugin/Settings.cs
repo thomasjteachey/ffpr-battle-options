@@ -94,13 +94,15 @@ namespace BattleOptions
                 RetroMenuFont.Value = MenuFont.Current;
         }
 
-        // CRT Filter (PixelCrt.cs): the on/off is a Config menu row, the rest is tuned in the file
+        // Display (PixelCrt.cs): one Config menu row, Modern / Pixel Perfect / CRT; the rest is tuned in the file.
+        // CrtFilter is the whole-pixel grid, PixelGridOnly leaves its scanlines out: Modern = grid off, Pixel Perfect =
+        // grid only, CRT = grid with scanlines (CRT needs the grid).
         static void BindCrt(ConfigFile cfg)
         {
             CrtFilter = cfg.Bind("Settings", "CrtFilter", false,
-                "The field, world map and battles on one whole-pixel grid (every pixel the same size on screen) with CRT scanlines lined up with it. Menus and text stay as they are. Config menu: CRT Filter.");
+                "The field, world map and battles on one whole-pixel grid (every pixel the same size on screen), with CRT scanlines unless PixelGridOnly. Menus and text stay as they are. Config menu: Display (Pixel Perfect or CRT).");
             CrtGridOnly = cfg.Bind("CRT", "PixelGridOnly", false,
-                "true: only the whole-pixel grid, no scanlines or mask.");
+                "true: only the whole-pixel grid, no scanlines or mask (Config menu: Display Pixel Perfect; false with CrtFilter: CRT).");
             CrtFill = cfg.Bind("CRT", "Fill", false,
                 "false: the largest whole-pixel size that fits the screen (black borders). true: the nearest whole-pixel size, cropping the edges if it is larger.");
             CrtMatchField = cfg.Bind("CRT", "MatchFieldPixels", true,
@@ -174,7 +176,7 @@ namespace BattleOptions
         internal static string SnesTilesName => $"{GameFeatures.ArtSystem} Tiles";
         internal static string SnesBackgroundsName => $"{GameFeatures.ArtSystem} Battle Backgrounds";
         internal const string InterfaceStyleName = "Interface Style";
-        internal const string CrtFilterName = "CRT Filter";
+        internal const string CrtFilterName = "Display";
         internal const string FlashesName = "Reduce Flashes";
         internal const string FlashesHelp = "For light sensitivity. Worst removes the bright full-screen flashes of spells and events; Most removes nearly all screen flashes, critical hits included.";
         internal static readonly string[] FlashesChoices = { "Off", "Worst", "Most" };
@@ -191,7 +193,8 @@ namespace BattleOptions
                 if (Math.Abs(AutoSpeedValues[i] - value) < Math.Abs(AutoSpeedValues[best] - value)) best = i;
             return best;
         }
-        internal const string CrtFilterHelp = "Draw the field, world map and battles with every pixel the same size, with CRT scanlines.";
+        internal const string CrtFilterHelp = "Modern: the remaster's own picture. Pixel Perfect: every pixel of the field, world map and battles the same size. CRT: Pixel Perfect with scanlines.";
+        internal static readonly string[] DisplayChoices = { "Modern", "Pixel Perfect", "CRT" };
         internal const string ExtraOptionsName = "Extra Options";
         internal const string ExtraOptionsHelp = "Open the Extra Options mod's settings: battle displays, original art and interface styles.";
         internal static string SnesPartyHelp => GameFeatures.HasNesArt

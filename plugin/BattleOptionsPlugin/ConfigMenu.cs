@@ -234,6 +234,8 @@ namespace BattleOptions
         public static void InitList_Postfix(Menu __instance)
         {
             if (!Hooks.IsA<Menu>(__instance)) return;
+            try { HideGraphicDisplay(__instance); }
+            catch (Exception e) { Hooks.WarnOnce("config.graphicdisplay", e); }
             try
             {
                 var page = PageOf(__instance);
@@ -248,6 +250,38 @@ namespace BattleOptions
                 Renumber(list);
             }
             catch (Exception e) { Hooks.WarnOnce("config.page.init", e); }
+        }
+
+        // The game's own Graphic Display row (MSG_CFG_INF_153: Standard / Classic) leaves the list while our Display row
+        // is offered: Display's Pixel Perfect and CRT choices do its job. Found by its name once the game has named the
+        // rows; out of the list the cursor walks and its object inactive (the page's Open/Close only toggles active rows).
+        static string graphicDisplayName;
+        internal static string GraphicDisplayNote = "not seen";
+
+        static void HideGraphicDisplay(Menu menu)
+        {
+            if (!GameFeatures.HasCrtFilter) return;
+            var list = menu.commandList;
+            if (list == null) return;
+            if (string.IsNullOrEmpty(graphicDisplayName)) graphicDisplayName = GameText.Get("MSG_CFG_INF_153");
+            if (string.IsNullOrEmpty(graphicDisplayName)) return;
+            bool gone = false;
+            for (int i = list.Count - 1; i >= 0; i--)
+            {
+                var r = list[i];
+                var name = r == null ? null : r.NameText?.text;
+                if (name == null || name.Trim() != graphicDisplayName.Trim()) continue;
+                int t = TypeOf(r), choice = r.targetIndex;
+                var names = new List<string>();
+                if (r.NameList != null) for (int n = 0; n < r.NameList.Count; n++) names.Add(r.NameList[n]);
+                string choices = string.Join("/", names);
+                list.RemoveAt(i);
+                r.gameObject.SetActive(false);
+                gone = true;
+                GraphicDisplayNote = $"hidden (type {t}, choice {choice} of {choices})";
+                Hooks.NoteOnce("config-graphicdisplay", () => $"[config] the game's '{graphicDisplayName}' row (type {t}) hidden: Display does its job");
+            }
+            if (gone) Renumber(list);
         }
 
         // the mouse path matches a click to the cursor by each row's own index
@@ -436,6 +470,15 @@ namespace BattleOptions
                     __0.targetIndex = Words.AutoSpeedIndex(Settings.AutoSpeed.Value);
                     __0.SetArrowChangeText(names[__0.targetIndex]);
                 }
+                else if (t == CrtFilterType)
+                {
+                    var names = __0.NameList;
+                    if (names == null) return;
+                    names.Clear();
+                    foreach (string name in Words.DisplayChoices) names.Add(name);
+                    __0.targetIndex = DisplayIndex;
+                    __0.SetArrowChangeText(names[__0.targetIndex]);
+                }
                 else if (Ours(t)) OnOff(__0, OurRows[OurRow(t)].Entry().Value);
             }
             catch (Exception e) { Hooks.WarnOnce("config.names", e); }
@@ -579,9 +622,20 @@ namespace BattleOptions
                     if (index >= 0 && index < Words.AutoSpeedValues.Length)
                         Settings.Set(Settings.AutoSpeed, Words.AutoSpeedValues[index]);
                 }
+                else if (t == CrtFilterType) SetDisplay(__0.targetIndex);
                 else if (Ours(t)) Settings.Set(OurRows[OurRow(t)].Entry(), __0.targetIndex == 1);
             }
             catch (Exception e) { Hooks.WarnOnce("config.arrow", e); }
+        }
+
+        // Display: Modern (0, no grid), Pixel Perfect (1, the grid only) or CRT (2, the grid with scanlines)
+        internal static int DisplayIndex => Settings.CrtFilter.Value ? (Settings.CrtGridOnly.Value ? 1 : 2) : 0;
+
+        internal static void SetDisplay(int index)
+        {
+            if (index < 0 || index > 2) return;
+            if (index > 0) Settings.Set(Settings.CrtGridOnly, index == 1);
+            Settings.Set(Settings.CrtFilter, index > 0);
         }
 
         // Pause is Wait in the game's own config (saved as Wait, and Wait's menus stop time)
