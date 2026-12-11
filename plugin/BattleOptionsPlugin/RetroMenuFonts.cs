@@ -243,6 +243,7 @@ namespace BattleOptions
             current = mode;
             face = mode == MenuFont.Current ? null : Load(mode);
             widthRatios.Clear();
+            oneLineFits.Clear();
             sweepPending = face != null;
 
             if (face != null && beforeRender == null)
@@ -443,6 +444,7 @@ namespace BattleOptions
             int native = style.AppliedSize != 0 && size == style.AppliedSize ? style.OriginalSize : size;
             float ratio = WidthRatio(style.Font);
             int fitted = ratio < 1f ? Mathf.Max(1, Mathf.RoundToInt(native * ratio)) : native;
+            fitted = FitOneLine(text, style.Font, native, fitted);
             // never best fit: that is what shrank a full window's text
             var want = style.OriginalFit with { Enabled = false };
             if (size == fitted && FitOf(text) == want && style.AppliedFit == want
@@ -456,6 +458,49 @@ namespace BattleOptions
                 OriginalSize = fitted == native ? 0 : native,
                 AppliedSize = fitted == native ? 0 : fitted,
             };
+        }
+
+        // A one-line dialogue label (the battle message banner) truncates: a line taller than the label draws
+        // nothing, and the game, measuring with the same label settings, then breaks the message into a page per
+        // word. The faces' lines are taller than the game's fonts at the same size (FF VI's SNES face at 31 is
+        // 52.5 px against Classic's 46.5 px at 40 in a 50 px banner), so the size comes down until one line
+        // fits. Labels with room for two or more of the game's lines are left as they are: their height can
+        // follow their text.
+        static readonly Dictionary<(Font, int, int, int), int> oneLineFits = new Dictionary<(Font, int, int, int), int>();
+
+        static int FitOneLine(Text text, Font native, int nativeSize, int fitted)
+        {
+            if (native == null || face == null || fitted <= 1 || text.verticalOverflow != VerticalWrapMode.Truncate) return fitted;
+            float room = text.rectTransform.rect.height;
+            if (room <= 0f) return fitted;
+            var key = (native, nativeSize, fitted, Mathf.RoundToInt(room * 2f));
+            if (oneLineFits.TryGetValue(key, out int done)) return done;
+            int result = fitted;
+            try
+            {
+                float own = LineHeight(text, native, nativeSize);
+                if (own > 0f && own <= room + .5f && own * 2f > room)
+                {
+                    while (result > 1 && LineHeight(text, face, result) > room + .5f) result--;
+                    if (result != fitted)
+                        Kit.Info($"[menu font] one-line dialogue: '{face.name}' at {result}, not {fitted}: {room:0.#} px high " +
+                            $"('{native.name}' {nativeSize}: {own:0.#} px a line)");
+                }
+            }
+            catch (Exception e) { Hooks.WarnOnce("menu font line height", e); result = fitted; }
+            return oneLineFits[key] = result;
+        }
+
+        static float LineHeight(Text text, Font font, int size)
+        {
+            var settings = text.GetGenerationSettings(new Vector2(100000f, 0f));
+            settings.font = font;
+            settings.fontSize = size;
+            settings.resizeTextForBestFit = false;
+            settings.horizontalOverflow = HorizontalWrapMode.Overflow;
+            settings.verticalOverflow = VerticalWrapMode.Overflow;
+            float ppu = text.pixelsPerUnit;
+            return text.cachedTextGeneratorForLayout.GetPreferredHeight("Ag", settings) / (ppu > 0f ? ppu : 1f);
         }
 
         // average advance over English text, the Classic font (or the label's own) against the face, at one size
