@@ -300,6 +300,32 @@ namespace BattleOptions
                     return $"auto-battle speed setting {Settings.AutoSpeed.Value}x, hook {PrKit.AutoBattleSpeed.Hooked}, auto {ui != null && ui.IsAuto()}, " +
                            $"game speed {option?.GetGameSpeed():0.##}, time scale {UnityEngine.Time.timeScale:0.##}, frames rescaled {PrKit.AutoBattleSpeed.Frames}";
                 }
+#if FF6_BUILD
+                if (args.Length == 2 && args[0] == "say")
+                {
+                    // "bo say <message id>": a message window as a script opens one (story_mes ids, e.g. E0011_01_323_b_01;
+                    // FF VI's MessageWindowClient.Play signature)
+                    var client = Last.Management.MessageWindowClient.Instance();
+                    if (client == null) return "no message client";
+                    client.Play(args[1], default, default, true, default, false, default, 0f);
+                    return $"message {args[1]} playing";
+                }
+#endif
+                if (args.Length == 1 && args[0] == "typewriter")
+                {
+                    // "bo typewriter": the Typewriter Text setting and the open message window's label
+                    string label = "";
+                    try
+                    {
+                        var m = Last.Message.MessageWindowManager.Instance;
+                        var text = m?.currentWindowController?.view?.MessageText;
+                        if (text != null) label = $", label '{text.text.Replace("\n", "\\n")}'";
+                    }
+                    catch (Exception e) { label = ", label unreadable: " + e.Message; }
+                    return $"typewriter {Words.TypewriterChoices[Words.TypewriterIndex(Settings.TypewriterSpeed.Value)]} " +
+                           $"({PrKit.Typewriter.Current()} letters/s), hook {PrKit.Typewriter.Hooked}, typing {PrKit.Typewriter.Typing}, " +
+                           $"pages {PrKit.Typewriter.Pages}, skipped {PrKit.Typewriter.Skipped}, last '{PrKit.Typewriter.Last}'{label}";
+                }
                 if (args.Length >= 1 && args[0] == "minimap")
                 {
                     // "bo minimap [on|off]": the High Contrast Map setting and what the world map's minimap is made of
@@ -521,6 +547,13 @@ namespace BattleOptions
                             return "autospeed: " + string.Join(", ", Words.AutoSpeedChoices);
                         Settings.Set(Settings.AutoSpeed, Words.AutoSpeedValues[Words.AutoSpeedIndex(speed)]);
                         return $"auto-battle speed set to {Settings.AutoSpeed.Value}x";
+                    }
+                    if (args[1] == "typewriter")
+                    {
+                        int pick = Array.FindIndex(Words.TypewriterChoices, c => c.Equals(args[2], StringComparison.OrdinalIgnoreCase));
+                        if (pick < 0) return "typewriter: " + string.Join(", ", Words.TypewriterChoices);
+                        Settings.Set<int>(Settings.TypewriterSpeed, pick);
+                        return $"typewriter set to {Words.TypewriterChoices[pick]}";
                     }
                     if (args[1] == "crtmenus" && int.TryParse(args[2], out int menuPixels))
                     {
