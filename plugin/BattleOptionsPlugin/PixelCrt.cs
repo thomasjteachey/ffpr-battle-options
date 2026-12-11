@@ -357,11 +357,7 @@ namespace BattleOptions
                 foreach (var renderer in playerSprites)
                     if (ScaleSprite(cam, renderer, anchor)) n++;
             }
-#if FF6_BUILD
             int actors = ScaleWorldActors(cam);
-#else
-            const int actors = 0;
-#endif
             if (TraceWorldSprites)
                 traceWhy = $"player {(p == null ? "none" : $"{playerSprites?.Length ?? -1} renderers")}, {n} of the player's scaled, {actors} actors;{traceSprites}";
             traceSprites = "";
@@ -373,7 +369,6 @@ namespace BattleOptions
             }
         }
 
-#if FF6_BUILD
         static int ScaleWorldActors(Camera cam)
         {
             var fc = FieldMaps.Controller;
@@ -416,7 +411,6 @@ namespace BattleOptions
             if (ScaleSprite(cam, actor.HeadSpriteRenderer, anchor)) n++;
             return n;
         }
-#endif
 
         // test switch (`bo wmgroup off`): each sprite about its own pivot, as before 0.4.87
         internal static bool GroupScale = true;
