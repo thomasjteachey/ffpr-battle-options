@@ -13,12 +13,16 @@ namespace PrKit
     // multiplier in place of the 1.5 in the same frame, so everything in the battle (ATB gauges, cast
     // times, status timers, effects, sound) runs at that rate together, as it does at the game's own 1.5.
     // Mods choose the multiplier; GameMultiplier leaves the game alone.
+    // Battle is a second multiplier for every battle, auto-battle or not, applied on top of the first
+    // (2x here with auto-battle at 1.5x runs at 3x); 1 leaves the game alone.
     public static class AutoBattleSpeed
     {
         public const float GameMultiplier = 1.5f;
 
         // what the mod sets: the time-scale multiplier while auto-battle is on
         public static Func<float> Current = () => GameMultiplier;
+        // what the mod sets: the time-scale multiplier for every battle, multiplied with Current under auto-battle
+        public static Func<float> Battle = () => 1f;
 
         // what happened (tests, logs)
         public static int Frames;
@@ -40,16 +44,20 @@ namespace PrKit
         {
             try
             {
-                float multiplier = Current?.Invoke() ?? GameMultiplier;
-                if (multiplier <= 0f || Math.Abs(multiplier - GameMultiplier) < 0.001f) return;
+                float auto = Current?.Invoke() ?? GameMultiplier, battle = Battle?.Invoke() ?? 1f;
+                if (auto <= 0f) auto = GameMultiplier;
+                if (battle <= 0f) battle = 1f;
+                bool autoChanged = Math.Abs(auto - GameMultiplier) >= 0.001f, battleChanged = Math.Abs(battle - 1f) >= 0.001f;
+                if (!autoChanged && !battleChanged) return;
                 float scale = Time.timeScale;
                 if (scale == 0f) return;                                  // the battle is paused
                 var ui = BattleUIManager.Instance;
-                if (ui == null || !ui.IsAuto()) return;
+                bool isAuto = ui != null && ui.IsAuto();
+                if (!isAuto && !battleChanged) return;
                 var option = BattlePlugManager.Instance()?.BattleOption;
-                float game = option != null ? option.GetGameSpeed() : scale / GameMultiplier;
+                float game = option != null ? option.GetGameSpeed() : isAuto ? scale / GameMultiplier : scale;
                 if (game <= 0f) return;
-                Time.timeScale = LastScale = game * multiplier;
+                Time.timeScale = LastScale = game * battle * (isAuto ? auto : 1f);
                 Frames++;
             }
             catch (Exception e) { Hooks.WarnOnce("auto-battle speed", e); }
