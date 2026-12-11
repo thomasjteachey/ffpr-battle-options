@@ -91,7 +91,19 @@ namespace BattleOptions
             if (ui == null) return "no battle UI";
             if (ui.IsPause() || ui.isHideMenu) return "battle paused or its menus hidden";
             if (ui.canvasGroup != null && ui.canvasGroup.alpha < 0.05f) return "battle UI faded out";
+            if (Decided()) return "battle over";   // the result windows aren't drawn above the gauges
             return null;
+        }
+
+        // Won, lost or fled: the game has judged the battle, though monsters an event ends it on may still stand
+        static bool Decided()
+        {
+            try
+            {
+                var judge = BattlePlugManager.Instance()?.BattleEndJugment;
+                return judge != null && judge.GetEndJugment() != BattleEndJugment.ResultType.None;
+            }
+            catch (Exception e) { Hooks.WarnOnce("EnemyAtb.Decided", e); return false; }
         }
 
         // Where each enemy's gauge goes this frame (screen rect, top-left origin), how full it is
