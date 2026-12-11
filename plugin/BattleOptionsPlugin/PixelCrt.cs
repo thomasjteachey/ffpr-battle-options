@@ -353,7 +353,10 @@ namespace BattleOptions
                 // (FieldRideOnEntity), and scaled each about its own pivot they came apart (a player's report,
                 // 12-09: the rider and the chocobo's head out of place under the filter). Not the entity's own
                 // position: on the world map the sprites hang under a BirdOffset far from it.
-                var anchor = Anchor(p);
+                // SNES party sprites keep the rider where the remaster puts it (each sprite about its own pivot, as
+                // before 0.4.87): the same player, 12-11, the rider one pixel low on the SNES chocobo since then, and
+                // the gap is the chocobo's own art (its head a pixel low in one frame), not the rider's place.
+                var anchor = SnesArt.PartyShown ? null : Anchor(p);
                 foreach (var renderer in playerSprites)
                     if (ScaleSprite(cam, renderer, anchor)) n++;
             }
