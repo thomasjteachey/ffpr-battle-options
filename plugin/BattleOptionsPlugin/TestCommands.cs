@@ -400,6 +400,23 @@ namespace BattleOptions
                 }
                 // FF IV/V: the kit's state and encount commands use FF VI-only members (Integrator.IsMainCoreAlive,
                 // MasterManager.isInitialized), so these use only what every ATB PR has
+                if (args.Length >= 2 && args[0] == "bgswap" && TestRun.Headless)
+                {
+                    SnesBattleBg.SwapOff = args[1] == "off";
+                    return $"background swap hook {(SnesBattleBg.SwapOff ? "off" : "on")}";
+                }
+                if (args.Length >= 1 && args[0] == "configrows")
+                {
+                    var rows = new List<string>();
+                    foreach (var menu in UnityEngine.Object.FindObjectsOfType<Last.UI.KeyInput.ConfigActualDetailsControllerBase>())
+                    {
+                        var list = menu?.commandList;
+                        if (list == null) continue;
+                        for (int i = 0; i < list.Count; i++)
+                            rows.Add($"{ConfigMenu.TypeOf(list[i])}:{list[i]?.NameText?.text}={list[i]?.GetArrowChangeText()?.text}");
+                    }
+                    return $"config rows [{string.Join(" | ", rows)}]; graphic display {ConfigMenu.GraphicDisplayNote}; display {Words.DisplayChoices[ConfigMenu.DisplayIndex]}";
+                }
                 if (args.Length >= 1 && args[0] == "crt") return $"crt {Settings.CrtFilter.Value} grid-only {Settings.CrtGridOnly.Value} fill {Settings.CrtFill.Value}: {PixelCrt.Last}; battle UI positions adjusted {PixelCrt.Adjusted}; {PixelCrt.LastWorldSprites}; {PixelCrt.LastMenus}";
                 if (args.Length >= 1 && args[0] == "where") return Where();
                 if (args.Length == 3 && args[0] == "place" && float.TryParse(args[1], out var placeX) && float.TryParse(args[2], out var placeY))
@@ -491,6 +508,11 @@ namespace BattleOptions
                     {
                         Settings.Set<int>(Settings.CrtMenuPixels, Math.Clamp(menuPixels, 0, 2));   // not Set(int): that one clamps to 0-1
                         return $"crt menus {Settings.CrtMenuPixels.Value}";
+                    }
+                    if (args[1] == "display" && int.TryParse(args[2], out int display))
+                    {
+                        ConfigMenu.SetDisplay(Math.Clamp(display, 0, 2));
+                        return $"display {Words.DisplayChoices[ConfigMenu.DisplayIndex]}";
                     }
                     bool on = args[2] == "on";
                     if (!GameFeatures.HasAtb && args[1] is "pause" or "cast" or "enemy" or "glow")

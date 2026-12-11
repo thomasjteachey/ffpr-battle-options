@@ -132,7 +132,7 @@ namespace BattleOptions
             return true;
         }
 
-        public override string Check() => $"[crt] CRT Filter {(Settings.CrtFilter.Value ? "on" : "off")}";
+        public override string Check() => $"[crt] Display {Words.DisplayChoices[ConfigMenu.DisplayIndex]}";
 
         static string Name(Func<string> game, string fallback)
         {
