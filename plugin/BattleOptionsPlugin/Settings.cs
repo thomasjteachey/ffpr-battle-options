@@ -22,6 +22,7 @@ namespace BattleOptions
         internal static ConfigEntry<PrKit.FlashLimiter.Level> Flashes;
         internal static ConfigEntry<float> AutoSpeed;
         internal static ConfigEntry<bool> CrtFilter, CrtGridOnly, CrtFill, CrtMatchField;
+        internal static ConfigEntry<bool> HighContrastMap;
         internal static ConfigEntry<float> CrtScanlines, CrtMask, CrtSharpness, CrtBrightness, CrtLines;
         internal static ConfigEntry<int> CrtMenuPixels;
         internal const int BackgroundOff = 0, BackgroundOn = 1;
@@ -80,6 +81,8 @@ namespace BattleOptions
             RetroMenuFont = cfg.Bind("Settings", "MenuFont", MenuFont.Current,
                 "Current uses the game's own font (Modern or Classic in its Config). The others are fonts from the original releases.");
             BindCrt(cfg);
+            HighContrastMap = cfg.Bind("Settings", "HighContrastMap", false,
+                "The world map's minimap drawn opaque in stronger colours (darker water, brighter land), with a larger party marker. Config menu: High Contrast Map.");
             Flashes = cfg.Bind("Settings", "ReduceFlashes", PrKit.FlashLimiter.Level.Off,
                 "Reduce Flashes (photosensitivity): Off; Worst = the bright full-screen battle flashes and bright white event flashes; " +
                 "Most = every battle background flash, the critical-hit flash and every event screen flash. Effects keep their timing. Config menu: Reduce Flashes.");
@@ -177,6 +180,8 @@ namespace BattleOptions
         internal static string SnesBackgroundsName => $"{GameFeatures.ArtSystem} Battle Backgrounds";
         internal const string InterfaceStyleName = "Interface Style";
         internal const string CrtFilterName = "Display";
+        internal const string HighContrastMapName = "High Contrast Map";
+        internal const string HighContrastMapHelp = "Draw the world map's minimap solid in stronger colours, with a larger marker for the party.";
         internal const string FlashesName = "Reduce Flashes";
         internal const string FlashesHelp = "For light sensitivity. Worst removes the bright full-screen flashes of spells and events; Most removes nearly all screen flashes, critical hits included.";
         internal static readonly string[] FlashesChoices = { "Off", "Worst", "Most" };
