@@ -443,6 +443,23 @@ namespace BattleOptions
             return null;
 #endif
         }
+        // Haste too (beside Stop, which the gauge shows first): only called once SafeTint has found a colour,
+        // so the game has the FF6 members this names
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        internal static bool HasHaste(BattleUnitData unit)
+        {
+#if !FF6_BUILD
+            return false;
+#else
+            try
+            {
+                if (!Enum.TryParse("Heist", out Last.Defaine.ConditionType haste)) return false;
+                var have = unit?.BattleUnitDataInfo?.GetConfirmedConditionType();
+                return have != null && have.Contains(haste);
+            }
+            catch (Exception e) { Hooks.WarnOnce("enemy-atb-haste", e); return false; }
+#endif
+        }
         static float lastAction = -100f;
 
         static bool Dying(int id, BattleSpriteEntity entity)
