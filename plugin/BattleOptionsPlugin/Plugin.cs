@@ -15,7 +15,7 @@ namespace BattleOptions
     //  * Cast Bars: a character's ATB gauge drains through the wait between a chosen command and
     //    its action (CastBars.cs; Brave New World's Wait Gauge, made a setting for every game)
     //  * Enemy ATB: each enemy's ATB gauge under it (EnemyAtb.cs)
-    //  * Enemy Status Glow: a pulsing outline on an enemy under Stop, Slow or Haste (EnemyGlow.cs)
+    //  * Enemy Status Glow: a pulsing outline on an enemy under Haste, Stop, Slow, Protect, Shell or Reflect (EnemyGlow.cs)
     //  * SNES Graphics (FF4/5/6): the original SNES sprites and monsters (SnesArt.cs)
     //  * a fix, not a setting: the field walk's stutter (SmoothWalk.cs: whole pixels a frame, the step
     //    timer in whole frames, no time lost between tiles, vsync on 60/120 Hz screens)
@@ -26,7 +26,7 @@ namespace BattleOptions
     public class Plugin : BasePlugin
     {
         public const string Guid = "prmod.battleoptions";
-        public const string Version = "0.5.11";
+        public const string Version = "0.5.12";
         internal static FeatureHost Features;
 
         public override void Load()
