@@ -787,6 +787,43 @@ namespace BattleOptions
             return ff4Faces != null && cell < ff4Faces.Length ? ff4Faces[cell] : null;
         }
 
+        // FF IV's SNES main menu shows each member's portrait, not a sprite: while a classic interface lays out the
+        // roster, its rows' pictures take the SNES faces (Golbez keeps his sprite); RestoreRosterPortraits puts the
+        // game's pictures back
+        static readonly Dictionary<IntPtr, (Image Image, Sprite Sprite, bool Aspect)> snesRosterFaces = new();
+
+        static void SyncRosterPortraits(Transform roster)
+        {
+#if FF4_BUILD
+            if (roster == null) return;
+            foreach (var row in roster.GetComponentsInChildren<StatusWindowContentViewBase>(true))
+            {
+                Image face = null;
+                foreach (var image in row.GetComponentsInChildren<Image>(true))
+                    if (image != null && image.name == "chara_image") { face = image; break; }
+                if (face == null) continue;
+                Sprite portrait = null;
+                foreach (var text in row.GetComponentsInChildren<Text>(true))
+                    if (text != null && !string.IsNullOrWhiteSpace(text.text) && (portrait = SnesPortrait(text.text.Trim())) != null) break;
+                if (portrait == null || face.sprite == portrait) continue;
+                if (!snesRosterFaces.ContainsKey(face.Pointer)) snesRosterFaces[face.Pointer] = (face, face.sprite, face.preserveAspect);
+                face.sprite = portrait;
+                face.preserveAspect = true;
+            }
+#endif
+        }
+
+        static void RestoreRosterPortraits()
+        {
+            foreach (var (image, sprite, aspect) in snesRosterFaces.Values)
+            {
+                if (image == null || ff4Faces == null || Array.IndexOf(ff4Faces, image.sprite) < 0) continue;
+                image.sprite = sprite;
+                image.preserveAspect = aspect;
+            }
+            snesRosterFaces.Clear();
+        }
+
         static string PageCharacterName()
         {
             if (pagePanel == null) return null;

@@ -93,6 +93,7 @@ namespace BattleOptions
                     ready: RosterReady))
                 {
                     commandRail?.Refresh();
+                    SyncRosterPortraits(submenus.transform.Find("status_info(Clone)"));
 #if FF6_BUILD
                     ClassicRosterRows.Refresh();
 #endif
@@ -1239,6 +1240,7 @@ namespace BattleOptions
             pageTab = null;
             RevealAll();
             tabPortrait = null;
+            RestoreRosterPortraits();
             commandRail?.Restore();
             commandRail = null;
 #if FF6_BUILD
