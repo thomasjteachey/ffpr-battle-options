@@ -21,6 +21,7 @@ namespace BattleOptions
         internal static ConfigEntry<string> InterfaceStyle;
         internal static ConfigEntry<PrKit.FlashLimiter.Level> Flashes;
         internal static ConfigEntry<float> AutoSpeed;
+        internal static ConfigEntry<int> TypewriterSpeed;
         internal static ConfigEntry<bool> CrtFilter, CrtGridOnly, CrtFill, CrtMatchField;
         internal static ConfigEntry<bool> HighContrastMap;
         internal static ConfigEntry<float> CrtScanlines, CrtMask, CrtSharpness, CrtBrightness, CrtLines;
@@ -89,6 +90,9 @@ namespace BattleOptions
             AutoSpeed = cfg.Bind("Settings", "AutoBattleSpeed", PrKit.AutoBattleSpeed.GameMultiplier,
                 "How fast a battle runs while auto-battle is on, as a multiple of normal speed: 1, 1.5 (the game's own), 2, 3 or 4. " +
                 "Config menu: Auto-Battle Speed.");
+            TypewriterSpeed = cfg.Bind("Settings", "TypewriterText", 0,
+                "Message window letters typed out one by one: 0 Off (pages appear whole, the game's own), 1 Slow, 2 Normal, 3 Fast. " +
+                "A press shows the rest of the page. Config menu: Typewriter Text.");
             // FF5 SNES and FF2 NES now share FF6's and FF1's choices.
             if (RetroMenuFonts.Merged(RetroMenuFont.Value) != RetroMenuFont.Value)
                 RetroMenuFont.Value = RetroMenuFonts.Merged(RetroMenuFont.Value);
@@ -189,6 +193,13 @@ namespace BattleOptions
         internal const string AutoSpeedHelp = "How fast battles play while auto-battle is on. 1.5x is the game's own speed-up.";
         internal static readonly float[] AutoSpeedValues = { 1f, 1.5f, 2f, 3f, 4f };
         internal static readonly string[] AutoSpeedChoices = { "1x", "1.5x", "2x", "3x", "4x" };
+
+        internal const string TypewriterName = "Typewriter Text";
+        internal const string TypewriterHelp = "Type out message text letter by letter, as in the original releases. A button press shows the rest of the page.";
+        internal static readonly string[] TypewriterChoices = { "Off", "Slow", "Normal", "Fast" };
+        internal static readonly float[] TypewriterRates = { 0f, 20f, 40f, 80f };   // letters a second
+
+        internal static int TypewriterIndex(int value) => Math.Clamp(value, 0, TypewriterChoices.Length - 1);
 
         // the choice nearest a saved multiplier (a hand-edited value lands on the closest one)
         internal static int AutoSpeedIndex(float value)

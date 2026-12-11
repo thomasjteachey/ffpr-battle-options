@@ -26,7 +26,7 @@ namespace BattleOptions
     public class Plugin : BasePlugin
     {
         public const string Guid = "prmod.battleoptions";
-        public const string Version = "0.5.12";
+        public const string Version = "0.5.14";
         internal static FeatureHost Features;
 
         public override void Load()
@@ -92,6 +92,9 @@ namespace BattleOptions
             PrKit.HighContrastMinimap.Apply(harmony, "[bo]");
             if (Settings.HighContrastMap != null)
                 Settings.HighContrastMap.SettingChanged += (_, __) => PrKit.HighContrastMinimap.Refresh();
+            // Typewriter Text: the kit's letter-by-letter message windows (PrKit/Typewriter.cs) at the setting's rate
+            PrKit.Typewriter.Current = () => Words.TypewriterRates[Words.TypewriterIndex(Settings.TypewriterSpeed?.Value ?? 0)];
+            PrKit.Typewriter.Apply(harmony, "[bo]");
 #if FF6_BUILD
             TestCommands.OpeningFromMarker();   // headless tests only
 #endif

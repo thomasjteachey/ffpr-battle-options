@@ -40,6 +40,7 @@ namespace BattleOptions
         internal const int AutoSpeedType = 7118;
         internal const int HighContrastMapType = 7119;
         internal const int ExtraOptionsType = 7120;   // the main list's row that opens the Extra Options page
+        internal const int TypewriterType = 7121;
         internal const int FontStyleType = (int)ConfigCommandType.SwitchFont;
         internal const int EnemyMpType = 7109;
         internal const int EnemyGlowType = 7110;
@@ -96,9 +97,11 @@ namespace BattleOptions
             (HighContrastMapType, () => Settings.HighContrastMap, Words.HighContrastMapName, Words.HighContrastMapHelp, () => PrKit.HighContrastMinimap.Hooked),
             (FlashesType, () => null, Words.FlashesName, Words.FlashesHelp, () => true),
             (AutoSpeedType, () => null, Words.AutoSpeedName, Words.AutoSpeedHelp, () => PrKit.AutoBattleSpeed.Hooked),
+            (TypewriterType, () => null, Words.TypewriterName, Words.TypewriterHelp, () => PrKit.Typewriter.Hooked),
         };
 
-        static bool Ours(int type) => (type >= CastBarsType && type <= CrtFilterType) || type == FlashesType || type == AutoSpeedType || type == HighContrastMapType;
+        static bool Ours(int type) => (type >= CastBarsType && type <= CrtFilterType) || type == FlashesType || type == AutoSpeedType
+            || type == HighContrastMapType || type == TypewriterType;
 
         static int OurRow(int type)
         {
@@ -154,6 +157,7 @@ namespace BattleOptions
                     InterfaceStyleType => Settings.InterfaceStyle.Definition.Key,
                     FlashesType => Settings.Flashes.Definition.Key,
                     AutoSpeedType => Settings.AutoSpeed.Definition.Key,
+                    TypewriterType => Settings.TypewriterSpeed.Definition.Key,
                     _ => r.Entry().Definition.Key,
                 }));
             var page = new Page();
@@ -472,6 +476,15 @@ namespace BattleOptions
                     __0.targetIndex = Words.AutoSpeedIndex(Settings.AutoSpeed.Value);
                     __0.SetArrowChangeText(names[__0.targetIndex]);
                 }
+                else if (t == TypewriterType)
+                {
+                    var names = __0.NameList;
+                    if (names == null) return;
+                    names.Clear();
+                    foreach (string name in Words.TypewriterChoices) names.Add(name);
+                    __0.targetIndex = Words.TypewriterIndex(Settings.TypewriterSpeed.Value);
+                    __0.SetArrowChangeText(names[__0.targetIndex]);
+                }
                 else if (t == CrtFilterType)
                 {
                     var names = __0.NameList;
@@ -623,6 +636,12 @@ namespace BattleOptions
                     int index = __0.targetIndex;
                     if (index >= 0 && index < Words.AutoSpeedValues.Length)
                         Settings.Set(Settings.AutoSpeed, Words.AutoSpeedValues[index]);
+                }
+                else if (t == TypewriterType)
+                {
+                    int index = __0.targetIndex;
+                    if (index >= 0 && index < Words.TypewriterChoices.Length)
+                        Settings.Set<int>(Settings.TypewriterSpeed, index);   // not Set(int): that one clamps to 0-1
                 }
                 else if (t == CrtFilterType) SetDisplay(__0.targetIndex);
                 else if (Ours(t)) Settings.Set(OurRows[OurRow(t)].Entry(), __0.targetIndex == 1);
