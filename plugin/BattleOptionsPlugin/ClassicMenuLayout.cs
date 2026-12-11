@@ -393,6 +393,11 @@ namespace BattleOptions
                 // labels remain under the command rail when the classic frame narrows.
                 FitFf3RosterRow(frame, row);
 #endif
+#if FF5_BUILD
+                // FF V's ABP (label, current / needed) right-aligns over the Next column: it moves with it, or the
+                // needed ABP ends up under the command rail
+                foreach (var text in RowTexts(row, AbpTexts)) Move(text.rectTransform, shift);
+#endif
                 var line = Rect(row.lineImage?.transform);
                 if (line != null)
                 {
@@ -517,6 +522,22 @@ namespace BattleOptions
             {
                 float overlap = TextSpan(frame, label).y + 12f - (valueSpan.x - valueShift);
                 if (overlap > 0f) Move(label.rectTransform, new Vector2(-overlap, 0f));
+            }
+        }
+#endif
+
+#if FF5_BUILD
+        // the roster row's ABP texts, by member name (their spelling differs between FF V's view classes)
+        static readonly string[] AbpTexts = { "fixedAbpText", "fixedABPText", "currentAbpText", "currentABPText",
+            "separateAbpText", "separationABPText", "maxAbpText", "maxABPText" };
+
+        static IEnumerable<Text> RowTexts(StatusWindowContentViewBase row, string[] names)
+        {
+            var seen = new HashSet<IntPtr>();
+            foreach (var name in names)
+            {
+                var property = HarmonyLib.AccessTools.Property(row.GetType(), name);
+                if (property?.GetValue(row) is Text text && text != null && seen.Add(text.Pointer)) yield return text;
             }
         }
 #endif
