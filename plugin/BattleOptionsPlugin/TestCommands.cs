@@ -758,7 +758,7 @@ namespace BattleOptions
                 if (m != null && m.gameObject.scene.IsValid()) menus++;
             var bm = BattlePlugManager.Instance();
             bool title = UnityEngine.Object.FindObjectOfType<Last.UI.KeyInput.TitleWindowController>() != null;
-            return $"scene {scene} title {title} field {fm != null} controller {fm?.fieldController != null} script '{script}' " +
+            return $"scene {scene} title {title} field {fm != null} controller {fm?.fieldController != null} map {MapScripts.MapId} script '{script}' " +
                    $"main menus {menus} battle {bm != null && bm.IsBattle()} time scale {UnityEngine.Time.timeScale} frame {UnityEngine.Time.frameCount}";
         }
 
