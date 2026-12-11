@@ -269,6 +269,14 @@ namespace BattleOptions
                     return args.Length > 1 && args[1] == "bodies" ? SnesArt.DescribeBodies() : args.Length > 1 && args[1] == "screen" ? ArtSwap.DescribeScreen() : SnesArt.Describe();
                 if (args.Length >= 1 && args[0] == "enemies") return EnemyAtb.Describe();
                 if (args.Length >= 1 && args[0] == "bodies") return EnemyAtb.DescribeBodies();
+                if (args.Length >= 1 && args[0] == "phase")
+                {
+                    var bc = UnityEngine.Object.FindObjectOfType<BattleController>();
+                    var ui = Last.UI.BattleUIManager.Instance;
+                    return $"phase {bc?.stateMachine?.Current} ui {(ui != null ? ui.IsPause().ToString() : "none")} timescale {UnityEngine.Time.timeScale} frame {UnityEngine.Time.frameCount}";
+                }
+                if (args.Length >= 3 && args[0] == "cond") return EnemyGlow.TestCond(args[1], args[2]);
+                if (args.Length >= 1 && args[0] == "outlines") return EnemyGlow.Outlines(args.Length > 1 && args[1] == "start");
                 if (args.Length >= 1 && args[0] == "info") return EnemyInfo.Describe();
                 if (args.Length >= 1 && args[0] == "fonts") return EnemyAtb.DescribeFonts();
                 if (args.Length >= 1 && args[0] == "elements") return EnemyInfo.DescribeNames();
