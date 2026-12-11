@@ -243,7 +243,8 @@ namespace BattleOptions
             current = mode;
             face = mode == MenuFont.Current ? null : Load(mode);
             widthRatios.Clear();
-            oneLineFits.Clear();
+            pageFits.Clear();
+            pageLines.Clear();
             sweepPending = face != null;
 
             if (face != null && beforeRender == null)
@@ -444,7 +445,7 @@ namespace BattleOptions
             int native = style.AppliedSize != 0 && size == style.AppliedSize ? style.OriginalSize : size;
             float ratio = WidthRatio(style.Font);
             int fitted = ratio < 1f ? Mathf.Max(1, Mathf.RoundToInt(native * ratio)) : native;
-            fitted = FitOneLine(text, style.Font, native, fitted);
+            fitted = FitPage(text, style.Font, native, fitted);
             // never best fit: that is what shrank a full window's text
             var want = style.OriginalFit with { Enabled = false };
             if (size == fitted && FitOf(text) == want && style.AppliedFit == want
@@ -460,47 +461,86 @@ namespace BattleOptions
             };
         }
 
-        // A one-line dialogue label (the battle message banner) truncates: a line taller than the label draws
-        // nothing, and the game, measuring with the same label settings, then breaks the message into a page per
-        // word. The faces' lines are taller than the game's fonts at the same size (FF VI's SNES face at 31 is
-        // 52.5 px against Classic's 46.5 px at 40 in a 50 px banner), so the size comes down until one line
-        // fits. Labels with room for two or more of the game's lines are left as they are: their height can
-        // follow their text.
-        static readonly Dictionary<(Font, int, int, int), int> oneLineFits = new Dictionary<(Font, int, int, int), int>();
+        // Dialogue labels truncate: a line that runs past the label's bottom isn't drawn. The faces' lines are
+        // taller than the game's fonts at the same size (FF VI's SNES face at 31 is 52.5 px a line against
+        // SE-ALPSTN's 46.5 px at 40), so a page could lose lines: the 50 px battle message banner drew nothing
+        // (and the game, measuring with the same label, then paged the message a word at a time), and the
+        // 207 px field window lost the 4th line of a full page. The size comes down until the lines the game
+        // fits on a page (as many of its own font's lines as the label holds, no more than its window's
+        // lines per page) fit the label. The label's height doesn't follow its text (the field window is 207 px
+        // for one line or four), so the size can't feed back into the room.
+        static readonly Dictionary<(Font, int, int, int, int, int), int> pageFits = new Dictionary<(Font, int, int, int, int, int), int>();
+        static readonly Dictionary<IntPtr, (int Lines, int Frame)> pageLines = new Dictionary<IntPtr, (int Lines, int Frame)>();
 
-        static int FitOneLine(Text text, Font native, int nativeSize, int fitted)
+        static int FitPage(Text text, Font native, int nativeSize, int fitted)
         {
             if (native == null || face == null || fitted <= 1 || text.verticalOverflow != VerticalWrapMode.Truncate) return fitted;
             float room = text.rectTransform.rect.height;
             if (room <= 0f) return fitted;
-            var key = (native, nativeSize, fitted, Mathf.RoundToInt(room * 2f));
-            if (oneLineFits.TryGetValue(key, out int done)) return done;
+            int perPage = PageLines(text);
+            // The game gives a dialogue label in a face a line spacing of 1 (FF VI's Classic Font Style) or 1.06 (the
+            // default one). A larger value is the game font's own spacing, left on the label from before the face
+            // went on (1.46 on FF VI's first field message after a load under Classic), which the game replaces at
+            // the next message: measured with it, that one message came out smaller than the rest. One size a window.
+            float spacing = Mathf.Min(text.lineSpacing, MaxFaceSpacing);
+            var key = (native, nativeSize, fitted, Mathf.RoundToInt(room * 2f), perPage, Mathf.RoundToInt(spacing * 100f));
+            if (pageFits.TryGetValue(key, out int done)) return done;
             int result = fitted;
             try
             {
-                float own = LineHeight(text, native, nativeSize);
-                if (own > 0f && own <= room + .5f && own * 2f > room)
+                int lines = 0;
+                while (lines < 12 && LinesHeight(text, native, nativeSize, lines + 1, spacing) <= room + .5f) lines++;
+                // outside a message window (or before it is found) only a one-line label is fitted: the lines a
+                // page holds aren't known, and the room alone overstates them (FF VI's Classic font fits 5 of its
+                // lines in the 4-line field window)
+                if (perPage > 0 && lines > perPage) lines = perPage;
+                else if (perPage <= 0 && lines > 1) lines = 0;
+                if (lines > 0)
                 {
-                    while (result > 1 && LineHeight(text, face, result) > room + .5f) result--;
+                    while (result > 1 && LinesHeight(text, face, result, lines, spacing) > room + .5f) result--;
                     if (result != fitted)
-                        Kit.Info($"[menu font] one-line dialogue: '{face.name}' at {result}, not {fitted}: {room:0.#} px high " +
-                            $"('{native.name}' {nativeSize}: {own:0.#} px a line)");
+                        Kit.Info($"[menu font] dialogue page: '{face.name}' at {result}, not {fitted}: {lines} line(s) (page {perPage}, spacing {spacing:0.##}) in " +
+                            $"{room:0.#} px ('{native.name}' {nativeSize}: {LinesHeight(text, native, nativeSize, lines, spacing):0.#} px)");
                 }
             }
             catch (Exception e) { Hooks.WarnOnce("menu font line height", e); result = fitted; }
-            return oneLineFits[key] = result;
+            return pageFits[key] = result;
         }
 
-        static float LineHeight(Text text, Font font, int size)
+        // the lines a page of the label's message window holds (0: not in one, or not found yet: a window that is
+        // still inactive isn't found, so a miss is looked up again half a second later)
+        static int PageLines(Text text)
+        {
+            var at = text.Pointer;
+            int frame = Time.frameCount;
+            if (pageLines.TryGetValue(at, out var known) && (known.Lines > 0 || frame - known.Frame < 30)) return known.Lines;
+            int lines = 0;
+            try
+            {
+                var window = text.GetComponentInParent<Last.Message.MessageWindowController>();
+                if (window != null) lines = window.NewLineCount;
+            }
+            catch (Exception e) { Hooks.WarnOnce("menu font page lines", e); }
+            if (pageLines.Count > 512) pageLines.Clear();
+            pageLines[at] = (lines, frame);
+            return lines;
+        }
+
+        const float MaxFaceSpacing = 1.06f;
+
+        static float LinesHeight(Text text, Font font, int size, int lines, float spacing)
         {
             var settings = text.GetGenerationSettings(new Vector2(100000f, 0f));
             settings.font = font;
             settings.fontSize = size;
+            settings.lineSpacing = spacing;
             settings.resizeTextForBestFit = false;
             settings.horizontalOverflow = HorizontalWrapMode.Overflow;
             settings.verticalOverflow = VerticalWrapMode.Overflow;
+            string sample = "Ag";
+            for (int i = 1; i < lines; i++) sample += "\nAg";
             float ppu = text.pixelsPerUnit;
-            return text.cachedTextGeneratorForLayout.GetPreferredHeight("Ag", settings) / (ppu > 0f ? ppu : 1f);
+            return text.cachedTextGeneratorForLayout.GetPreferredHeight(sample, settings) / (ppu > 0f ? ppu : 1f);
         }
 
         // average advance over English text, the Classic font (or the label's own) against the face, at one size
