@@ -89,11 +89,16 @@ namespace BattleOptions
                 "Reduce Flashes (photosensitivity): Off; Worst = the bright full-screen battle flashes and bright white event flashes; " +
                 "Most = every battle background flash, the critical-hit flash and every event screen flash. Effects keep their timing. Config menu: Reduce Flashes.");
             AutoSpeed = cfg.Bind("Settings", "AutoBattleSpeed", PrKit.AutoBattleSpeed.GameMultiplier,
-                "How fast a battle runs while auto-battle is on, as a multiple of normal speed: 1, 1.5 (the game's own), 2, 3 or 4. " +
+                "How fast a battle runs while auto-battle is on, as a multiple of normal speed: 1, 1.5 (the game's own), 2 or 4. " +
                 "Config menu: Auto-Battle Speed.");
             BattleSpeed = cfg.Bind("Settings", "ExtraBattleSpeed", 1f,
-                "How fast every battle runs, as a multiple of normal speed: 1 (the game's own), 1.25, 1.5, 2, 3 or 4. " +
+                "How fast every battle runs, as a multiple of normal speed: 1 (the game's own), 1.5, 2 or 4. " +
                 "Multiplies with Auto-Battle Speed while auto-battle is on (2 here and 1.5 there = 3). Config menu: Extra Battle Speed.");
+            // a saved value that is no longer a choice (3x before 0.5.16, or a hand edit) runs as the choice the menu shows
+            if (AutoSpeed.Value != Words.AutoSpeedValues[Words.AutoSpeedIndex(AutoSpeed.Value)])
+                AutoSpeed.Value = Words.AutoSpeedValues[Words.AutoSpeedIndex(AutoSpeed.Value)];
+            if (BattleSpeed.Value != Words.BattleSpeedValues[Words.BattleSpeedIndex(BattleSpeed.Value)])
+                BattleSpeed.Value = Words.BattleSpeedValues[Words.BattleSpeedIndex(BattleSpeed.Value)];
             TypewriterSpeed = cfg.Bind("Settings", "TypewriterText", 0,
                 "Message window letters typed out one by one: 0 Off (pages appear whole, the game's own), 1 Slow, 2 Normal, 3 Fast. " +
                 "A press shows the rest of the page. Config menu: Typewriter Text.");
@@ -195,12 +200,12 @@ namespace BattleOptions
         internal static readonly string[] FlashesChoices = { "Off", "Worst", "Most" };
         internal const string AutoSpeedName = "Auto-Battle Speed";
         internal const string AutoSpeedHelp = "How fast battles play while auto-battle is on. 1.5x is the game's own speed-up.";
-        internal static readonly float[] AutoSpeedValues = { 1f, 1.5f, 2f, 3f, 4f };
-        internal static readonly string[] AutoSpeedChoices = { "1x", "1.5x", "2x", "3x", "4x" };
+        internal static readonly float[] AutoSpeedValues = { 1f, 1.5f, 2f, 4f };
+        internal static readonly string[] AutoSpeedChoices = { "1x", "1.5x", "2x", "4x" };
         internal const string BattleSpeedName = "Extra Battle Speed";
         internal const string BattleSpeedHelp = "Speeds up every battle: gauges, animations and effects together. Multiplies with Auto-Battle Speed.";
-        internal static readonly float[] BattleSpeedValues = { 1f, 1.25f, 1.5f, 2f, 3f, 4f };
-        internal static readonly string[] BattleSpeedChoices = { "1x", "1.25x", "1.5x", "2x", "3x", "4x" };
+        internal static readonly float[] BattleSpeedValues = { 1f, 1.5f, 2f, 4f };
+        internal static readonly string[] BattleSpeedChoices = { "1x", "1.5x", "2x", "4x" };
 
         internal const string TypewriterName = "Typewriter Text";
         internal const string TypewriterHelp = "Type out message text letter by letter, as in the original releases. A button press shows the rest of the page.";
