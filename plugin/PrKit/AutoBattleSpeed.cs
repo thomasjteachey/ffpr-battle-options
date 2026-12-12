@@ -36,8 +36,25 @@ namespace PrKit
             if (applied) return hooked;
             applied = true;
             hooked = Hooks.Patch(h, typeof(BattleController), "UpdateBattle", typeof(AutoBattleSpeed), postfix: nameof(UpdateBattle_Postfix));
+            // the field must not keep a battle's speed: the mod's runner calls BattleLifecycle.Update
+            if (hooked) BattleLifecycle.Exited += _ => Restore();
             Kit.Info($"{logTag} auto-battle speed hook {(hooked ? "on" : "missing")}");
             return hooked;
+        }
+
+        // a battle ended: if the time scale is still the one set here, the game didn't reset it; back to normal
+        public static void Restore()
+        {
+            try
+            {
+                if (LastScale > 0f && Math.Abs(Time.timeScale - LastScale) < 0.001f)
+                {
+                    Kit.Info($"[kit] auto-battle speed: battle over, time scale {Time.timeScale:0.##} back to 1");
+                    Time.timeScale = 1f;
+                }
+                LastScale = 0f;
+            }
+            catch (Exception e) { Hooks.WarnOnce("auto-battle speed restore", e); }
         }
 
         public static void UpdateBattle_Postfix()
