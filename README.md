@@ -54,6 +54,10 @@ the unmodded PR), dashing 2, ships and the chocobo evenly too; the time left at 
 into the next; on 60/120 Hz screens the game waits for the refresh (still 60 fps). Scripted moves keep
 their timing.
 
+**Status glows cycle** (always on, no Config row; FF IV, V and VI, 0.5.23): a party member with two or more
+outline statuses (Haste, Stop, Slow, Protect, Shell, Reflect) shows each colour in turn, one per pulse, where the
+game holds only one. Enemy Status Glow cycles the same way.
+
 The Enemy HP, MP, Status, Weaknesses, Steal/Drop, SNES options and Free EL Respec settings start off.
 The choices are kept in `BepInEx/config/prmod.battleoptions.cfg`. With Pause enabled, the game
 saves its own battle mode as Wait, so removing the mod leaves the game on Wait.
