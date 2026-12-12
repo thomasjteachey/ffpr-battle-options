@@ -23,6 +23,8 @@ namespace BattleOptions
         internal static ConfigEntry<float> AutoSpeed;
         internal static ConfigEntry<float> BattleSpeed;
         internal static ConfigEntry<int> TypewriterSpeed;
+        internal static ConfigEntry<bool> WindowColor;
+        internal static ConfigEntry<int> WindowRed, WindowGreen, WindowBlue;
         internal static ConfigEntry<bool> CrtFilter, CrtGridOnly, CrtFill, CrtMatchField;
         internal static ConfigEntry<bool> HighContrastMap;
         internal static ConfigEntry<float> CrtScanlines, CrtMask, CrtSharpness, CrtBrightness, CrtLines;
@@ -102,6 +104,14 @@ namespace BattleOptions
             TypewriterSpeed = cfg.Bind("Settings", "TypewriterText", 0,
                 "Message window letters typed out one by one: 0 Off (pages appear whole, the game's own), 1 Slow, 2 Normal, 3 Fast. " +
                 "A press shows the rest of the page. Config menu: Typewriter Text.");
+            WindowColor = cfg.Bind("Settings", "WindowColor", false,
+                "Window Color: false = each Interface Style's own window colour; true = WindowRed/WindowGreen/WindowBlue. Config menu: Window Color.");
+            WindowRed = cfg.Bind("Settings", "WindowRed", BattleOptions.WindowColor.DefaultRed,
+                "Window Color's red, 0 to 31 (as on the SNES). Config menu: Window Red.");
+            WindowGreen = cfg.Bind("Settings", "WindowGreen", BattleOptions.WindowColor.DefaultGreen,
+                "Window Color's green, 0 to 31. Config menu: Window Green.");
+            WindowBlue = cfg.Bind("Settings", "WindowBlue", BattleOptions.WindowColor.DefaultBlue,
+                "Window Color's blue, 0 to 31. Config menu: Window Blue.");
             // FF5 SNES and FF2 NES now share FF6's and FF1's choices.
             if (RetroMenuFonts.Merged(RetroMenuFont.Value) != RetroMenuFont.Value)
                 RetroMenuFont.Value = RetroMenuFonts.Merged(RetroMenuFont.Value);
@@ -226,6 +236,11 @@ namespace BattleOptions
         }
         internal const string CrtFilterHelp = "Modern: the remaster's own picture. Pixel Perfect: every pixel of the field, world map and battles the same size. CRT: Pixel Perfect with scanlines.";
         internal static readonly string[] DisplayChoices = { "Modern", "Pixel Perfect", "CRT" };
+        internal const string WindowColorName = "Window Color";
+        internal const string WindowColorHelp = "Default: each interface style's own window colour. Custom: menu and message windows in the colour set by Window Red, Green and Blue.";
+        internal const string WindowRedName = "Window Red", WindowGreenName = "Window Green", WindowBlueName = "Window Blue";
+        internal const string WindowChannelHelp = "Mix the custom window colour, 0 to 31 as in the SNES games. Changing it turns Window Color to Custom.";
+        internal static readonly string[] WindowColorChoices = { "Default", "Custom" };
         internal const string ExtraOptionsName = "Extra Options";
         internal const string ExtraOptionsHelp = "Open the Extra Options mod's settings: battle displays, original art and interface styles.";
         internal static string SnesPartyHelp => GameFeatures.HasNesArt

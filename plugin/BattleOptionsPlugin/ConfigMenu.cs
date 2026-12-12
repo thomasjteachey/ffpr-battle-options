@@ -42,6 +42,8 @@ namespace BattleOptions
         internal const int ExtraOptionsType = 7120;   // the main list's row that opens the Extra Options page
         internal const int TypewriterType = 7121;
         internal const int BattleSpeedType = 7122;
+        // Window Color (WindowColor.cs): Default/Custom, then the custom colour's red, green and blue, 0-31
+        internal const int WindowColorType = 7123, WindowRedType = 7124, WindowGreenType = 7125, WindowBlueType = 7126;
         internal const int FontStyleType = (int)ConfigCommandType.SwitchFont;
         internal const int EnemyMpType = 7109;
         internal const int EnemyGlowType = 7110;
@@ -94,6 +96,10 @@ namespace BattleOptions
             (SnesTilesType, () => Settings.SnesTiles, Words.SnesTilesName, Words.SnesTilesHelp, () => (GameFeatures.HasSnesArt || GameFeatures.HasNesArt) && SnesArt.TilesOffered),
             (SnesBackgroundsType, () => null, Words.SnesBackgroundsName, Words.SnesBackgroundsHelp, () => SnesArt.BackgroundsOffered),
             (InterfaceStyleType, () => null, Words.InterfaceStyleName, Words.InterfaceStyleHelp, () => true),
+            (WindowColorType, () => null, Words.WindowColorName, Words.WindowColorHelp, () => true),
+            (WindowRedType, () => null, Words.WindowRedName, Words.WindowChannelHelp, () => true),
+            (WindowGreenType, () => null, Words.WindowGreenName, Words.WindowChannelHelp, () => true),
+            (WindowBlueType, () => null, Words.WindowBlueName, Words.WindowChannelHelp, () => true),
             (CrtFilterType, () => Settings.CrtFilter, Words.CrtFilterName, Words.CrtFilterHelp, () => GameFeatures.HasCrtFilter),
             (HighContrastMapType, () => Settings.HighContrastMap, Words.HighContrastMapName, Words.HighContrastMapHelp, () => PrKit.HighContrastMinimap.Hooked),
             (FlashesType, () => null, Words.FlashesName, Words.FlashesHelp, () => true),
@@ -103,7 +109,17 @@ namespace BattleOptions
         };
 
         static bool Ours(int type) => (type >= CastBarsType && type <= CrtFilterType) || type == FlashesType || type == AutoSpeedType
-            || type == HighContrastMapType || type == TypewriterType || type == BattleSpeedType;
+            || type == HighContrastMapType || type == TypewriterType || type == BattleSpeedType || IsWindowRow(type);
+
+        static bool IsWindowRow(int type) => type >= WindowColorType && type <= WindowBlueType;
+
+        static BepInEx.Configuration.ConfigEntry<int> Channel(int type) => type switch
+        {
+            WindowRedType => Settings.WindowRed,
+            WindowGreenType => Settings.WindowGreen,
+            WindowBlueType => Settings.WindowBlue,
+            _ => null,
+        };
 
         static int OurRow(int type)
         {
@@ -161,6 +177,8 @@ namespace BattleOptions
                     AutoSpeedType => Settings.AutoSpeed.Definition.Key,
                     BattleSpeedType => Settings.BattleSpeed.Definition.Key,
                     TypewriterType => Settings.TypewriterSpeed.Definition.Key,
+                    WindowColorType => Settings.WindowColor.Definition.Key,
+                    WindowRedType or WindowGreenType or WindowBlueType => Channel(r.Type).Definition.Key,
                     _ => r.Entry().Definition.Key,
                 }));
             var page = new Page();
@@ -497,6 +515,24 @@ namespace BattleOptions
                     __0.targetIndex = Words.TypewriterIndex(Settings.TypewriterSpeed.Value);
                     __0.SetArrowChangeText(names[__0.targetIndex]);
                 }
+                else if (t == WindowColorType)
+                {
+                    var names = __0.NameList;
+                    if (names == null) return;
+                    names.Clear();
+                    foreach (string name in Words.WindowColorChoices) names.Add(name);
+                    __0.targetIndex = WindowColor.Custom ? 1 : 0;
+                    __0.SetArrowChangeText(names[__0.targetIndex]);
+                }
+                else if (IsWindowRow(t))
+                {
+                    var names = __0.NameList;
+                    if (names == null) return;
+                    names.Clear();
+                    for (int v = 0; v <= WindowColor.Max; v++) names.Add(v.ToString());
+                    __0.targetIndex = Math.Clamp(Channel(t).Value, 0, WindowColor.Max);
+                    __0.SetArrowChangeText(names[__0.targetIndex]);
+                }
                 else if (t == CrtFilterType)
                 {
                     var names = __0.NameList;
@@ -660,6 +696,21 @@ namespace BattleOptions
                     int index = __0.targetIndex;
                     if (index >= 0 && index < Words.TypewriterChoices.Length)
                         Settings.Set<int>(Settings.TypewriterSpeed, index);   // not Set(int): that one clamps to 0-1
+                }
+                else if (t == WindowColorType) Settings.Set(Settings.WindowColor, __0.targetIndex == 1);
+                else if (IsWindowRow(t))
+                {
+                    int value = __0.targetIndex;
+                    if (value < 0 || value > WindowColor.Max) return;
+                    Settings.Set<int>(Channel(t), value);   // not Set(int): that one clamps to 0-1
+                    // mixing a colour is choosing Custom: the Window Color row shows it at once
+                    Settings.Set(Settings.WindowColor, true);
+                    var row = ModeRow(__instance, WindowColorType);
+                    if (row != null && row.targetIndex != 1 && row.NameList?.Count > 1)
+                    {
+                        row.targetIndex = 1;
+                        row.SetArrowChangeText(row.NameList[1]);
+                    }
                 }
                 else if (t == CrtFilterType) SetDisplay(__0.targetIndex);
                 else if (Ours(t)) Settings.Set(OurRows[OurRow(t)].Entry(), __0.targetIndex == 1);
