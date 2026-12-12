@@ -15,8 +15,13 @@ namespace BattleOptions
     // dark outline), so a monster has no picture for these statuses. Measured headless on the party sprites every frame
     // (`bo cond`, `bo outlines`): black to the colour and back, a linear triangle over 1.5 s on one clock for every
     // fighter; only these six statuses (the ef_ff0_stat* effects of condition.csv) touch the outline (Regen, Float,
-    // Image, Reraise, Berserk, Poison and the rest leave it alone); with two, one colour holds (no cycling) and the order
-    // is Glows' below. Measured in FF VI and FF IV (the same colours; FF IV has no Reflect glow); FF V from its decompile
+    // Image, Reraise, Berserk, Poison and the rest leave it alone); with two, the game holds one colour (the order is
+    // Glows' below). Glows cycle instead, for the party and enemies alike, always (no setting; the user, 2026-12-12:
+    // "make the status glows cycle for players and enemies"): one colour a pulse, the next one at the pulse's black,
+    // in Glows' order. The party's: UpdateReaction (EffectReactionOverrideColor) writes _OverrideColor1 every frame
+    // from the status effect's gradient, premultiplied by its alpha; a postfix keeps that brightness and puts the
+    // cycle's colour in, only where the written colour is one of that fighter's glows (a spell's flash is left alone).
+    // Measured in FF VI and FF IV (the same colours; FF IV has no Reflect glow); FF V from its decompile
     // (the same effect calls) and condition.csv (the same ef_ff0_* effects), as no FF V battle was reached headless
     // (`bo battle` stays in PreeMptiveMes in FF IV / V). The statuses come from the unit's running status functions
     // (BattleUnitDataInfo.BattleConditionFunction), the same in FF IV, V and VI. Brave New World's own until 0.26.31
@@ -37,9 +42,9 @@ namespace BattleOptions
         internal static int Lit;            // test: enemies outlined now
 
         const float Period = 1.5f;            // the party outline's pulse: black to full colour and back
-        // the party outline's colours, first the one the game shows when a fighter has more than one (FF VI: Haste
-        // over Stop, Protect and Stop; Stop over Shell; Slow over Reflect; Protect over Shell over Reflect; Slow + Stop
-        // showed either, Stop is put first)
+        // the party outline's colours in cycle order: the order the game held one of them in when a fighter had more
+        // than one (FF VI: Haste over Stop, Protect and Stop; Stop over Shell; Slow over Reflect; Protect over Shell
+        // over Reflect; Slow + Stop showed either, Stop is put first)
         static readonly (string Status, Color Color)[] Glows =
         {
             ("Heist", new Color(1f, 0f, 0f)),          // Haste: red
@@ -76,6 +81,75 @@ namespace BattleOptions
         static Shader textShader;
         static bool inBattle;
 
+        // the party's cycling outlines: material -> that fighter's glow colours (two or more), rebuilt every frame
+        static readonly Dictionary<IntPtr, Color[]> partyGlows = new Dictionary<IntPtr, Color[]>();
+        sealed class Cycle { internal int Index, Frame = -1; internal float Last; internal bool Falling; }
+        static readonly Dictionary<IntPtr, Cycle> partyCycles = new Dictionary<IntPtr, Cycle>();
+        internal static string PartyNow = "";   // test: the party's cycling colours now
+
+        public override void Apply(HarmonyLib.Harmony harmony)
+        {
+            bool ok = Hooks.Patch(harmony, typeof(Last.Battle.Effect.EffectReactionOverrideColor), "UpdateReaction",
+                typeof(EnemyGlow), postfix: nameof(UpdateReaction_Postfix));
+            Kit.Info($"[status glow] party glows {(ok ? "cycle" : "hold one colour (no hook)")}");
+        }
+
+        // after the game writes a party outline's colour: the same brightness in the cycle's colour
+        public static void UpdateReaction_Postfix(Material __0)
+        {
+            try
+            {
+                if (__0 == null || partyGlows.Count == 0) return;
+                if (!partyGlows.TryGetValue(__0.Pointer, out var colors)) return;
+                var c = __0.GetColor("_OverrideColor1");
+                float level = Mathf.Max(c.r, Mathf.Max(c.g, c.b));
+                if (!partyCycles.TryGetValue(__0.Pointer, out var cy)) partyCycles[__0.Pointer] = cy = new Cycle { Last = level };
+                if (cy.Frame != Time.frameCount)
+                {
+                    // the game's own pulse: the next colour at its black (falling, then rising again)
+                    if (level < cy.Last - 0.001f) cy.Falling = true;
+                    else if (level > cy.Last + 0.001f && cy.Falling) { cy.Falling = false; cy.Index++; }
+                    cy.Last = level;
+                    cy.Frame = Time.frameCount;
+                }
+                if (level > 0.02f && !IsOneOf(c, level, colors)) return;   // not a status glow: a spell's flash
+                var want = colors[cy.Index % colors.Length];
+                __0.SetColor("_OverrideColor1", new Color(want.r * level, want.g * level, want.b * level, c.a));
+            }
+            catch (Exception e) { Hooks.WarnOnce("status-glow.cycle", e); }
+        }
+
+        static bool IsOneOf(Color c, float level, Color[] colors)
+        {
+            foreach (var g in colors)
+                if (Mathf.Abs(c.r / level - g.r) < 0.1f && Mathf.Abs(c.g / level - g.g) < 0.1f && Mathf.Abs(c.b / level - g.b) < 0.1f)
+                    return true;
+            return false;
+        }
+
+        // every battle frame: which party sprites have two or more glows, by their material
+        static void FindPartyGlows(BattlePlugManager bm)
+        {
+            partyGlows.Clear();
+            var names = new List<string>();
+            var players = bm.GetPlayerUnits();
+            if (players != null)
+                foreach (var p in players)
+                {
+                    var have = Glowing(p, false);
+                    if (have.Count < 2) continue;
+                    var colors = new Color[have.Count];
+                    for (int i = 0; i < have.Count; i++) colors[i] = have[i].Color;
+                    var mesh = p.BattleUnitDataInfo?.BattleSpriteEntity?.CharacterSR;
+                    var shared = mesh?.MeshRenderer?.sharedMaterial;
+                    if (shared != null) partyGlows[shared.Pointer] = colors;
+                    var own = mesh?.material;
+                    if (own != null) partyGlows[own.Pointer] = colors;
+                    names.Add(string.Join("+", have.ConvertAll(h => h.Status)));
+                }
+            PartyNow = string.Join(" ", names);
+        }
+
         public override void Update()
         {
             try
@@ -87,9 +161,13 @@ namespace BattleOptions
                     if (inBattle) RemoveAll();   // with the battle's sprites
                     inBattle = false;
                     Lit = 0;
+                    partyGlows.Clear();
+                    partyCycles.Clear();
+                    PartyNow = "";
                     return;
                 }
                 inBattle = true;
+                FindPartyGlows(bm);
                 SampleOutlines(bm);
                 if (!Settings.EnemyGlow.Value)
                 {
@@ -102,6 +180,7 @@ namespace BattleOptions
                 var enemies = bm.GetEnemyUnits();
                 if (ec == null || enemies == null) return;
                 float pulse = Mathf.PingPong(Time.unscaledTime * 2f / Period, 1f);   // linear, like the party's
+                int beat = (int)(Time.unscaledTime / Period);   // pulses so far: black at each whole one
                 var conditions = bm.BattleConditionController;
                 var seen = new HashSet<int>();
                 var names = new List<string>();
@@ -110,7 +189,7 @@ namespace BattleOptions
                     if (e == null) continue;
                     int id = e.UniqueId;
                     seen.Add(id);
-                    var want = Want(e, conditions);
+                    var want = Want(e, conditions, beat);
                     var mesh = want != null ? ec.GetEnemyEntity(id)?.CharacterSR : null;
                     var src = mesh?.MeshRenderer;
                     if (want == null || src == null) { Remove(id); continue; }
@@ -132,13 +211,23 @@ namespace BattleOptions
             catch (Exception e) { Hooks.WarnOnce("enemy-glow", e); }
         }
 
-        // the status an enemy's outline shows now and its colour, or null: alive, not gone, not Clear
-        static (string Status, Color Color)? Want(BattleUnitData e, BattleConditionController conditions)
+        // the status an enemy's outline shows now and its colour, or null: alive, not gone, not Clear; with two or
+        // more, the one for this pulse (`beat`)
+        static (string Status, Color Color)? Want(BattleUnitData e, BattleConditionController conditions, int beat)
         {
             var p = e.BattleUnitDataInfo?.Parameter;
             if (p == null || p.CurrentHP <= 0 || EnemyAtb.Gone(e, conditions)) return null;
-            var fs = e.BattleUnitDataInfo.BattleConditionFunction;
-            if (fs == null || fs.Count == 0) return null;
+            var have = Glowing(e, true);
+            if (have.Count == 0) return null;
+            return have[beat % have.Count];
+        }
+
+        // a fighter's glowing statuses in Glows' order (none under Clear when `hideClear`: the outline would give it away)
+        static List<(string Status, Color Color)> Glowing(BattleUnitData u, bool hideClear)
+        {
+            var result = new List<(string, Color)>();
+            var fs = u?.BattleUnitDataInfo?.BattleConditionFunction;
+            if (fs == null || fs.Count == 0) return result;
             if (glows == null)
             {
                 var found = new List<(Last.Defaine.ConditionType, string, Color)>();
@@ -156,10 +245,10 @@ namespace BattleOptions
             var have = new HashSet<int>();
             foreach (var f in fs)
                 if (f != null) have.Add((int)f.ConditionType);
-            if (hasClear && have.Contains((int)clear)) return null;   // see-through: the outline would give it away
+            if (hideClear && hasClear && have.Contains((int)clear)) return result;
             foreach (var (t, name, c) in glows)
-                if (have.Contains((int)t)) return (name, c);
-            return null;
+                if (have.Contains((int)t)) result.Add((name, c));
+            return result;
         }
 
         static Outline Make(EntityMeshRenderer mesh, MeshRenderer src)
