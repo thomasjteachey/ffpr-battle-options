@@ -231,6 +231,7 @@ namespace BattleOptions
                 }
                 if (args.Length >= 1 && args[0] == "cams") return DescribeCameras();
                 if (args.Length >= 1 && args[0] == "talk") return BattleWindowStyle.TalkStatus();
+                if (args.Length >= 1 && args[0] == "windowcolor") return WindowColor.Status();
                 if (args.Length >= 1 && args[0] == "record")
                 {
                     if (args.Length < 3) return ClassicMenuLayout.RecordStatus();
@@ -554,6 +555,21 @@ namespace BattleOptions
                             return "battlespeed: " + string.Join(", ", Words.BattleSpeedChoices);
                         Settings.Set(Settings.BattleSpeed, Words.BattleSpeedValues[Words.BattleSpeedIndex(speed)]);
                         return $"extra battle speed set to {Settings.BattleSpeed.Value}x";
+                    }
+                    if (args[1] == "windowcolor")
+                    {
+                        // bo set windowcolor default | custom | <red> <green> <blue> (0-31: Custom too)
+                        if (args[2] == "default" || args[2] == "custom")
+                            Settings.Set(Settings.WindowColor, args[2] == "custom");
+                        else if (args.Length >= 5 && int.TryParse(args[2], out int red) && int.TryParse(args[3], out int green) && int.TryParse(args[4], out int blue))
+                        {
+                            Settings.Set<int>(Settings.WindowRed, Math.Clamp(red, 0, WindowColor.Max));
+                            Settings.Set<int>(Settings.WindowGreen, Math.Clamp(green, 0, WindowColor.Max));
+                            Settings.Set<int>(Settings.WindowBlue, Math.Clamp(blue, 0, WindowColor.Max));
+                            Settings.Set(Settings.WindowColor, true);
+                        }
+                        else return "windowcolor: default, custom, or <red> <green> <blue> (0-31)";
+                        return WindowColor.Status();
                     }
                     if (args[1] == "typewriter")
                     {

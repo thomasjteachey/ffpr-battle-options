@@ -17,7 +17,7 @@ namespace BattleOptions
             new List<(Image, Sprite, Image.Type, Color, bool)>();
         static Sprite frame, outline, background, coveredBackground;
         static InterfaceTheme theme;
-        static int frames;
+        static int frames, colorKey;
         static GameObject styled;
 
         public override void Apply(Harmony harmony)
@@ -50,7 +50,9 @@ namespace BattleOptions
         internal void Tick()
         {
             var selected = InterfaceThemes.Active;
-            bool enabled = selected != null;
+            // Window Color: the remaster's own windows recoloured, an interface style's drawn in the colour
+            bool recolor = selected == null && WindowColor.Custom;
+            bool enabled = selected != null || recolor;
             var font = Settings.RetroMenuFont.Value;
             bool refresh = ++frames % 12 == 1;
             if (theme != selected)
@@ -61,16 +63,25 @@ namespace BattleOptions
                 theme = selected;
                 refresh = true;
             }
-            bool active = enabled || font != MenuFont.Current;
-            var battle = active && Last.Battle.BattlePlugManager.Instance()?.IsBattle() == true
+            if (colorKey != WindowColor.Key)
+            {
+                colorKey = WindowColor.Key;
+                // the sprites are repainted where they are: every image showing them (and the frames the
+                // layout drew) follows
+                if (frame != null) PaintSprites();
+                WindowColor.Repaint();
+                refresh = true;
+            }
+            bool active = selected != null || font != MenuFont.Current;
+            var battle = (active || recolor) && Last.Battle.BattlePlugManager.Instance()?.IsBattle() == true
                 ? BattleUIManager.Instance?.keyMenuParent : null;
-            var field = active && battle == null ? ClassicMenuLayout.CampRoot() : null;
-            ClassicMenuLayout.Refresh(battle, field, theme);
+            var field = (active || recolor) && battle == null ? ClassicMenuLayout.CampRoot() : null;
+            ClassicMenuLayout.Refresh(active ? battle : null, active ? field : null, theme);
             var parent = battle ?? field;
             // the dialogue windows (field and battle messages, their choices) wear the font style, and the
             // interface style's frame too
-            var dialogue = active ? TalkRoots() : null;
-            RetroMenuFonts.Select(parent, dialogue, font);
+            var dialogue = active || recolor ? TalkRoots() : null;
+            RetroMenuFonts.Select(active ? parent : null, active ? dialogue : null, font);
             var talk = enabled ? dialogue : null;
             if (!enabled || (parent == null && talk.Count == 0))
             {
@@ -83,7 +94,7 @@ namespace BattleOptions
             foreach (var root in talk) size += ClassicMenuLayout.TreeSize(root.transform);
             if (size != treeSize) { treeSize = size; refresh = true; }
             if (!refresh) return;
-            if (frame == null) MakeSprites();
+            if (theme != null && frame == null) MakeSprites();
             var images = new List<Image>();
             if (parent != null) images.AddRange(parent.GetComponentsInChildren<Image>(true));
             int menuImages = images.Count;
@@ -97,7 +108,7 @@ namespace BattleOptions
                 var sprite = image.sprite;
                 if (sprite == frame || sprite == outline || sprite.name == "UI_Common_WindowFrame01")
                     borders.Add(image.transform.parent);
-                else if (sprite == background || sprite == coveredBackground || IsNativeFill(sprite))
+                else if (sprite == background || sprite == coveredBackground || IsNativeFill(sprite) || WindowColor.IsCopy(sprite))
                     fills.Add(image.transform.parent);
             }
             foreach (var image in images)
@@ -105,6 +116,14 @@ namespace BattleOptions
                 if (image == null || image.sprite == null || !image.enabled) continue;
                 var sprite = image.sprite;
                 Sprite replacement;
+                if (theme == null)
+                {
+                    // the remaster's own frame stays; its fill takes the colour
+                    if (!IsNativeFill(sprite) || (replacement = WindowColor.Recolored(sprite)) == null) continue;
+                    changed.Add((image, sprite, image.type, image.color, image.fillCenter));
+                    image.sprite = replacement;
+                    continue;
+                }
                 if (sprite.name == "UI_Common_WindowFrame01")
                     replacement = fills.Contains(image.transform.parent) ? frame : outline;
                 else if (IsNativeFill(sprite))
@@ -206,7 +225,7 @@ namespace BattleOptions
 
         internal static bool IsWindowSprite(Sprite sprite) => sprite != null &&
             (sprite == frame || sprite == outline || sprite == background || sprite == coveredBackground ||
-             sprite.name == "UI_Common_WindowFrame01" || IsNativeFill(sprite));
+             sprite.name == "UI_Common_WindowFrame01" || IsNativeFill(sprite) || WindowColor.IsCopy(sprite));
 
         // a window's border (one per window: its fill is a second image)
         internal static bool IsBorderSprite(Sprite sprite) => sprite != null &&
@@ -237,16 +256,36 @@ namespace BattleOptions
             image.raycastTarget = false;
         }
 
+        const int SpriteWidth = 96, SpriteHeight = 160;
+
         static void MakeSprites()
         {
-            const int width = 96, height = 160;
+            int slice = Slice(theme.Frame);
+            var border = new Vector4(slice, slice, slice, slice);
+            frame = Create("Battle Options window", SpriteWidth, SpriteHeight, border);
+            outline = Create("Battle Options window rim", SpriteWidth, SpriteHeight, border);
+            background = Create("Battle Options blue window fill", 1, SpriteHeight, Vector4.zero);
+            coveredBackground = Create("Battle Options covered window fill", 1, 1, Vector4.zero);
+            coveredBackground.texture.SetPixels(new[] { Color.clear });
+            coveredBackground.texture.Apply(false, false);
+            PaintSprites();
+        }
+
+        static int Slice(FrameTheme style)
+        {
+            int radius = style.Radius, rim = style.Thickness;
+            return style.Edge == FrameEdge.Pixel ? rim + Mathf.CeilToInt(rim / 3f) + 1 : Mathf.Max(radius, rim) + 1;
+        }
+
+        // the theme's frame in its colours, or Window Color's, into the sprites' own textures
+        static void PaintSprites()
+        {
+            const int width = SpriteWidth, height = SpriteHeight;
             var style = theme.Frame;
             bool pixelEdge = style.Edge == FrameEdge.Pixel;
             int radius = style.Radius, rim = style.Thickness;
             float pixel = rim / 3f;
-            int slice = pixelEdge ? rim + Mathf.CeilToInt(pixel) + 1 : Mathf.Max(radius, rim) + 1;
-            var top = FrameTheme.ColorOf(style.Top);
-            var bottom = FrameTheme.ColorOf(style.Bottom);
+            var (top, bottom) = WindowColor.Fill(style);
             var highlight = FrameTheme.ColorOf(style.Highlight);
             var shadow = FrameTheme.ColorOf(style.Shadow);
             var allPixels = new Color[width * height];
@@ -290,11 +329,15 @@ namespace BattleOptions
                 }
             }
             // The fill and rim share a texture so the fill stays inside the corner profile.
-            var border = new Vector4(slice, slice, slice, slice);
-            frame = Create("Battle Options window", width, height, allPixels, border);
-            outline = Create("Battle Options window rim", width, height, rimPixels, border);
-            background = Create("Battle Options blue window fill", 1, height, backgroundPixels, Vector4.zero);
-            coveredBackground = Create("Battle Options covered window fill", 1, 1, new[] { Color.clear }, Vector4.zero);
+            Fill(frame, allPixels);
+            Fill(outline, rimPixels);
+            Fill(background, backgroundPixels);
+        }
+
+        static void Fill(Sprite sprite, Color[] pixels)
+        {
+            sprite.texture.SetPixels(pixels);
+            sprite.texture.Apply(false, false);
         }
 
         static Color Bevel(float distance, float light, Color highlight, Color shadow)
@@ -321,13 +364,12 @@ namespace BattleOptions
             frame = outline = background = coveredBackground = null;
         }
 
-        static Sprite Create(string name, int width, int height, Color[] pixels, Vector4 border)
+        // (readable: Window Color repaints it)
+        static Sprite Create(string name, int width, int height, Vector4 border)
         {
             var texture = new Texture2D(width, height, TextureFormat.RGBA32, false)
             { name = name, filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp,
               hideFlags = HideFlags.HideAndDontSave };
-            texture.SetPixels(pixels);
-            texture.Apply(false, true);
             var sprite = Sprite.Create(texture, new Rect(0, 0, width, height), new Vector2(0.5f, 0.5f),
                                        100f, 0, SpriteMeshType.FullRect, border);
             sprite.name = name;
@@ -351,7 +393,7 @@ namespace BattleOptions
                 }
             return $"SNES battle UI {(theme != null ? "on" : "off")}; {changed.Count} window images styled; " +
                    $"commands visible {commands}; victory screen {(ResultRoot() == null ? "closed" : "framed " + talkRoots.Contains(ResultRoot()))}; {ClassicMenuLayout.Status()};{RetroMenuFonts.Status()}; " +
-                   $"interface {theme?.Id ?? InterfaceThemes.DefaultId}; labels {string.Join(" / ", labels)}";
+                   $"interface {theme?.Id ?? InterfaceThemes.DefaultId}; {WindowColor.Status()}; labels {string.Join(" / ", labels)}";
         }
 
     }

@@ -419,7 +419,7 @@ namespace BattleOptions
             foreach (var image in parent.GetComponentsInChildren<UiImage>(false))
             {
                 if (image == null || !image.enabled || image.sprite == null || !image.gameObject.activeInHierarchy) continue;
-                var sprite = image.sprite;
+                var sprite = BattleWindowStyle.NativeSprite(image) ?? image.sprite;   // a Window Color copy's own
                 if (sprite.name == "UI_Common_WindowFrame01") nativeBorder ??= (sprite, image.type, image.color);
                 else if (sprite.name == "UI_Common_WindowFrame02" || sprite.name == "UI_Common_WindowFrame04")
                     nativeFill ??= (sprite, image.type, image.color);
@@ -468,7 +468,7 @@ namespace BattleOptions
             {
                 var fill = nativeFill.Value;
                 var border = nativeBorder.Value;
-                Dress(backImage, backRect, fill.Sprite, fill.Type, fill.Color, 0f);
+                Dress(backImage, backRect, (WindowColor.Custom ? WindowColor.Recolored(fill.Sprite) : null) ?? fill.Sprite, fill.Type, fill.Color, 0f);
                 Dress(edgeImage, edgeRect, border.Sprite, border.Type, border.Color, 0f);
                 Placement = "frame remaster";
             }
