@@ -258,6 +258,7 @@ namespace BattleOptions
 #if FF6_BUILD
                     if (args.Length > 2 && args[1] == "step" && args[2] == "path") return SnesBattleBg.CheckStepPath();
                     if (args.Length > 1 && args[1] == "step") return SnesBattleBg.CheckStep(args.Length > 2);
+                    if (args.Length > 1 && args[1] == "home") return SnesBattleBg.CheckHome(args.Length > 2 ? args[2] : null);
 #endif
                     if (args.Length > 1 && args[1] == "bodies") return SnesBattleBg.DescribeBodies();
                     if (args.Length > 1 && args[1] == "scale") return SnesBattleBg.DescribeScale();

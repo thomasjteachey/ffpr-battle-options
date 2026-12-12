@@ -54,20 +54,31 @@ namespace BattleOptions
                 new[] { typeof(CorpsId), typeof(int) });
             if (Hooks.Patch(harmony, position, typeof(SnesBattleBg), postfix: nameof(OffsetStepPosition)))
             {
-                var front = Patching.Find(typeof(FF6BattlePlayerAnimatorBase), "FrontMoveSetting", 0);
-                harmony.Patch(front,
-                    prefix: new HarmonyMethod(typeof(SnesBattleBg), nameof(BeginFrontStep)),
-                    finalizer: new HarmonyMethod(typeof(SnesBattleBg), nameof(EndFrontStep)));
+                // Every animator move whose goal is the native formation's spot (decompiled 12-11,
+                // tools/decomp/reset_move_position; callers.py 0x9223D0, 0x922620): an action's step forward,
+                // the walk home after a status that held the pose ends (Petrify cured by Remedy: state
+                // ResetMovePosition), and the Row command's steps back and forward.
+                foreach (var name in FormationMoves)
+                {
+                    var move = Patching.Find(typeof(FF6BattlePlayerAnimatorBase), name, 0);
+                    if (move == null) { Kit.Warn($"[snes background] no animator move {name}: it walks to the remaster's spot"); continue; }
+                    harmony.Patch(move,
+                        prefix: new HarmonyMethod(typeof(SnesBattleBg), nameof(BeginFrontStep)),
+                        finalizer: new HarmonyMethod(typeof(SnesBattleBg), nameof(EndFrontStep)));
+                }
             }
 #endif
         }
 
 #if FF6_BUILD
+        static readonly string[] FormationMoves =
+            { "FrontMoveSetting", "StartResetMovePosition", "CorpsBackMoveSetting", "CorpsFrontMoveSetting", "MoveCorpsBack", "MoveCorpsFront" };
+
         [ThreadStatic] static Vector3 stepPositionOffset;
 
-        // Ordinary action steps consult the native formation again for their destination.
-        // Translate that lookup while setting up the step, before the animator computes
-        // the path. Steps already relative to the actor's position need no adjustment.
+        // Those moves consult the native formation again for their destination. Translate that
+        // lookup while the animator sets the move up, before it computes the path. Moves already
+        // relative to the actor's position need no adjustment.
         public static void BeginFrontStep(FF6BattlePlayerAnimatorBase __instance, out Vector3 __state)
         {
             __state = stepPositionOffset;
@@ -666,6 +677,46 @@ namespace BattleOptions
             float delta = animator.goalPos.x - home.x;
             return $"action path delta {delta:F2} from {home.x:F2}; " +
                 $"untranslated delta {delta - checkedStepOffset:F2}; formation offset {checkedStepOffset:F2}; encounter {battle.BattlePopPlug.GetResult()}";
+        }
+
+        static readonly List<(BattleSpriteEntity Actor, Vector3 Home)> homes = new();
+
+        // test: bo snesbg home start records each party member's spot; bo snesbg home says how far each is from it
+        // (a status that held the pose, cured: the walk home must end where the layout put them).
+        internal static string CheckHome(string arg)
+        {
+            var battle = BattlePlugManager.Instance();
+            var players = battle?.GetPlayerUnits();
+            if (players == null || players.Count == 0) return "error: no party in battle";
+            if (arg == "reset")
+            {
+                // the walk home a cured status starts (Remedy on Petrify): slot 0's animator, as the game calls it
+                var animator = battle.EventCommand.GetPlayerEntity(players[0].ownedCharacterData.Id)?.GetAnimator()?.TryCast<FF6BattlePlayerAnimatorBase>();
+                if (animator == null) return "error: no player animator";
+                animator.ResetMovePosition();
+                return $"home reset: slot 0 state {animator.GetState()}, goal {animator.goalPos.x:F2}";
+            }
+            if (arg == "start")
+            {
+                homes.Clear();
+                foreach (var player in players)
+                    if (battle.EventCommand.GetPlayerEntity(player.ownedCharacterData.Id) is var actor && actor != null)
+                        homes.Add((actor, actor.transform.localPosition));
+                return $"home recorded for {homes.Count} ({string.Join(", ", homes.ConvertAll(h => h.Home.x.ToString("F2")))})";
+            }
+            if (homes.Count == 0) return "error: no home recorded";
+            float worst = 0;
+            var parts = new List<string>();
+            foreach (var (actor, home) in homes)
+            {
+                if (actor == null) continue;
+                var at = actor.transform.localPosition;
+                float d = Vector3.Distance(at, home);
+                worst = Mathf.Max(worst, d);
+                var state = actor.GetAnimator()?.TryCast<FF6BattlePlayerAnimatorBase>()?.GetState().ToString() ?? "?";
+                parts.Add($"{at.x:F2},{at.y:F2} ({state})");
+            }
+            return $"home off by {worst:F2}: " + string.Join("; ", parts);
         }
 
         internal static string CheckStep(bool start)
