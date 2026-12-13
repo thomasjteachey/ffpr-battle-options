@@ -372,7 +372,12 @@ namespace BattleOptions
         // the front formation has it and mirrors a right-side one about x = 160 (C1/14D7: x -> 320 - x for the
         // picture's box, so feet x -> 320 - x); the game's own pincer stands its right side ~50 SNES pixels nearer the
         // party, where wide monsters touch it. The side is the game's (the party's monster group: 1 right, 2 left), so
-        // a monster faces the way the game turned it. Side attacks and parties with no table keep the game's layout.
+        // a monster faces the way the game turned it. Side attacks (the party on both sides): the SNES draws the front
+        // formation 48 pixels to the right (measured on formations 128 and 163 with tools/snes_formation_shot.py
+        // --type side: every monster moved exactly 48), where the game's own keeps its front layout and wide monsters
+        // touch the right-hand party. Parties with no table keep the game's layout.
+        const float SideAttackShift = 48f;
+
         static Feet SnesFeetOffset(BattleSpriteEntity actor, out Vector3 offset)
         {
             offset = Vector3.zero;
@@ -382,7 +387,8 @@ namespace BattleOptions
             var state = battle?.BattlePopPlug?.GetResult();
             bool back = state == BattlePopPlug.PreeMptiveState.BackAttack;
             bool pincer = state == BattlePopPlug.PreeMptiveState.EnemySideAttack;
-            if (state != BattlePopPlug.PreeMptiveState.Normal && state != BattlePopPlug.PreeMptiveState.PreeMptive && !back && !pincer)
+            bool side = state == BattlePopPlug.PreeMptiveState.SideAttack;
+            if (state != BattlePopPlug.PreeMptiveState.Normal && state != BattlePopPlug.PreeMptiveState.PreeMptive && !back && !pincer && !side)
                 return Feet.NotListed;
             var party = battle.InstantiateManager?.battleEnemyInstanceData?.monsterParty;
             if (party == null || party.Id <= 0) party = battle.MonsterParty;
@@ -399,6 +405,7 @@ namespace BattleOptions
             };
             if (monster <= 0 || !SnesPartyFeet.TryGet(party.Id, slot, monster, out var x, out var y)) return Feet.NotListed;
             if (back) x = 256f - x;
+            if (side) x += SideAttackShift;
             int group = slot switch
             {
                 1 => party.Monster1Group, 2 => party.Monster2Group, 3 => party.Monster3Group, 4 => party.Monster4Group,
@@ -407,7 +414,7 @@ namespace BattleOptions
             };
             bool right = pincer && group != 2;
             if (right) x = 320f - x;
-            string how = back ? " back attack" : pincer ? $" pincer {(right ? "right" : "left")}" : "";
+            string how = back ? " back attack" : pincer ? $" pincer {(right ? "right" : "left")}" : side ? " side attack" : "";
             var body = actor.CharacterSR?.MeshRenderer;
             if (body == null || !body.enabled || body.bounds.size.y <= 0f) return Feet.NotReady;
             var b = body.bounds;
