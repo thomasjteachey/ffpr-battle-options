@@ -190,6 +190,7 @@ namespace BattleOptions
                     if (args.Length >= 2) SnesWalkCycle.On = args[1] == "on";
                     return SnesWalkCycle.Describe();
                 }
+                if (args.Length >= 2 && args[0] == "run") { PauseAtb.ForceRun = args[1] == "on"; return $"run buttons {(PauseAtb.ForceRun ? "held" : "released")} (test)"; }
                 if (args.Length >= 2 && args[0] == "walkfix") { SmoothWalk.On = args[1] == "on"; return $"smooth walking {(SmoothWalk.On ? "on" : "off")}"; }
 #if FF4_BUILD
                 if (args.Length == 1 && args[0] == "testjoinrydia")
@@ -946,11 +947,11 @@ namespace BattleOptions
                 $"atb type {sys?.ATBBattleType} mode index {cfg?.BattleModeIndex}",
                 $"waiting {PauseAtb.Waiting()} turn up {PauseAtb.TurnUp()} held {PauseAtb.Hold()} acting {PauseAtb.Acting} " +
                 $"ready {PauseAtb.Ready} (held {PauseAtb.ReadyHeld}) status anim {PauseAtb.StatusAnimating} (held {PauseAtb.StagingHeld}) " +
-                $"actions held {PauseAtb.ActionsHeld} frozen {PauseAtb.Frozen} " +
+                $"actions held {PauseAtb.ActionsHeld} frozen {PauseAtb.Frozen} running (turn up not held) {PauseAtb.RunHeldOff} " +
                 $"casts held {PauseAtb.ChantsHeld} status held {PauseAtb.ConditionsHeld}",
                 $"cast drawn {CastBars.Drawn} full {CastBars.FullValue} gauge art {(CastBars.GaugeImage?.sprite != null ? CastBars.GaugeImage.sprite.name : "none")}",
                 $"enemy gauges shown {EnemyAtb.Shown} fill {EnemyAtb.Art} in {EnemyAtb.Where}",
-                $"enemy hp {Settings.EnemyHp.Value} (shown {EnemyAtb.HpShown}) mp {Settings.EnemyMp.Value} (shown {EnemyAtb.MpShown}) status {Settings.EnemyStatus.Value} weak {Settings.EnemyElements.Value} items {Settings.EnemyItems.Value} panel '{EnemyInfo.Shown}'",
+                $"enemy hp {Settings.EnemyHp.Value} (shown {EnemyAtb.HpShown}, {EnemyAtb.DescribeLives()} shown {EnemyAtb.LivesShown}) mp {Settings.EnemyMp.Value} (shown {EnemyAtb.MpShown}) status {Settings.EnemyStatus.Value} weak {Settings.EnemyElements.Value} items {Settings.EnemyItems.Value} panel '{EnemyInfo.Shown}'",
                 $"glow {Settings.EnemyGlow?.Value} lit {EnemyGlow.Lit} '{EnemyGlow.Now}' party cycling '{EnemyGlow.PartyNow}'",
             };
             var bm = BattlePlugManager.Instance();

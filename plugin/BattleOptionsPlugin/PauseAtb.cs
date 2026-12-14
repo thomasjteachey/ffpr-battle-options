@@ -81,9 +81,29 @@ namespace BattleOptions
             up = Waiting() > 0;
             if (!up) up = ReadyBeforeMenu();
             else ReadyEnded(Time.unscaledTime);
+            if (up && Running()) { up = false; RunHeldOff++; }
             held = Animating() || up;   // Animating first: it times every action, held or not
             WatchStall(held, Time.unscaledTime);
             return held;
+        }
+
+        // The party running away (the run buttons held: BattleUIManager.IsEscape): a turn being up doesn't stop time
+        // then (the user, 2026-12-14: "time shuld continue while i'm running"), as in the game's own Wait mode, so
+        // the escape charges and the battle goes on around it. An action playing still stops it.
+        internal static int RunHeldOff;   // frames a turn up didn't hold time because the party was running (test)
+
+        internal static bool ForceRun;    // test (bo run on): the run buttons held, as the game's own flag says
+
+        static bool Running()
+        {
+            try
+            {
+                var ui = Last.UI.BattleUIManager.Instance;
+                if (ui == null) return false;
+                if (ForceRun && !ui.IsEscape()) ui.SetIsAEscape(true);
+                return ui.IsEscape();
+            }
+            catch (Exception e) { Hooks.WarnOnce("PauseAtb.Running", e); return false; }
         }
 
         // A long hold logged with its reasons, every time (the Deck, 2026-12-04 03:43: a battle stopped with no menu
