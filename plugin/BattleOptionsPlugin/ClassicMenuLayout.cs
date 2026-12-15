@@ -865,7 +865,10 @@ namespace BattleOptions
             if (theme.DescriptionAboveItems)
             {
                 Move(details, new Vector2(0, list.rect.height));
-                Move(list, new Vector2(0, -detailHeight));
+                var inventoryShift = new Vector2(0, -detailHeight);
+                Move(list, inventoryShift);
+                // The equipment details replace the list while the description stays visible.
+                Move(Find(list.parent, "equipment_window"), inventoryShift);
                 DrawBefore(details, tabs);
             }
             HideFrame(list.Find("window"));
