@@ -237,9 +237,73 @@ namespace BattleOptions
             return parts.Count == 0 ? "no character renderers" : string.Join(" | ", parts);
         }
 
+        // bo snes cover: how field bodies and the layers over them are drawn (sorting, masks, shader, sprite rect and
+        // pivot): what makes a covering tile hide a body
+        internal static string DescribeCover()
+        {
+            var parts = new System.Collections.Generic.List<string>();
+            int bodies = 0, layers = 0;
+            foreach (var r in UnityEngine.Object.FindObjectsOfType<UnityEngine.Renderer>())
+            {
+                if (r == null || !r.enabled || !r.gameObject.activeInHierarchy) continue;
+                var go = r.gameObject.name ?? "";
+                var path = go;
+                for (var t = r.transform.parent; t != null && path.Length < 160; t = t.parent) path = t.name + "/" + path;
+                string type = r.GetIl2CppType().Name;
+                var sr = r.TryCast<UnityEngine.SpriteRenderer>();
+                var m = r.sharedMaterial;
+                var sb = new System.Text.StringBuilder();
+                if (sr != null && sr.sprite != null)
+                {
+                    var spr = sr.sprite;
+                    bool body = path.IndexOf("chara", StringComparison.OrdinalIgnoreCase) >= 0 || path.IndexOf("player", StringComparison.OrdinalIgnoreCase) >= 0
+                                || path.IndexOf("entity", StringComparison.OrdinalIgnoreCase) >= 0 || (spr.texture?.name ?? "").EndsWith(".png", StringComparison.OrdinalIgnoreCase);
+                    if (!body || bodies >= 12 || path.IndexOf("Shadow", StringComparison.Ordinal) >= 0 || path.IndexOf("Minimap", StringComparison.Ordinal) >= 0) continue;
+                    bodies++;
+                    var uv = spr.uv;
+                    float v0 = 9, v1 = -9;
+                    foreach (var q in uv) { v0 = Math.Min(v0, q.y); v1 = Math.Max(v1, q.y); }
+                    string block = "";
+                    try
+                    {
+                        var mpb = new UnityEngine.MaterialPropertyBlock();
+                        r.GetPropertyBlock(mpb);
+                        if (!mpb.isEmpty) block = $" MPB minV {mpb.GetFloat("_MinV")} maxV {mpb.GetFloat("_MaxV")}";
+                    }
+                    catch (Exception e) { block = " MPB? " + e.Message; }
+                    sb.Append($"BODY {path} spr {spr.name} packed {spr.packed} texRect {spr.textureRect} uvV {v0:0.####}..{v1:0.####}{block} mat#{r.sharedMaterial?.GetInstanceID()} rect {spr.rect} pivot {spr.pivot} ppu {spr.pixelsPerUnit} tex {spr.texture?.name} {spr.texture?.width}x{spr.texture?.height}" +
+                              $" bounds {spr.bounds} mask {sr.maskInteraction} sortPoint {sr.spriteSortPoint} draw {sr.drawMode} size {sr.size} flip {sr.flipX},{sr.flipY} color {sr.color}");
+                }
+                else if (type.IndexOf("Tilemap", StringComparison.Ordinal) >= 0 || type.IndexOf("Mask", StringComparison.Ordinal) >= 0 || go.IndexOf("Upper", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    if (layers >= 14) continue;
+                    layers++;
+                    sb.Append($"LAYER {type} {path}");
+                }
+                else continue;
+                var p = r.transform.position;
+                sb.Append($" pos ({p.x:0.##},{p.y:0.##},{p.z:0.###}) rot {r.transform.eulerAngles} scale {r.transform.lossyScale} layer {r.sortingLayerName}/{r.sortingLayerID} order {r.sortingOrder}" +
+                          $" rq {(m != null ? m.renderQueue : -1)} shader '{m?.shader?.name}' kw [{(m != null ? string.Join(",", m.shaderKeywords) : "")}] mats {r.sharedMaterials?.Length}");
+                var sh = m?.shader;
+                int n = sh != null ? sh.GetPropertyCount() : 0;
+                for (int i = 0; i < n; i++)
+                {
+                    string pn = sh.GetPropertyName(i);
+                    var t = sh.GetPropertyType(i);
+                    if (t == UnityEngine.Rendering.ShaderPropertyType.Float || t == UnityEngine.Rendering.ShaderPropertyType.Range) sb.Append($" {pn}={m.GetFloat(pn)}");
+                    else if (t == UnityEngine.Rendering.ShaderPropertyType.Texture) sb.Append($" {pn}={m.GetTexture(pn)?.name}");
+                    else if (t == UnityEngine.Rendering.ShaderPropertyType.Vector) sb.Append($" {pn}={m.GetVector(pn)}");
+                }
+                parts.Add(sb.ToString());
+            }
+            var cam = UnityEngine.Camera.main;
+            if (cam != null) parts.Add($"CAMERA {cam.name} ortho {cam.orthographic} size {cam.orthographicSize} pos {cam.transform.position} rot {cam.transform.eulerAngles} sort {cam.transparencySortMode} axis {cam.transparencySortAxis} depthMode {cam.depthTextureMode}");
+            return parts.Count == 0 ? "nothing drawn" : string.Join("\n", parts);
+        }
+
         internal static string Describe() =>
             $"{GameFeatures.ArtSystem} Graphics: party {Settings.SnesParty?.Value}, enemies {Settings.SnesEnemies?.Value}, tiles {Settings.SnesTiles?.Value}, backgrounds {Settings.BackgroundMode}, offered {Offered}, layer {(partyApplied || enemyApplied ? "applied" : "off")}, {Status}; " +
-            $"ArtSwap {ArtSwap.Count} entries, served {ArtSwap.Served} sprites / {ArtSwap.AtlasServed} atlas frames; " +
+            $"ArtSwap {ArtSwap.Count} entries, served {ArtSwap.Served} sprites / {ArtSwap.AtlasServed} atlas frames, field rows set {ArtSwap.RowsSet}; " +
             $"additional packs {AdditionalArtOffered}, imported party {externalPartyApplied}, enemies {externalEnemyApplied}";
     }
 }
