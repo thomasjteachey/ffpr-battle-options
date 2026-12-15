@@ -34,7 +34,11 @@ jobs:
       (github.event.release.draft == false && github.event.release.prerelease == false)
     runs-on: ubuntu-latest
     env:
-      FFVI_ONLY: ${{ github.event_name == 'release' && contains(github.event.release.body, '<!-- nexus:VI -->') }}
+      RELEASE_GAME: >-
+        ${{ github.event_name == 'release' &&
+            (contains(github.event.release.body, '<!-- nexus:VI -->') && 'VI' ||
+             contains(github.event.release.body, '<!-- nexus:IV -->') && 'IV' ||
+             contains(github.event.release.body, '<!-- nexus:V -->') && 'V') || '' }}
     strategy:
       fail-fast: false
       max-parallel: 1
@@ -46,7 +50,7 @@ jobs:
 
     steps:
       - name: Resolve release version
-        if: ${{ (!inputs.only || inputs.only == matrix.game) && (env.FFVI_ONLY != 'true' || matrix.game == 'VI') }}
+        if: ${{ (!inputs.only || inputs.only == matrix.game) && (!env.RELEASE_GAME || matrix.game == env.RELEASE_GAME) }}
         id: version
         shell: bash
         env:
@@ -63,7 +67,7 @@ jobs:
           echo "zip=${{ matrix.zip }}-$version.zip" >> "$GITHUB_OUTPUT"
 
       - name: Download the tested release zip
-        if: ${{ (!inputs.only || inputs.only == matrix.game) && (env.FFVI_ONLY != 'true' || matrix.game == 'VI') }}
+        if: ${{ (!inputs.only || inputs.only == matrix.game) && (!env.RELEASE_GAME || matrix.game == env.RELEASE_GAME) }}
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -75,7 +79,7 @@ jobs:
           test -f "release/$ZIP"
 
       - name: Validate the release archive
-        if: ${{ (!inputs.only || inputs.only == matrix.game) && (env.FFVI_ONLY != 'true' || matrix.game == 'VI') }}
+        if: ${{ (!inputs.only || inputs.only == matrix.game) && (!env.RELEASE_GAME || matrix.game == env.RELEASE_GAME) }}
         shell: python
         env:
           ZIP: ${{ steps.version.outputs.zip }}
@@ -118,7 +122,7 @@ jobs:
           print(f"{len(names)} files ok")
 
       - name: Read the release notes for the Nexus changelog
-        if: ${{ (!inputs.only || inputs.only == matrix.game) && (env.FFVI_ONLY != 'true' || matrix.game == 'VI') }}
+        if: ${{ (!inputs.only || inputs.only == matrix.game) && (!env.RELEASE_GAME || matrix.game == env.RELEASE_GAME) }}
         id: notes
         shell: bash
         env:
@@ -136,7 +140,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       - name: Find the Nexus file to update
-        if: ${{ (!inputs.only || inputs.only == matrix.game) && (env.FFVI_ONLY != 'true' || matrix.game == 'VI') }}
+        if: ${{ (!inputs.only || inputs.only == matrix.game) && (!env.RELEASE_GAME || matrix.game == env.RELEASE_GAME) }}
         id: nexus_file
         shell: bash
         env:
@@ -153,7 +157,7 @@ jobs:
           echo "mod_uid=$mod_uid" >> "$GITHUB_OUTPUT"
 
       - name: Post the changelog only
-        if: ${{ inputs.changelog_only == true && (!inputs.only || inputs.only == matrix.game) && (env.FFVI_ONLY != 'true' || matrix.game == 'VI') }}
+        if: ${{ inputs.changelog_only == true && (!inputs.only || inputs.only == matrix.game) && (!env.RELEASE_GAME || matrix.game == env.RELEASE_GAME) }}
         shell: bash
         env:
           NEXUSMODS_API_KEY: ${{ secrets.NEXUSMODS_API_KEY }}
@@ -168,7 +172,7 @@ jobs:
               --data @- "https://api.nexusmods.com/v3/mods/$MOD_UID/changelogs"
 
       - name: Upload Extra Options to Nexus Mods
-        if: ${{ inputs.changelog_only != true && (!inputs.only || inputs.only == matrix.game) && (env.FFVI_ONLY != 'true' || matrix.game == 'VI') }}
+        if: ${{ inputs.changelog_only != true && (!inputs.only || inputs.only == matrix.game) && (!env.RELEASE_GAME || matrix.game == env.RELEASE_GAME) }}
         uses: Nexus-Mods/upload-action@98532f7670c27cbecc78fae03fa3e278147827e2 # v1.0.0-beta.11
         with:
           api_key: ${{ secrets.NEXUSMODS_API_KEY }}

@@ -80,6 +80,9 @@ their separate reveal and opening animations with SNES Tiles enabled (0.5.36).
 In FF VI, SNES Tiles preserves the original foreground cover on railings such as the stairs in
 Owzer’s Mansion and the exterior deck of the Blackjack (0.5.37).
 
+In FF V, SNES Tiles uses the original field overlays so terrain such as the slopes on North
+Mountain can cover the party correctly (0.5.39).
+
 - The tiles are those of the US FF VI (Final Fantasy III) and of the Japanese FF IV and FF V.
   Versions 0.4.40 to 0.4.42 read them from a ROM you put in `BepInEx/BattleOptions/`. Since 0.4.45
   Extra Options never reads a ROM, for any option: a ROM file (and the old "PUT YOUR FF6 SNES ROM
