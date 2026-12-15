@@ -950,7 +950,7 @@ namespace BattleOptions
                 $"casts held {PauseAtb.ChantsHeld} status held {PauseAtb.ConditionsHeld}",
                 $"cast drawn {CastBars.Drawn} full {CastBars.FullValue} gauge art {(CastBars.GaugeImage?.sprite != null ? CastBars.GaugeImage.sprite.name : "none")}",
                 $"enemy gauges shown {EnemyAtb.Shown} fill {EnemyAtb.Art} in {EnemyAtb.Where}",
-                $"enemy hp {Settings.EnemyHp.Value} (shown {EnemyAtb.HpShown}) mp {Settings.EnemyMp.Value} (shown {EnemyAtb.MpShown}) status {Settings.EnemyStatus.Value} weak {Settings.EnemyElements.Value} items {Settings.EnemyItems.Value} panel '{EnemyInfo.Shown}'",
+                $"enemy hp {Settings.EnemyHp.Value} (shown {EnemyAtb.HpShown}, {EnemyAtb.DescribeLives()} shown {EnemyAtb.LivesShown}) mp {Settings.EnemyMp.Value} (shown {EnemyAtb.MpShown}) status {Settings.EnemyStatus.Value} weak {Settings.EnemyElements.Value} items {Settings.EnemyItems.Value} panel '{EnemyInfo.Shown}'",
                 $"glow {Settings.EnemyGlow?.Value} lit {EnemyGlow.Lit} '{EnemyGlow.Now}' party cycling '{EnemyGlow.PartyNow}'",
             };
             var bm = BattlePlugManager.Instance();
