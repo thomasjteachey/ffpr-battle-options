@@ -56,6 +56,7 @@ namespace BattleOptions
         {
             Shown = 0;
             HpShown = 0;
+            LivesShown = 0;
             MpShown = 0;
             var bm = BattleLifecycle.Current;
             if (bm == null)
@@ -81,6 +82,9 @@ namespace BattleOptions
             dyingAt.Clear();
             koAt.Clear();
             EnemyHpTicker.Clear();
+            lives.Clear();
+            livesAt.Clear();
+            hadLives.Clear();
             tints.Clear();
             lastAction = -100f;
         }
@@ -164,6 +168,7 @@ namespace BattleOptions
                     lastHp[id] = p.CurrentHP;
                     lastMp[id] = p.CurrentMP;
                     (hp, mp) = EnemyHpTicker.Values(enemy, p.CurrentHP, maxHp, p.CurrentMP, maxMp, false);
+                    Lives(enemy, id);
                     if (gauges != null && gauges.ContainsKey(enemy)) amount = lastAmount[id] = Mathf.Clamp01(gauges[enemy] / max);
                     else amount = -1f;
                 }
@@ -219,7 +224,7 @@ namespace BattleOptions
             {
                 var e = list[i];
                 int chars = 0;
-                if (hpOn) chars += Digits(Math.Max(e.Hp, e.MaxHp));
+                if (hpOn) chars += Digits(Math.Max(e.Hp, e.MaxHp)) + LivesChars(e.Id);
                 if (mpOn && (e.MaxMp > 0 || e.Mp > 0)) chars += (chars > 0 ? 2 : 0) + Digits(Math.Max(e.Mp, e.MaxMp));
                 float textW = chars * charW, above = chars > 0 ? lineH : 0f;
                 Rect Foot(Rect r)
@@ -659,10 +664,11 @@ namespace BattleOptions
                     // one line: HP in red, then MP in light blue. Current values only, no "/max"
                     // (the user, 2026-11-29: "i don't want my hp or mp to show the max values anymore
                     // for the enemies", "so then you can put the hp and mp on one row")
-                    string text = hpOn ? $"<color={HpColor}>{hp}</color>" : null;
+                    string text = hpOn ? $"<color={HpColor}>{hp}</color>" + LivesText(id) : null;
                     if (mpLine) text = (text != null ? text + "  " : "") + $"<color={MpColor}>{mp}</color>";
                     if (g.LabelValue != text) g.LabelText.text = g.LabelValue = text;
                     if (hpOn) HpShown++;
+                    if (hpOn && lives.ContainsKey(id)) LivesShown++;
                     if (mpLine) MpShown++;
                 }
                 if (!g.Go.activeSelf) g.Go.SetActive(true);
@@ -673,6 +679,43 @@ namespace BattleOptions
 
         const string HpColor = "#FF7A7A";   // red: the HP (the user, 2026-11-29: "make the hp red")
         const string MpColor = "#9CD3FF";   // light blue: the MP
+        const string LivesColor = "#FFD86B";   // gold: lives left
+
+        // Lives left (the user, 2026-12-14: "a way to see lives ... when show hp is on (like for example the yeti in
+        // bnw)"): a monster whose script brings it back when its HP runs out shows "x2" after its HP, counting the
+        // life it is on. The number comes from whichever installed mod runs such scripts (PrKit EnemyLives); with
+        // none, nothing shows. Once a monster has shown more than one life it keeps the count, down to "x1".
+        static readonly Dictionary<int, int> lives = new Dictionary<int, int>();
+        static readonly Dictionary<int, float> livesAt = new Dictionary<int, float>();
+        static readonly HashSet<int> hadLives = new HashSet<int>();
+        const float LivesSeconds = 0.25f;   // asked again this often (the answer runs its script ahead)
+        internal static int LivesShown;      // test: lives counts drawn this frame
+
+        static void Lives(BattleUnitData enemy, int id)
+        {
+            if (!Settings.EnemyHp.Value) return;
+            float now = Time.unscaledTime;
+            if (livesAt.TryGetValue(id, out var at) && now - at < LivesSeconds) return;
+            livesAt[id] = now;
+            int n = EnemyLives.Left(enemy.TryCast<BattleEnemyData>());
+            if (n > 1) hadLives.Add(id);
+            int was = lives.TryGetValue(id, out int w) ? w : 0;
+            if (n > 1 || n == 1 && hadLives.Contains(id)) lives[id] = n;
+            else lives.Remove(id);
+            int shown = lives.TryGetValue(id, out int cur) ? cur : 0;
+            if (TestRun.Running && shown != was)
+                Kit.Info($"[enemy hp] unit {id} lives {(shown > 0 ? "x" + shown : "hidden")}");
+        }
+
+        static string LivesText(int id) => lives.TryGetValue(id, out int n) ? $"<color={LivesColor}> x{n}</color>" : "";
+        static int LivesChars(int id) => lives.TryGetValue(id, out int n) ? 2 + Digits(n) : 0;
+
+        internal static string DescribeLives()
+        {
+            var parts = new List<string>();
+            foreach (var kv in lives) parts.Add($"{kv.Key}:x{kv.Value}");
+            return parts.Count == 0 ? "lives: none" : "lives: " + string.Join(" ", parts);
+        }
 
         static void SetActive(Component c, bool on)
         {
