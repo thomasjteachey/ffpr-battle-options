@@ -61,7 +61,11 @@ namespace BattleOptions
         {
             var game = Patching.GameType("Serial.FF{0}.UI.KeyInput.ConfigActualDetailsController", typeof(Menu));
             int n = 0;
-            if (Patching.Patch(h, AccessTools.Method(typeof(Menu), "InitializeCommandList"), typeof(ConfigMenu), prefix: nameof(InitList_Prefix), postfix: nameof(InitList_Postfix))) n++;
+            var initialize = AccessTools.Method(typeof(Menu), "InitializeCommandList");
+            EncounterConfig.Bind(initialize);
+            if (Hooks.Patch(h, initialize, typeof(ConfigMenu), prefix: nameof(RestoreList_Prefix), priority: Priority.First) &&
+                Hooks.Patch(h, initialize, typeof(ConfigMenu), prefix: nameof(InitList_Prefix),
+                    postfix: nameof(InitList_Postfix), priority: Priority.Last)) n++;
             if (Patching.Patch(h, AccessTools.Method(typeof(Menu), "ConfigAction"), typeof(ConfigMenu), prefix: nameof(Action_Prefix))) n++;
             var keyDown = AccessTools.Method(typeof(Il2CppSystem.Input.InputListener), nameof(Il2CppSystem.Input.InputListener.GetKeyDown),
                 new[] { typeof(MenuKey), typeof(Il2CppSystem.Input.KeyConfig.KeyValue.InputDeviceType), typeof(bool), typeof(bool) });
@@ -133,14 +137,29 @@ namespace BattleOptions
 
         // --- the rows -----------------------------------------------------------------------------
 
+        public static void RestoreList_Prefix(Menu __instance)
+        {
+            if (!Hooks.IsA<Menu>(__instance)) return;
+            try
+            {
+                RestoreForInit(__instance);
+                EncounterConfig.Restore(__instance);
+            }
+            catch (Exception e) { Hooks.WarnOnce("config.rows.restore", e); }
+        }
+
         public static void InitList_Prefix(Menu __instance)
         {
             if (!Hooks.IsA<Menu>(__instance)) return;
-            try { if (!RestoreForInit(__instance)) AddRows(__instance); }
+            try
+            {
+                bool encounterInMain = EncounterConfig.Replace(__instance);
+                if (PageOf(__instance) == null) AddRows(__instance, encounterInMain);
+            }
             catch (Exception e) { Hooks.WarnOnce("config.rows", e); }
         }
 
-        static void AddRows(Menu menu)
+        static void AddRows(Menu menu, bool encounterInMain)
         {
             var list = menu.commandList;
             if (list == null || list.Count == 0) return;
@@ -151,6 +170,7 @@ namespace BattleOptions
             {
                 var r = list[i];
                 int t = TypeOf(r);
+                if (t == EncounterFrequencyType && encounterInMain) continue;
                 if (Ours(t) || t == ExtraOptionsType) return;                // this menu has them already
                 if (t == BattleMessage || GameFeatures.HasAtb && t >= BattleMode && t < BattleMessage)
                 {
@@ -172,7 +192,7 @@ namespace BattleOptions
             int sibling = list[0].transform.GetSiblingIndex() - 1, at = -1;
             var rows = new List<(int, string)> { (ExtraOptionsType, "ExtraOptions") };   // the page's row first
             foreach (var r in OurRows)
-                if (r.Offered()) rows.Add((r.Type, r.Type switch
+                if (r.Offered() && !(encounterInMain && r.Type == EncounterFrequencyType)) rows.Add((r.Type, r.Type switch
                 {
                     SnesBackgroundsType => Settings.SnesBackgroundMode.Definition.Key,
                     InterfaceStyleType => Settings.InterfaceStyle.Definition.Key,
@@ -244,22 +264,21 @@ namespace BattleOptions
 
         // Before the game sets the rows up again: the main list, with the page's rows back in it behind
         // Extra Options, so their choices are read fresh
-        static bool RestoreForInit(Menu menu)
+        static void RestoreForInit(Menu menu)
         {
             var page = PageOf(menu);
-            if (page == null) return false;
+            if (page == null) return;
             if (page.Open) Close(menu, page, select: false);
             var list = menu.commandList;
-            if (list == null) return true;
+            if (list == null) return;
             int at = list.IndexOf(page.Entry);
-            if (at < 0) return true;
+            if (at < 0) return;
             foreach (var row in page.Rows)
             {
                 if (row == null || list.Contains(row)) continue;
                 row.gameObject.SetActive(true);
                 list.Insert(++at, row);
             }
-            return true;
         }
 
         public static void InitList_Postfix(Menu __instance)
@@ -516,7 +535,7 @@ namespace BattleOptions
                     if (names == null) return;
                     names.Clear();
                     foreach (string name in Words.EncounterChoices) names.Add(name);
-                    __0.targetIndex = Words.EncounterIndex(Settings.EncounterFrequency.Value);
+                    __0.targetIndex = Words.EncounterIndex(EncounterConfig.Rate(__instance));
                     __0.SetArrowChangeText(names[__0.targetIndex]);
                 }
                 else if (t == TypewriterType)
@@ -708,7 +727,7 @@ namespace BattleOptions
                 {
                     int index = __0.targetIndex;
                     if (index >= 0 && index < Words.EncounterRates.Length)
-                        Settings.Set(Settings.EncounterFrequency, Words.EncounterRates[index]);
+                        EncounterConfig.Set(__instance, Words.EncounterRates[index]);
                 }
                 else if (t == TypewriterType)
                 {
