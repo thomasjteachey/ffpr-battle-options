@@ -10,7 +10,7 @@ namespace BattleOptions
 {
     static class Ff6EquipmentProgress
     {
-        const int CursedShield = 213, ShieldCounter = 9, NativeGoal = 256;
+        const int CursedShield = 213;
         static readonly MethodInfo shieldCheck = AccessTools.Method(
             typeof(Last.Interpreter.Instructions.SystemCall.Current), "CursedShield");
 
@@ -21,17 +21,23 @@ namespace BattleOptions
             if (storage == null) return null;
 
             int goal = ShieldGoal();
-            int count = Math.Max(0, storage.Get(DataStorage.Category.kScenarioVariable, ShieldCounter));
+            int count = Math.Max(0, storage.Get(DataStorage.Category.kScenarioVariable, CursedShieldProgress.CounterIndex));
             if (count >= goal) return "1 win left to lift the curse";
             return $"{EquipmentProgress.Remaining(goal - count, "win", "wins")} ({count}/{goal})";
         }
 
-        // The ports build PrKit into their own assemblies. Read the goal from the installed
-        // rule, including seed changes, so the display and the actual shield check agree.
+        // A mod with its own win count shares it through the kit (CursedShieldProgress.Publish), so the display
+        // and the actual shield check agree. Mods built on a kit from before that are read from their rule.
         static int ShieldGoal()
         {
+            int shared = CursedShieldProgress.Goal;
+            return shared != CursedShieldProgress.NativeGoal ? shared : OlderModGoal() ?? shared;
+        }
+
+        static int? OlderModGoal()
+        {
             var patches = shieldCheck == null ? null : Harmony.GetPatchInfo(shieldCheck);
-            if (patches == null) return NativeGoal;
+            if (patches == null) return null;
             foreach (var patch in patches.Prefixes)
             {
                 var rule = patch.PatchMethod.DeclaringType;
@@ -42,9 +48,9 @@ namespace BattleOptions
                     "BeyondChaos.PR.BcCursePower" => BeyondChaosGoal(rule),
                     _ => null
                 };
-                if (goal is int value && value > 0 && value <= NativeGoal) return value;
+                if (goal is int value && value > 0 && value <= CursedShieldProgress.NativeGoal) return value;
             }
-            return NativeGoal;
+            return null;
         }
 
         static object WorldsCollideGoal(Assembly assembly)
