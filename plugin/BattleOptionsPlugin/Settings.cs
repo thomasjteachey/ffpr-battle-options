@@ -48,7 +48,7 @@ namespace BattleOptions
                     "Each enemy's ATB gauge is shown under it. Config menu: Enemy ATB.");
             }
             CombatLog = cfg.Bind("Settings", "CombatLog", false,
-                "Record combat messages and results. Open or close with L or click the right stick. Available in battle and in the field menu after battle.");
+                "Record actions, targets, damage, healing, MP costs and status changes. Open or close with L or click the right stick. Available in battle and in the field menu after battle.");
             if (Game.Is(PrGame.FF5, PrGame.FF6))
                 EquipmentProgress = cfg.Bind("Settings", "EquipmentProgress", true, Words.EquipmentProgressHelp);
             EncounterFrequency = cfg.Bind("Settings", "EncounterFrequency", 1f,
@@ -223,9 +223,9 @@ namespace BattleOptions
         internal const string BattleSpeedName = "Extra Battle Speed";
         internal const string BattleSpeedHelp = "Speeds up every battle: gauges, animations and effects together. Multiplies with Auto-Battle Speed.";
         internal const string CombatLogName = "Combat Log";
+        internal const string CombatLogHelp = "Record actions, targets, damage, healing, MP costs and status changes. Press L or click the right stick in battle or in the field menu.";
         internal const string EquipmentProgressName = "Equipment Progress";
         internal const string EquipmentProgressHelp = "Show how close certain weapons and shields are to full power in their equipment descriptions.";
-        internal const string CombatLogHelp = "Record combat messages and results. Press L or click the right stick in battle or in the field menu.";
         internal const string EncounterFrequencyName = "Encounter Frequency";
         internal const string EncounterFrequencyHelp = "Adjust the pace of random battles. At 0x, event battles still happen.";
         internal static readonly string[] EncounterChoices = { "0x", "0.25x", "0.5x", "1x", "2x" };

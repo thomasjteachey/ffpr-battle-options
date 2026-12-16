@@ -260,7 +260,7 @@ namespace BattleOptions
         }
 
         // a status's name: the game's text for its row, or for a row named "None" the per-game table above
-        static string ConditionName(int id, Condition row)
+        internal static string ConditionName(int id, Condition row)
         {
             if (Unnamed.TryGetValue(id, out var text)) return Plain(GameText.Get(text));
             var key = row?.MesIdName;
