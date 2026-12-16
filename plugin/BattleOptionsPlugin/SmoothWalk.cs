@@ -53,7 +53,7 @@ namespace BattleOptions
         public override void Apply(Harmony h)
         {
             var update = AccessTools.DeclaredMethod(typeof(FieldPlayer), "UpdateEntity");
-            bool b = update != null && Hooks.Patch(h, update, typeof(SmoothWalk), nameof(Update_Prefix));
+            bool b = update != null && Hooks.Patch(h, update, typeof(SmoothWalk), nameof(Update_Prefix), nameof(Update_Postfix));
             Hooked = b;
             Kit.Info($"[walk] smooth walking: FieldPlayer.UpdateEntity {(b ? "hooked" : "NOT hooked")}");
             try { diag = System.IO.File.Exists(System.IO.Path.Combine(Game.BepInExDir, "battleoptions_walklog")); }
@@ -286,6 +286,7 @@ namespace BattleOptions
             PixelCrt.Player = __instance;
             try
             {
+                SnesMaps.RestoreStepDepth();
                 UpdateCalls++;
                 if (logLeft > 0) Sample(__instance);   // before this frame's move: the last frame's
                 if (diag) Diag(__instance);
@@ -324,6 +325,12 @@ namespace BattleOptions
                 }
             }
             catch (Exception e) { Hooks.WarnOnce("walk.update", e); }
+        }
+
+        public static void Update_Postfix(FieldPlayer __instance)
+        {
+            try { SnesMaps.ApplyStepDepth(__instance); }
+            catch (Exception e) { Hooks.WarnOnce("snes tiles step depth", e); }
         }
 
         // --- vsync: even frames on a 60 Hz (120, 180, 240 Hz) screen -------------------------------
