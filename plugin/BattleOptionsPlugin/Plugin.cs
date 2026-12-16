@@ -26,7 +26,7 @@ namespace BattleOptions
     public class Plugin : BasePlugin
     {
         public const string Guid = "prmod.battleoptions";
-        public const string Version = "0.5.44";
+        public const string Version = "0.5.45";
         internal static FeatureHost Features;
 
         public override void Load()
@@ -75,6 +75,7 @@ namespace BattleOptions
 #endif
             Features.Add(new EnemyAtb());
             Features.Add(new EnemyInfo());   // after EnemyAtb: its panel goes in that root
+            Features.Add(new CombatLog());
             if (GameFeatures.HasEnemyGlow) Features.Add(new EnemyGlow());
             Features.Add(new BattleWindowStyle());
             Features.Add(new ClassicMenuInput());
@@ -84,6 +85,7 @@ namespace BattleOptions
             Features.Add(new SnesArt());     // game-specific NES or SNES graphics pack
             if (GameFeatures.HasCrtFilter) Features.Add(new PixelCrt());    // CRT Filter: one whole-pixel grid + scanlines
             Features.ApplyAll();
+            RandomEncounterFrequency.Apply(harmony, () => Words.EncounterRates[Words.EncounterIndex(Settings.EncounterFrequency.Value)]);
             // Reduce Flashes: the kit's flash limiter (PrKit/FlashLimiter.cs) at the setting's level
             PrKit.FlashLimiter.Current = () => Settings.Flashes?.Value ?? PrKit.FlashLimiter.Level.Off;
             PrKit.FlashLimiter.Apply(harmony, "[bo]");

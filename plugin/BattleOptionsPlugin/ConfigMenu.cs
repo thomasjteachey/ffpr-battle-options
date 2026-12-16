@@ -42,6 +42,8 @@ namespace BattleOptions
         internal const int ExtraOptionsType = 7120;   // the main list's row that opens the Extra Options page
         internal const int TypewriterType = 7121;
         internal const int BattleSpeedType = 7122;
+        internal const int CombatLogType = 7127;
+        internal const int EncounterFrequencyType = 7128;
         // Window Color (WindowColor.cs): Default/Custom, then the custom colour's red, green and blue, 0-31
         internal const int WindowColorType = 7123, WindowRedType = 7124, WindowGreenType = 7125, WindowBlueType = 7126;
         internal const int FontStyleType = (int)ConfigCommandType.SwitchFont;
@@ -90,6 +92,7 @@ namespace BattleOptions
             (EnemyGlowType, () => Settings.EnemyGlow, Words.EnemyGlowName, Words.EnemyGlowHelp, () => GameFeatures.HasEnemyGlow),
             (EnemyElementsType, () => Settings.EnemyElements, Words.EnemyElementsName, Words.EnemyElementsHelp, () => EnemyInfo.ElementsOffered),
             (EnemyItemsType, () => Settings.EnemyItems, Words.EnemyItemsName, Words.EnemyItemsHelp, () => GameFeatures.HasEnemyItems),
+            (CombatLogType, () => Settings.CombatLog, Words.CombatLogName, Words.CombatLogHelp, () => CombatLog.Available),
             (FreeRespecType, () => Settings.FreeRespec, Words.FreeRespecName, Words.FreeRespecHelp, () => BnwEspers),
             (SnesPartyType, () => Settings.SnesParty, Words.SnesPartyName, Words.SnesPartyHelp, () => (GameFeatures.HasSnesArt || GameFeatures.HasNesArt) && SnesArt.PartyOffered),
             (SnesEnemiesType, () => Settings.SnesEnemies, Words.SnesEnemiesName, Words.SnesEnemiesHelp, () => (GameFeatures.HasSnesArt || GameFeatures.HasNesArt) && SnesArt.EnemiesOffered),
@@ -102,14 +105,14 @@ namespace BattleOptions
             (WindowBlueType, () => null, Words.WindowBlueName, Words.WindowChannelHelp, () => true),
             (CrtFilterType, () => Settings.CrtFilter, Words.CrtFilterName, Words.CrtFilterHelp, () => GameFeatures.HasCrtFilter),
             (HighContrastMapType, () => Settings.HighContrastMap, Words.HighContrastMapName, Words.HighContrastMapHelp, () => PrKit.HighContrastMinimap.Hooked),
+            (EncounterFrequencyType, () => null, Words.EncounterFrequencyName, Words.EncounterFrequencyHelp, () => RandomEncounterFrequency.Available),
             (FlashesType, () => null, Words.FlashesName, Words.FlashesHelp, () => true),
             (BattleSpeedType, () => null, Words.BattleSpeedName, Words.BattleSpeedHelp, () => PrKit.AutoBattleSpeed.Hooked),
             (AutoSpeedType, () => null, Words.AutoSpeedName, Words.AutoSpeedHelp, () => PrKit.AutoBattleSpeed.Hooked),
             (TypewriterType, () => null, Words.TypewriterName, Words.TypewriterHelp, () => PrKit.Typewriter.Hooked),
         };
 
-        static bool Ours(int type) => (type >= CastBarsType && type <= CrtFilterType) || type == FlashesType || type == AutoSpeedType
-            || type == HighContrastMapType || type == TypewriterType || type == BattleSpeedType || IsWindowRow(type);
+        static bool Ours(int type) => OurRow(type) >= 0;
 
         static bool IsWindowRow(int type) => type >= WindowColorType && type <= WindowBlueType;
 
@@ -176,6 +179,7 @@ namespace BattleOptions
                     FlashesType => Settings.Flashes.Definition.Key,
                     AutoSpeedType => Settings.AutoSpeed.Definition.Key,
                     BattleSpeedType => Settings.BattleSpeed.Definition.Key,
+                    EncounterFrequencyType => Settings.EncounterFrequency.Definition.Key,
                     TypewriterType => Settings.TypewriterSpeed.Definition.Key,
                     WindowColorType => Settings.WindowColor.Definition.Key,
                     WindowRedType or WindowGreenType or WindowBlueType => Channel(r.Type).Definition.Key,
@@ -506,6 +510,15 @@ namespace BattleOptions
                     __0.targetIndex = Words.BattleSpeedIndex(Settings.BattleSpeed.Value);
                     __0.SetArrowChangeText(names[__0.targetIndex]);
                 }
+                else if (t == EncounterFrequencyType)
+                {
+                    var names = __0.NameList;
+                    if (names == null) return;
+                    names.Clear();
+                    foreach (string name in Words.EncounterChoices) names.Add(name);
+                    __0.targetIndex = Words.EncounterIndex(Settings.EncounterFrequency.Value);
+                    __0.SetArrowChangeText(names[__0.targetIndex]);
+                }
                 else if (t == TypewriterType)
                 {
                     var names = __0.NameList;
@@ -690,6 +703,12 @@ namespace BattleOptions
                     int index = __0.targetIndex;
                     if (index >= 0 && index < Words.BattleSpeedValues.Length)
                         Settings.Set(Settings.BattleSpeed, Words.BattleSpeedValues[index]);
+                }
+                else if (t == EncounterFrequencyType)
+                {
+                    int index = __0.targetIndex;
+                    if (index >= 0 && index < Words.EncounterRates.Length)
+                        Settings.Set(Settings.EncounterFrequency, Words.EncounterRates[index]);
                 }
                 else if (t == TypewriterType)
                 {
