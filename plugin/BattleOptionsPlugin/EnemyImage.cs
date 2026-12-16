@@ -87,14 +87,14 @@ namespace BattleOptions
 
         static bool HasImage(BattleUnitData enemy)
         {
-            var functions = enemy.BattleUnitDataInfo.BattleConditionFunction;
-            if (functions == null) return false;
+            var conditions = enemy.BattleUnitDataInfo.Parameter.CurrentConditionList;
+            if (conditions == null) return false;
             bool image = false;
-            foreach (var condition in functions)
+            foreach (var condition in conditions)
             {
-                if (condition == null || !condition.IsActive) continue;
-                if (condition.ConditionType == ConditionType.Vanish) return false;
-                if (condition.ConditionType == ConditionType.Blink) image = true;
+                if (condition == null) continue;
+                if (condition.ConditionType == (int)ConditionType.Vanish) return false;
+                if (condition.ConditionType == (int)ConditionType.Blink) image = true;
             }
             return image;
         }
