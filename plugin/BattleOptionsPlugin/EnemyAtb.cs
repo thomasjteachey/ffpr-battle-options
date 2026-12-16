@@ -301,7 +301,7 @@ namespace BattleOptions
         // entrance or death fizzle passes through these too (a gauge from its first visible frame).
         // sharedMaterial: the game's own renderer.material instance once it has set these, so no copy
         // is made here. Mid-fade sprites (alpha above 0) keep theirs.
-        static bool Invisible(MeshRenderer body)
+        internal static bool Invisible(MeshRenderer body)
         {
             try
             {

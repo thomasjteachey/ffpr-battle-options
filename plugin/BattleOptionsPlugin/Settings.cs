@@ -67,7 +67,7 @@ namespace BattleOptions
                     "While the cursor is on an enemy: what can be stolen from it and what it drops. Config menu: Enemy Steal/Drop.");
             if (GameFeatures.HasEnemyGlow)
                 EnemyGlow = cfg.Bind("Settings", "EnemyStatusGlow", true,
-                    "An enemy under Haste, Stop, Slow, Protect, Shell or Reflect gets a pulsing outline in red, magenta, white, yellow, green or blue, the colours the party's own outlines pulse in for them. Config menu: Enemy Status Glow.");
+                    "Enemy status visuals match the party's. In FF VI, this also shows a flashing afterimage for Image. Config menu: Enemy Status Glow.");
             if (GameFeatures.HasEsperRespec)
             {
                 FreeRespec = cfg.Bind("Settings", "FreeElRespec", false,
@@ -203,6 +203,7 @@ namespace BattleOptions
         internal const string EnemyItemsHelp = "When you target an enemy, show what you can steal from it and what it drops.";
         internal const string EnemyGlowName = "Enemy Status Glow";
         internal const string EnemyGlowHelp = "Outline an enemy under Haste, Stop, Slow, Protect, Shell or Reflect in the party's status colours.";
+        internal const string EnemyGlowHelpFF6 = "Match the party's status outlines and show a flashing afterimage while an enemy has Image.";
         internal const string FreeRespecName = "Free EL Respec";
         internal static string SnesPartyName => $"{GameFeatures.ArtSystem} Party Sprites";
         internal static string SnesEnemiesName => $"{GameFeatures.ArtSystem} Enemy Sprites";
