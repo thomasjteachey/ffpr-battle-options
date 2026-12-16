@@ -125,6 +125,9 @@ namespace BattleOptions
             if (!CaptureEnabled || BattleLifecycle.Current == null) return;
             string message = Plain(__0);
             if (message.Length == 0 || (lastMessageFrame == Time.frameCount && lastMessage == message)) return;
+            // The battle banner often prints only the spell name we just recorded.
+            if (recentAction != null && BattleLifecycle.Current.BattleActExection?.GetStatingAct() == true &&
+                string.Equals(message, ActionName(recentAction), StringComparison.OrdinalIgnoreCase)) return;
             lastMessageFrame = Time.frameCount;
             lastMessage = message;
             Append(message, Kind.Message);
