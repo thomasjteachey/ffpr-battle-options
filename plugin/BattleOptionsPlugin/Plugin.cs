@@ -70,6 +70,9 @@ namespace BattleOptions
                 Features.Add(new PauseAtb());
                 Features.Add(new CastBars());   // FF5 still supplies the native gauge style to the enemy overlay
             }
+#if FF6_BUILD
+            Features.Add(new TranceGauge());
+#endif
             Features.Add(new EnemyAtb());
             Features.Add(new EnemyInfo());   // after EnemyAtb: its panel goes in that root
             if (GameFeatures.HasEnemyGlow) Features.Add(new EnemyGlow());
