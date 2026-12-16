@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
+using BepInEx.Unity.IL2CPP;
 using HarmonyLib;
 using Il2CppInterop.Runtime.InteropTypes.Arrays;
 using Last.Entity.Field;
@@ -181,7 +182,11 @@ namespace BattleOptions
             if (!enabled) return;
             if (table == null)
             {
-                if (loading == null) loading = Task.Run(() => Load(folder));
+                if (loading == null)
+                {
+                    var profile = LayoutProfile(folder);
+                    loading = Task.Run(() => LoadTiles(folder, profile));
+                }
                 if (!loading.IsCompleted) return;
                 var loaded = loading.Result;
                 status = loaded.Status;
@@ -240,8 +245,44 @@ namespace BattleOptions
             }
         }
 
+        // A map provider can supply a complete tile table compiled against its layouts.
+        // Selection happens once after plugins are loaded; the usual cell and texture checks
+        // still apply to the selected table. Other parts of SNES Graphics use the usual folder.
+        static string LayoutProfile(string folder)
+        {
+            var plugins = IL2CPPChainloader.Instance?.Plugins;
+            if (plugins == null) return null;
+            var profiles = Path.Combine(folder, "tile_layouts");
+            string selected = null;
+            foreach (var id in plugins.Keys)
+            {
+                if (id.Length == 0 || id == "." || id == ".." || id != Path.GetFileName(id) ||
+                    id.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) continue;
+                var path = Path.Combine(profiles, id);
+                if (!File.Exists(Path.Combine(path, SnesTileRom.TableName))) continue;
+                if (selected != null)
+                {
+                    Kit.Warn("[snes tiles] multiple loaded mods have layout profiles; using the standard table");
+                    return null;
+                }
+                selected = path;
+            }
+            return selected;
+        }
+
+        static Loaded LoadTiles(string folder, string profile)
+        {
+            if (profile == null) return Load(folder, folder);
+            var artFolder = File.Exists(Path.Combine(profile, SnesTileRom.ArtName)) ? profile : folder;
+            var result = Load(profile, artFolder);
+            if (result.Table != null)
+                return result with { Status = $"{result.Status}; layout profile {Path.GetFileName(profile)}" };
+            Kit.Warn($"[snes tiles] layout profile {Path.GetFileName(profile)}: {result.Status}");
+            return Load(folder, folder);
+        }
+
         // The table and its tile art.
-        static Loaded Load(string folder)
+        static Loaded Load(string folder, string artFolder)
         {
             try
             {
@@ -249,8 +290,8 @@ namespace BattleOptions
                 if (!File.Exists(path)) return new Loaded(null, null, null, $"no {SnesTileRom.TableName} in {folder}");
                 var read = SnesTileRom.Read(path);
                 if (read.Game != (int)Game.Current) return new Loaded(null, null, null, $"{SnesTileRom.TableName} is for FF{read.Game}");
-                var artPath = Path.Combine(folder, SnesTileRom.ArtName);
-                if (!File.Exists(artPath)) return new Loaded(null, null, null, $"no {SnesTileRom.ArtName} in {folder}");
+                var artPath = Path.Combine(artFolder, SnesTileRom.ArtName);
+                if (!File.Exists(artPath)) return new Loaded(null, null, null, $"no {SnesTileRom.ArtName} in {artFolder}");
                 try
                 {
                     var bundled = SnesTileRom.ReadArt(artPath);
