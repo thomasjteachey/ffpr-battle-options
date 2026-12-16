@@ -27,10 +27,9 @@ namespace BattleOptions
         static bool formationHooked, formationInitialized;
         const float PartySpacing = 0.72f;
 
-        // Stored once when the native formation is built. The game's animator and effects
-        // then read the same transforms as the camera, gauges and targeting cursors.
-        static readonly List<(BattleSpriteEntity Actor, Vector3 LocalOffset)> layout =
-            new List<(BattleSpriteEntity, Vector3)>();
+        // FFVI party positions use the same scale for either row. Other actors keep a fixed
+        // offset so their battle movements stay relative to the spot where they were placed.
+        static readonly List<(BattleSpriteEntity Actor, Vector3? LocalOffset)> layout = new();
 
         internal static bool Showing => Mode != Settings.BackgroundOff && renderer != null && replacement != null;
 
@@ -47,13 +46,15 @@ namespace BattleOptions
                 typeof(SnesBattleBg), postfix: nameof(BackgroundChanged));
             Hooks.Patch(harmony, typeof(EffectReactionAction), "SwitchBackGroundSprite", typeof(SnesBattleBg), postfix: nameof(BackgroundSpriteSwitched));
             if (!GameFeatures.HasSnesArt) return;
-            BattleConstruction.ObservePlayer(harmony, PlaceCreatedActor);
-            BattleConstruction.ObserveEnemy(harmony, PlaceCreatedActor);
+            BattleConstruction.ObservePlayer(harmony, actor => PlaceCreatedActor(actor, party: true));
+            BattleConstruction.ObserveEnemy(harmony, actor => PlaceCreatedActor(actor, party: false));
 #if FF6_BUILD
-            var position = AccessTools.DeclaredMethod(typeof(BattleUtility), nameof(BattleUtility.GetPositionPlayer),
-                new[] { typeof(CorpsId), typeof(int) });
-            if (Hooks.Patch(harmony, position, typeof(SnesBattleBg), postfix: nameof(OffsetStepPosition)))
+            var positionArgs = new[] { typeof(CorpsId), typeof(int) };
+            var position = AccessTools.DeclaredMethod(typeof(BattleUtility), nameof(BattleUtility.GetPositionPlayer), positionArgs);
+            if (Hooks.Patch(harmony, position, typeof(SnesBattleBg), postfix: nameof(ScaleFormationPosition)))
             {
+                var sidePosition = AccessTools.DeclaredMethod(typeof(BattleUtility), nameof(BattleUtility.GetSideAttackPositionPlayer), positionArgs);
+                Hooks.Patch(harmony, sidePosition, typeof(SnesBattleBg), postfix: nameof(ScaleFormationPosition));
                 // Every animator move whose goal is the native formation's spot (decompiled 12-11,
                 // tools/decomp/reset_move_position; callers.py 0x9223D0, 0x922620): an action's step forward,
                 // the walk home after a status that held the pose ends (Petrify cured by Remedy: state
@@ -63,8 +64,8 @@ namespace BattleOptions
                     var move = Patching.Find(typeof(FF6BattlePlayerAnimatorBase), name, 0);
                     if (move == null) { Kit.Warn($"[snes background] no animator move {name}: it walks to the remaster's spot"); continue; }
                     harmony.Patch(move,
-                        prefix: new HarmonyMethod(typeof(SnesBattleBg), nameof(BeginFrontStep)),
-                        finalizer: new HarmonyMethod(typeof(SnesBattleBg), nameof(EndFrontStep)));
+                        prefix: new HarmonyMethod(typeof(SnesBattleBg), nameof(BeginFormationMove)),
+                        finalizer: new HarmonyMethod(typeof(SnesBattleBg), nameof(EndFormationMove)));
                 }
             }
 #endif
@@ -74,35 +75,36 @@ namespace BattleOptions
         static readonly string[] FormationMoves =
             { "FrontMoveSetting", "StartResetMovePosition", "CorpsBackMoveSetting", "CorpsFrontMoveSetting", "MoveCorpsBack", "MoveCorpsFront" };
 
-        [ThreadStatic] static Vector3 stepPositionOffset;
+        [ThreadStatic] static BattleSpriteEntity formationActor;
 
-        // Those moves consult the native formation again for their destination. Translate that
-        // lookup while the animator sets the move up, before it computes the path. Moves already
-        // relative to the actor's position need no adjustment.
-        public static void BeginFrontStep(FF6BattlePlayerAnimatorBase __instance, out Vector3 __state)
+        // Convert the destination itself so a move between rows uses the displayed spacing.
+        // Moves already relative to the actor do not consult these position lookups.
+        public static void BeginFormationMove(FF6BattlePlayerAnimatorBase __instance, out BattleSpriteEntity __state)
         {
-            __state = stepPositionOffset;
-            stepPositionOffset = Vector3.zero;
+            __state = formationActor;
+            formationActor = null;
             if (!Showing) return;
             var actor = __instance.BattlePlayerEntity;
             foreach (var entry in layout)
-                if (entry.Actor == actor)
+                if (entry.Actor == actor && !entry.LocalOffset.HasValue)
                 {
-                    stepPositionOffset = entry.LocalOffset;
+                    formationActor = actor;
                     break;
                 }
         }
 
-        public static Exception EndFrontStep(Exception __exception, Vector3 __state)
+        public static Exception EndFormationMove(Exception __exception, BattleSpriteEntity __state)
         {
-            stepPositionOffset = __state;
+            formationActor = __state;
             return __exception;
         }
 
-        public static void OffsetStepPosition(ref Vector3 __result)
+        public static void ScaleFormationPosition(ref Vector3 __result)
         {
-            if (checkingStepPath) checkedStepOffset = stepPositionOffset.x;
-            __result += stepPositionOffset;
+            if (formationActor == null) return;
+            var scaled = ScalePartyPosition(formationActor.transform.parent, __result, PartySpacing);
+            if (checkingStepPath) checkedStepOffset = scaled.x - __result.x;
+            __result = scaled;
         }
 #endif
 
@@ -131,9 +133,9 @@ namespace BattleOptions
             if (Mode != Settings.BackgroundOff) PrepareBackdrop(SnesArt.BattleArtFolder, "formation setup");
         }
 
-        static void PlaceCreatedActor(BattleSpriteEntity actor)
+        static void PlaceCreatedActor(BattleSpriteEntity actor, bool party)
         {
-            if (Showing && !camerasPending) PlaceActor(actor);
+            if (Showing && !camerasPending) PlaceActor(actor, party);
         }
 
         static void PlaceFormation()
@@ -145,19 +147,26 @@ namespace BattleOptions
             if (players != null)
                 foreach (var player in players)
                     if (player?.ownedCharacterData is var character && character != null)
-                        PlaceActor(events.GetPlayerEntity(character.Id));
+                        PlaceActor(events.GetPlayerEntity(character.Id), party: true);
             var enemies = battle.GetEnemyUnits();
             if (enemies != null)
                 foreach (var enemy in enemies)
                     if (enemy != null) PlaceActor(events.GetEnemyEntity(enemy.UniqueId));
         }
 
-        static void PlaceActor(BattleSpriteEntity actor)
+        static void PlaceActor(BattleSpriteEntity actor, bool party = false)
         {
             if (actor == null) return;
             foreach (var entry in layout)
                 if (entry.Actor == actor) return;
             var transform = actor.transform;
+            if (party && Game.Current == PrGame.FF6)
+            {
+                var parent = transform.parent;
+                MoveActor(actor, point => ScalePartyPosition(parent, point, PartySpacing));
+                layout.Add((actor, null));
+                return;
+            }
             Vector3 offset;
             switch (SnesFeetOffset(actor, out offset))
             {
@@ -167,7 +176,7 @@ namespace BattleOptions
             }
             var localOffset = transform.parent == null ? offset : transform.parent.InverseTransformVector(offset);
             layout.Add((actor, localOffset));
-            Translate(actor, localOffset);
+            MoveActor(actor, point => point + localOffset);
         }
 
         enum Feet { NotListed, NotReady, Placed }
@@ -459,24 +468,31 @@ namespace BattleOptions
             return null;
         }
 
-        // The animator keeps its path in the actor parent's coordinate space. Translate
-        // the points already initialized by the game along with the root, preserving zero
-        // fields which the game will initialize from that root when an animation starts.
-        static void Translate(BattleSpriteEntity actor, Vector3 offset)
+        static Vector3 ScalePartyPosition(Transform parent, Vector3 point, float scale)
         {
-            if (actor == null || offset == Vector3.zero) return;
+            if (parent == null) return new Vector3(point.x * scale, point.y, point.z);
+            var world = parent.TransformPoint(point);
+            world.x *= scale;
+            return parent.InverseTransformPoint(world);
+        }
+
+        // Move the animator's existing path with the actor. Zero fields are still waiting
+        // for the game to initialize them when the next animation starts.
+        static void MoveActor(BattleSpriteEntity actor, Func<Vector3, Vector3> move)
+        {
+            if (actor == null) return;
             var transform = actor.transform;
-            transform.localPosition += offset;
+            transform.localPosition = move(transform.localPosition);
             var animator = actor.GetAnimator();
             if (animator == null) return;
-            if (animator.startPos != Vector3.zero) animator.startPos += offset;
-            if (animator.currentPos != Vector3.zero) animator.currentPos += offset;
-            if (animator.goalPos != Vector3.zero) animator.goalPos += offset;
+            if (animator.startPos != Vector3.zero) animator.startPos = move(animator.startPos);
+            if (animator.currentPos != Vector3.zero) animator.currentPos = move(animator.currentPos);
+            if (animator.goalPos != Vector3.zero) animator.goalPos = move(animator.goalPos);
 #if FF6_BUILD
-            if (animator.defaultPos != Vector3.zero) animator.defaultPos += offset;
+            if (animator.defaultPos != Vector3.zero) animator.defaultPos = move(animator.defaultPos);
 #endif
-            if (animator.protectedPos != Vector3.zero) animator.protectedPos += offset;
-            if (animator.basePos != Vector3.zero) animator.basePos += offset;
+            if (animator.protectedPos != Vector3.zero) animator.protectedPos = move(animator.protectedPos);
+            if (animator.basePos != Vector3.zero) animator.basePos = move(animator.basePos);
         }
 
         internal static void Update(string folder)
@@ -636,7 +652,17 @@ namespace BattleOptions
 
         internal static void Off()
         {
-            foreach (var (actor, offset) in layout) Translate(actor, -offset);
+            foreach (var (actor, offset) in layout)
+            {
+                if (actor == null) continue;
+                if (offset is Vector3 translation)
+                    MoveActor(actor, point => point - translation);
+                else
+                {
+                    var parent = actor.transform.parent;
+                    MoveActor(actor, point => ScalePartyPosition(parent, point, 1f / PartySpacing));
+                }
+            }
             layout.Clear();
             feetPending = wholePicture = camerasPending = false;
             wholeSource = null;
