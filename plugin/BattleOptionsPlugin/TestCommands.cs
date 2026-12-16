@@ -279,6 +279,9 @@ namespace BattleOptions
                 }
                 if (args.Length >= 3 && args[0] == "cond") return EnemyGlow.TestCond(args[1], args[2]);
                 if (args.Length >= 1 && args[0] == "outlines") return EnemyGlow.Outlines(args.Length > 1 && args[1] == "start");
+#if FF6_BUILD
+                if (args.Length >= 1 && args[0] == "images") return EnemyImage.Describe();
+#endif
                 if (args.Length >= 1 && args[0] == "info") return EnemyInfo.Describe();
                 if (args.Length >= 1 && args[0] == "fonts") return EnemyAtb.DescribeFonts();
                 if (args.Length >= 1 && args[0] == "elements") return EnemyInfo.DescribeNames();

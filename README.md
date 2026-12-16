@@ -58,7 +58,7 @@ their timing.
 
 **Status glows cycle** (always on, no Config row; FF IV, V and VI, 0.5.23): a party member with two or more
 outline statuses (Haste, Stop, Slow, Protect, Shell, Reflect) shows each colour in turn, one per pulse, where the
-game holds only one. Enemy Status Glow cycles the same way.
+game holds only one. Enemy Status Glow cycles the same way. In FF VI, it also gives enemies with Image a flashing afterimage like the party's.
 
 The Enemy HP, MP, Status, Weaknesses, Steal/Drop, SNES options and Free EL Respec settings start off.
 The choices are kept in `BepInEx/config/prmod.battleoptions.cfg`. With Pause enabled, the game
