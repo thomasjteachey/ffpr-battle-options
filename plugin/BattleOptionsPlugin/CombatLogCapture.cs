@@ -38,7 +38,8 @@ namespace BattleOptions
 
         public override void Apply(Harmony harmony)
         {
-            MenuKeys.ApplyModal(harmony, () => open || (OpenShortcut() && CanOpen()));
+            MenuKeys.ApplyModal(harmony, () => open);
+            ApplyCommand(harmony);
             bool messages = false;
             var signature = new[] { typeof(string), typeof(bool) };
             foreach (var path in new[] { "Last.UI.KeyInput.", "Last.UI.Touch." })

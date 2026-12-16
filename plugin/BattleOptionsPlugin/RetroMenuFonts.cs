@@ -320,9 +320,12 @@ namespace BattleOptions
             finally { labels?.Clear(); }
         }
 
+        // labels another feature sizes itself (the Combat Log copies the face and the menu's drawn size): no face or fit here
+        internal static readonly HashSet<IntPtr> OwnSized = new();
+
         static void Apply(Text text)
         {
-            if (text == null || !TryGetLabel(text, out var value)) return;
+            if (text == null || OwnSized.Contains(text.Pointer) || !TryGetLabel(text, out var value)) return;
             var font = text.font;
             if (!CanRender(value))
             {
