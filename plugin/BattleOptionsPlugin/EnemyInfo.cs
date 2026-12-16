@@ -6,7 +6,6 @@ using System.Text.RegularExpressions;
 using HarmonyLib;
 using Last.Battle;
 using Last.Data.Master;
-using Last.Defaine;
 using Last.UI;
 using PrKit;
 using UnityEngine;
@@ -18,7 +17,7 @@ namespace BattleOptions
 {
     // Enemy Weaknesses and Enemy Steal/Drop: while the target cursor is on one enemy, a strip across the
     // top of the battle screen lists
-    //  * the statuses on it now, including Image from the live battle condition functions,
+    //  * the statuses on it now (Enemy Status, 0.3.2: its parameter's CurrentConditionList),
     //  * its elements by how it takes them (weak, resists = half, absorbs, immune) and the statuses
     //    it can't get (Enemy Weaknesses; each game's element names: the tables below),
     //  * what it can still be stolen and what it drops (Enemy Steal/Drop).
@@ -168,7 +167,6 @@ namespace BattleOptions
             Game.Current == PrGame.FF6 ? UnnamedFF6 : Game.Current == PrGame.FF5 ? UnnamedFF5 : new Dictionary<int, string>();
 
         const string Label = "<color=#f2d26b>{0}</color>  {1}";
-        const int Ff6ImageRow = 19;
 
         internal static List<string> Lines(BattleEnemyData enemy, bool rich)
         {
@@ -177,11 +175,12 @@ namespace BattleOptions
             var monster = Monster(enemy);
             var name = monster != null ? Plain(GameText.Get(monster.MesIdName)) : "";
             if (name.Length > 0) lines.Add(rich ? $"<b>{name}</b>" : name);
-            bool showElements = ElementsOffered && Settings.EnemyElements.Value;
-            var now = Settings.EnemyStatus.Value || showElements ? Current(enemy) : null;
             if (Settings.EnemyStatus.Value)
+            {
+                var now = Current(enemy.BattleUnitDataInfo?.Parameter);
                 lines.Add(Line("Status", now.Count > 0 ? string.Join(", ", now) : "none"));
-            if (showElements)
+            }
+            if (ElementsOffered && Settings.EnemyElements.Value)
             {
                 var p = enemy.BattleUnitDataInfo?.Parameter;
                 var weak = new List<string>(); var half = new List<string>(); var absorb = new List<string>(); var immune = new List<string>();
@@ -199,7 +198,7 @@ namespace BattleOptions
                 if (half.Count > 0) lines.Add(Line("Resists", string.Join(", ", half)));
                 if (absorb.Count > 0) lines.Add(Line("Absorbs", string.Join(", ", absorb)));
                 if (immune.Count > 0) lines.Add(Line("Immune", string.Join(", ", immune)));
-                var statuses = Statuses(p, now);
+                var statuses = Statuses(p);
                 lines.Add(Line("Status immune", statuses.Count > 0 ? string.Join(", ", statuses) : "none"));
             }
             if (GameFeatures.HasEnemyItems && Settings.EnemyItems?.Value == true && monster != null)
@@ -224,7 +223,7 @@ namespace BattleOptions
             Elements.TryGetValue(id, out var e) ? (e.Key != null && Plain(GameText.Get(e.Key)) is var t && t.Length > 0 ? t : e.Name) : $"element {id}";
 
         // The statuses the enemy can't get, by the game's own names (KO as "Death"), once each.
-        static List<string> Statuses(Last.Data.CharacterParameterBase p, List<string> now)
+        static List<string> Statuses(Last.Data.CharacterParameterBase p)
         {
             var names = new List<string>();
             var map = p?.ConfirmedResistanceCondtionList();
@@ -232,6 +231,7 @@ namespace BattleOptions
             // FF V's list also marks the statuses the enemy has now (it can't get them again): a
             // silenced enemy read "Status immune: Silence" (2026-11-28). Those are on the Status line;
             // left out by name (the list's keys aren't the status rows' ids there)
+            var now = Current(p);
             foreach (var kv in map)
             {
                 if (kv.Value != 1) continue;
@@ -242,42 +242,21 @@ namespace BattleOptions
             return names;
         }
 
-        // Re-read the enemy's conditions on each refresh. A KO'd enemy can't be targeted.
-        static List<string> Current(BattleEnemyData enemy)
+        // Enemy Status: the statuses on the enemy now (its parameter's CurrentConditionList, the game's
+        // own list, read again with each refresh), by the same names, once each; KO left out (a KO'd
+        // enemy can't be targeted)
+        static List<string> Current(Last.Data.CharacterParameterBase p)
         {
             var names = new List<string>();
-            var unit = enemy.BattleUnitDataInfo;
-            var list = unit?.Parameter?.CurrentConditionList;
-            if (list != null)
-                foreach (var c in list)
-                {
-                    if (c == null || c.Id == 5) continue;
-                    var n = ConditionName(c.Id, c);
-                    if (n.Length > 0 && !names.Contains(n)) names.Add(n);
-                }
-            var image = ActiveImage(enemy);
-            if (image != null && !names.Contains(image)) names.Add(image);
+            var list = p?.CurrentConditionList;
+            if (list == null) return names;
+            foreach (var c in list)
+            {
+                if (c == null || c.Id == 5) continue;
+                var n = ConditionName(c.Id, c);
+                if (n.Length > 0 && !names.Contains(n)) names.Add(n);
+            }
             return names;
-        }
-
-        internal static string ActiveImage(BattleUnitData enemy)
-        {
-            if (Game.Current != PrGame.FF6) return null;
-            var unit = enemy.BattleUnitDataInfo;
-            var conditions = unit?.Parameter?.CurrentConditionList;
-            if (conditions != null)
-                foreach (var condition in conditions)
-                    if (condition != null && condition.ConditionType == (int)ConditionType.Blink)
-                    {
-                        var name = ConditionName(condition.Id, condition);
-                        return name.Length > 0 ? name : ConditionName(Ff6ImageRow, null);
-                    }
-            var functions = unit?.BattleConditionFunction;
-            if (functions != null)
-                foreach (var function in functions)
-                    if (function != null && function.ConditionType == ConditionType.Blink)
-                        return ConditionName(Ff6ImageRow, null);
-            return null;
         }
 
         // a status's name: the game's text for its row, or for a row named "None" the per-game table above
@@ -285,14 +264,7 @@ namespace BattleOptions
         {
             if (Unnamed.TryGetValue(id, out var text)) return Plain(GameText.Get(text));
             var key = row?.MesIdName;
-            var name = key != null && key != "None" ? Plain(GameText.Get(key)) : "";
-            if (Game.Current == PrGame.FF6 && id == Ff6ImageRow && (name.Length == 0 || name == key))
-            {
-                const string imageKey = "MSG_SYSTEM_120";
-                var image = Plain(GameText.Get(imageKey));
-                return image.Length > 0 && image != imageKey ? image : "Image";
-            }
-            return name;
+            return key != null && key != "None" ? Plain(GameText.Get(key)) : "";
         }
 
         // Content ids to names, in slot order, once each; slots after the first marked rare.

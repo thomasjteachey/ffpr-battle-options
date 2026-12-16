@@ -16,7 +16,7 @@ keeps your settings.
 | **Enemy ATB** | Off / On | Each enemy's ATB gauge is shown under it, behind the battle menus. A defeated enemy's gauge stays until its death animation starts; one that escapes loses it at once. Once the battle is won, lost or fled, every gauge and HP/MP number is put away, so none shows over the result windows (0.5.2). In FINAL FANTASY VI the fill turns red under Stop, yellow under Slow and green under Haste. |
 | **Enemy HP** | Off / On | Each enemy's current HP, in red, under its sprite and above the ATB gauge when one is shown. In supported mods such as Brave New World, a gold `x2` counts the enemy's remaining lives, including its current life. A defeated enemy's number stays until its death animation starts. A hit the enemy absorbs (green numbers) raises it (0.4.67). |
 | **Enemy MP** | Off / On | Each enemy's current MP in light blue, on the same line after its HP (or alone with Enemy HP off). A spell's MP cost comes off as soon as the game takes it (0.4.68). Enemies with no MP at all show none. |
-| **Enemy Status** | Off / On | A strip across the top shows the target's active status effects. In FF VI, Image also appears under each enemy it protects. |
+| **Enemy Status** | Off / On | While the target cursor is on an enemy, a strip across the top of the battle shows the status effects on it now (Poison, Slow, Protect...), updated as they change. |
 | **Enemy Weaknesses** | Off / On | In the same panel: the elements it is weak to, resists, absorbs and is immune to, and the statuses that can't affect it, read live from the game (a mod's own data, and changes in battle such as Tools' "now weak against fire"). |
 | **Combat Log** | Off / On | Records recent battle messages, damage, healing and misses. Press L or click the right stick to open it during a fight or from the field menu after one. Page Up / Page Down or right stick up / down browse older entries. The window follows the selected interface, font and window color. |
 | **Encounter Frequency** | 0x / 0.25x / 0.5x / 1x / 2x | Changes the buildup to random encounters. 0x disables random battles. This replaces an Encounters switch in the main Config, including Brave New World's, and shows 0x if that switch was already off. Otherwise the setting is in Extra Options. |
@@ -58,7 +58,7 @@ their timing.
 
 **Status glows cycle** (always on, no Config row; FF IV, V and VI, 0.5.23): a party member with two or more
 outline statuses (Haste, Stop, Slow, Protect, Shell, Reflect) shows each colour in turn, one per pulse, where the
-game holds only one. Enemy Status Glow cycles the same way.
+game holds only one. Enemy Status Glow cycles the same way. In FF VI, it also gives enemies with Image a flashing afterimage like the party's.
 
 The Enemy HP, MP, Status, Weaknesses, Steal/Drop, SNES options and Free EL Respec settings start off.
 The choices are kept in `BepInEx/config/prmod.battleoptions.cfg`. With Pause enabled, the game

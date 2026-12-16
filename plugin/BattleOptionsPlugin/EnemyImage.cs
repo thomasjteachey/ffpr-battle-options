@@ -1,0 +1,129 @@
+using System;
+using System.Collections.Generic;
+using Last.Battle;
+using Last.Defaine;
+using PrKit;
+using UnityEngine;
+using Object = UnityEngine.Object;
+
+namespace BattleOptions
+{
+    // FFVI's BlinkConditionFunction skips enemies. Draw the same flashing sprite copy
+    // on their side of the battle without running the player's condition logic on them.
+    sealed class EnemyImage : Feature
+    {
+        const float Slide = 8f;
+        const float Behind = 0.01f;
+        const float FlashInterval = 4f / 60f;
+
+        sealed class Afterimage
+        {
+            internal readonly MeshRenderer Source, Renderer;
+            internal readonly MeshFilter Filter;
+            internal float Time;
+            internal bool Visible = true;
+            internal int Frame;
+
+            internal Afterimage(MeshRenderer source)
+            {
+                Source = source;
+                var go = new GameObject("Enemy Image") { layer = source.gameObject.layer };
+                go.transform.SetParent(source.transform.parent, false);
+                Filter = go.AddComponent<MeshFilter>();
+                Renderer = go.AddComponent<MeshRenderer>();
+                Renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                Renderer.receiveShadows = false;
+            }
+
+            internal void Show(MeshFilter source)
+            {
+                var t = Source.transform;
+                var copy = Renderer.transform;
+                copy.localPosition = t.localPosition + new Vector3(-Slide, 0f, Behind);
+                copy.localRotation = t.localRotation;
+                copy.localScale = t.localScale;
+                Renderer.gameObject.layer = Source.gameObject.layer;
+                Renderer.sortingLayerID = Source.sortingLayerID;
+                Renderer.sortingOrder = Source.sortingOrder;
+                Renderer.renderingLayerMask = Source.renderingLayerMask;
+                if (Filter.sharedMesh != source.sharedMesh) Filter.sharedMesh = source.sharedMesh;
+                if (Renderer.sharedMaterial != Source.sharedMaterial) Renderer.sharedMaterial = Source.sharedMaterial;
+                Time += UnityEngine.Time.deltaTime;
+                if (Time >= FlashInterval)
+                {
+                    Time -= FlashInterval;
+                    Visible = !Visible;
+                }
+                Renderer.enabled = Visible;
+                Frame = UnityEngine.Time.frameCount;
+            }
+        }
+
+        static readonly Dictionary<int, Afterimage> images = new();
+        static readonly List<int> expired = new();
+
+        public override void Update()
+        {
+            try
+            {
+                var battle = BattleLifecycle.Current;
+                if (Settings.EnemyGlow.Value && battle?.EventCommand != null)
+                    foreach (var enemy in battle.GetEnemyUnits())
+                    {
+                        if (enemy?.BattleUnitDataInfo?.Parameter?.CurrentHP > 0 &&
+                            !EnemyAtb.Gone(enemy, battle.BattleConditionController) && HasImage(enemy))
+                            Show(enemy.UniqueId, battle.EventCommand.GetEnemyEntity(enemy.UniqueId));
+                    }
+                foreach (var item in images)
+                    if (item.Value.Frame != Time.frameCount) expired.Add(item.Key);
+                foreach (int id in expired) Remove(id);
+                expired.Clear();
+            }
+            catch (Exception e) { Hooks.WarnOnce("enemy image", e); }
+        }
+
+        static bool HasImage(BattleUnitData enemy)
+        {
+            var functions = enemy.BattleUnitDataInfo.BattleConditionFunction;
+            if (functions == null) return false;
+            bool image = false;
+            foreach (var condition in functions)
+            {
+                if (condition == null || !condition.IsActive) continue;
+                if (condition.ConditionType == ConditionType.Vanish) return false;
+                if (condition.ConditionType == ConditionType.Blink) image = true;
+            }
+            return image;
+        }
+
+        static void Show(int id, BattleSpriteEntity entity)
+        {
+            var renderer = entity?.CharacterSR?.MeshRenderer;
+            if (renderer == null || !renderer.enabled || renderer.forceRenderingOff ||
+                !renderer.gameObject.activeInHierarchy || EnemyAtb.Invisible(renderer)) return;
+            var filter = renderer.GetComponent<MeshFilter>();
+            if (filter == null || filter.sharedMesh == null || renderer.sharedMaterial == null) return;
+            if (!images.TryGetValue(id, out var copy) || copy.Renderer == null || copy.Source != renderer)
+            {
+                if (copy != null) Remove(id);
+                images[id] = copy = new Afterimage(renderer);
+            }
+            copy.Show(filter);
+        }
+
+        static void Remove(int id)
+        {
+            if (images[id].Renderer is { } renderer && renderer != null) Object.Destroy(renderer.gameObject);
+            images.Remove(id);
+        }
+
+        internal static string Describe()
+        {
+            var copies = new List<string>();
+            foreach (var (id, copy) in images)
+                if (copy.Renderer != null)
+                    copies.Add($"{id} {(copy.Renderer.enabled ? "visible" : "hidden")}");
+            return $"enemy afterimages {copies.Count}: {string.Join(", ", copies)}";
+        }
+    }
+}

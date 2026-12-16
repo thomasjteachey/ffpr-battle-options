@@ -56,7 +56,7 @@ namespace BattleOptions
             EnemyMp = cfg.Bind("Settings", "EnemyMp", false,
                 "Each enemy's MP is shown under it. Config menu: Enemy MP.");
             EnemyStatus = cfg.Bind("Settings", "EnemyStatus", false,
-                "Shows active status effects on the targeted enemy. In FF VI, Image also appears under affected enemies. Config menu: Enemy Status.");
+                "While the cursor is on an enemy: the status effects on it now. Config menu: Enemy Status.");
             if (EnemyInfo.ElementsOffered)
                 EnemyElements = cfg.Bind("Settings", "EnemyWeaknesses", false,
                     "While the cursor is on an enemy: its elemental weaknesses, resistances, absorptions and immunities, and the statuses it is immune to. Config menu: Enemy Weaknesses.");
@@ -65,7 +65,7 @@ namespace BattleOptions
                     "While the cursor is on an enemy: what can be stolen from it and what it drops. Config menu: Enemy Steal/Drop.");
             if (GameFeatures.HasEnemyGlow)
                 EnemyGlow = cfg.Bind("Settings", "EnemyStatusGlow", true,
-                    "An enemy under Haste, Stop, Slow, Protect, Shell or Reflect gets a pulsing outline in red, magenta, white, yellow, green or blue, the colours the party's own outlines pulse in for them. Config menu: Enemy Status Glow.");
+                    "Enemy status visuals match the party's. In FF VI, this also shows a flashing afterimage for Image. Config menu: Enemy Status Glow.");
             if (GameFeatures.HasEsperRespec)
             {
                 FreeRespec = cfg.Bind("Settings", "FreeElRespec", false,
@@ -196,11 +196,12 @@ namespace BattleOptions
         internal const string EnemyItemsName = "Enemy Steal/Drop";
         internal const string EnemyHpHelp = "Show each enemy's HP under it.";
         internal const string EnemyMpHelp = "Show each enemy's MP under it, alongside its HP.";
-        internal const string EnemyStatusHelp = "Show the target's active status effects. In FF VI, also show Image under affected enemies.";
+        internal const string EnemyStatusHelp = "When you target an enemy, show the status effects on it now.";
         internal const string EnemyElementsHelp = "When you target an enemy, show its elemental weaknesses, resistances and immunities, and the statuses it is immune to.";
         internal const string EnemyItemsHelp = "When you target an enemy, show what you can steal from it and what it drops.";
         internal const string EnemyGlowName = "Enemy Status Glow";
         internal const string EnemyGlowHelp = "Outline an enemy under Haste, Stop, Slow, Protect, Shell or Reflect in the party's status colours.";
+        internal const string EnemyGlowHelpFF6 = "Match the party's status outlines and show a flashing afterimage while an enemy has Image.";
         internal const string FreeRespecName = "Free EL Respec";
         internal static string SnesPartyName => $"{GameFeatures.ArtSystem} Party Sprites";
         internal static string SnesEnemiesName => $"{GameFeatures.ArtSystem} Enemy Sprites";

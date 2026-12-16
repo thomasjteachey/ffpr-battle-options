@@ -77,6 +77,7 @@ namespace BattleOptions
             Features.Add(new EnemyInfo());   // after EnemyAtb: its panel goes in that root
             Features.Add(new CombatLog());
             if (GameFeatures.HasEnemyGlow) Features.Add(new EnemyGlow());
+            if (Game.Current == PrGame.FF6) Features.Add(new EnemyImage());
             Features.Add(new BattleWindowStyle());
             Features.Add(new ClassicMenuInput());
             Features.Add(new SmoothWalk());  // a fix, not a setting: the field walk's stutter
