@@ -197,7 +197,7 @@ namespace BattleOptions
             if (panel != null) UnityEngine.Object.Destroy(panel);
             foreach (var pointer in ownSized) RetroMenuFonts.OwnSized.Remove(pointer);
             ownSized.Clear();
-            baseSize = 0;
+            menuSize = 0;
             finger = null;
             fingerAnchor = null;
             source = menu;
@@ -296,13 +296,14 @@ namespace BattleOptions
 
         // The size the menu's text is drawn at: a menu label in a pixel face is size 32 but best fit draws it
         // smaller to fit its box (a long name more), so the largest size drawn among labels of the copied label's size.
-        static int baseSize;
-        static int baseSizeFrame = -100;
+        static int menuSize;
+        static int menuSizeFrame = -100;
 
         static int DrawnMenuSize()
         {
-            if (Time.frameCount - baseSizeFrame < 30 && baseSize > 0) return baseSize;
-            baseSizeFrame = Time.frameCount;
+            if (source == null || fontSource == null) return 0;
+            if (Time.frameCount - menuSizeFrame < 30 && menuSize > 0) return menuSize;
+            menuSizeFrame = Time.frameCount;
             int best = 0;
             foreach (var label in source.GetComponentsInChildren<Text>())
             {
@@ -311,8 +312,8 @@ namespace BattleOptions
                 if (drawn <= 0 || drawn > label.fontSize) drawn = label.fontSize;
                 best = Math.Max(best, drawn);
             }
-            if (best > 0) baseSize = best;
-            return baseSize > 0 ? baseSize : fontSource?.fontSize ?? 0;
+            if (best > 0) menuSize = best;
+            return menuSize > 0 ? menuSize : fontSource?.fontSize ?? 0;
         }
 
         static void PrepareLayout()
@@ -329,6 +330,7 @@ namespace BattleOptions
                 styleDirty = false;
             }
 
+            // The face comes from the game's own labels (the first sizeable one); the size only caps ours (TextSize).
             if (fontSource == null || fontSource.font == null)
             {
                 foreach (var label in source.GetComponentsInChildren<Text>(true))
@@ -441,10 +443,34 @@ namespace BattleOptions
 
         const float FingerGap = 6f;
 
+        // Text sizes are fixed shares of the canvas the log is drawn on, never read from the game's labels: those
+        // differ by game and by which battle window is up. 32 units on a 1080-unit canvas is the base.
+        const float BaseShare = 32f / 1080f;
+
+        static int BaseSize()
+        {
+            float height = CanvasHeight();
+            return Mathf.RoundToInt((height > 0 ? height : 1080f) * BaseShare);
+        }
+
+        // The base, or the menu's own drawn size when that is smaller: a pixel face (the SNES fonts) draws the
+        // menu smaller than its label size, and the log's text shouldn't stand out bigger than the menu's.
+        static int TextSize()
+        {
+            int menu = DrawnMenuSize();
+            return menu > 0 ? Math.Min(BaseSize(), menu) : BaseSize();
+        }
+
+        static float CanvasHeight()
+        {
+            var canvas = panel != null ? panel.GetComponentInParent<Canvas>()?.rootCanvas : null;
+            return canvas != null ? canvas.GetComponent<RectTransform>()?.rect.height ?? 0f : 0f;
+        }
+
         static void SetFont(Text label, float size)
         {
             if (fontSource == null) return;
-            int pixels = Math.Max(12, (int)(DrawnMenuSize() * size));
+            int pixels = Math.Max(12, Mathf.RoundToInt(TextSize() * size));
             if (label.font != fontSource.font) label.font = fontSource.font;
             if (label.fontStyle != fontSource.fontStyle) label.fontStyle = fontSource.fontStyle;
             if (label.material != fontSource.material) label.material = fontSource.material;
@@ -548,7 +574,8 @@ namespace BattleOptions
             foreach (var cursor in UnityEngine.Object.FindObjectsOfType<Last.UI.Cursor>())
                 if (cursor != null && cursor.gameObject.activeInHierarchy && cursor.IsFocus) grey++;
             return $"combat log: entries {entries.Count}; open {open}; drawn {panel != null && panel.activeInHierarchy}; " +
-                $"visible {position?.text}; finger {fingerState}; greyed {greyed.Count}; grey cursors {grey}; offset {scroll:F1}/{ScrollLimit:F1}; thumb {shownThumb:F2}; style {Settings.InterfaceStyle.Value}; font {fontSource?.font?.name}; " +
+                $"visible {position?.text}; finger {fingerState}; greyed {greyed.Count}; grey cursors {grey}; offset {scroll:F1}/{ScrollLimit:F1}; thumb {shownThumb:F2}; style {Settings.InterfaceStyle.Value}; font {fontSource?.font?.name} " +
+                $"{(rows.Count > 0 ? rows[0].fontSize : 0)}/{title?.fontSize ?? 0} (base {BaseSize()}, menu drawn {DrawnMenuSize()}) on canvas {CanvasHeight():0}; " +
                 $"frame {(themedFrame != null ? "themed" : "default")}; latest {string.Join(" | ", entries.GetRange(Math.Max(0, entries.Count - 10), Math.Min(entries.Count, 10)).Select(e => e.Plain))}";
         }
     }

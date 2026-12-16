@@ -17,10 +17,14 @@ namespace PrKit.Ff6
     {
         const int EquipmentLearning = 4;
         const int AbilityContent = 4;
+        static System.Func<bool> active;
+        static bool On => active == null || active();
 
-        public static bool Apply(Harmony harmony)
+        // on: while it answers false the game's own learning stands (null: always on)
+        public static bool Apply(Harmony harmony, System.Func<bool> on = null)
         {
             if (!Game.Require(PrGame.FF6)) return false;
+            active = on;
             return new HookGroup(harmony, typeof(EquipmentSpellLearning), "equipment spell learning")
                 .Add(typeof(EquipmentMagicData), "GetAcquisitionMagnification", postfix: nameof(Rate))
                 .Add(typeof(EquipmentMagicData), "GetAbilityIdByEquipContentId", postfix: nameof(Spell))
@@ -31,23 +35,48 @@ namespace PrKit.Ff6
                 .Apply().Success;
         }
 
-        static Learning Row(int item)
+        // The equipment rows by item, and the spells they teach, read once per loaded table (a port
+        // loaded without a restart brings a new one). The menus ask for each owned spell on every redraw.
+        static System.IntPtr cachedTable;
+        static int cachedCount = -1;
+        static readonly Dictionary<int, Learning> byItem = new Dictionary<int, Learning>();
+        static readonly HashSet<int> taughtSpells = new HashSet<int>();
+
+        static bool Load()
         {
-            var rows = MasterManager.Instance?.GetList<Learning>();
-            if (rows == null) return null;
+            var mm = MasterManager.Instance;
+            var rows = mm?.GetList<Learning>();
+            if (rows == null) return false;
+            if (rows.Pointer == cachedTable && rows.Count == cachedCount) return true;
+            byItem.Clear();
+            taughtSpells.Clear();
             foreach (var row in rows.Values)
-                if (row != null && row.TypeId == EquipmentLearning && row.Value1 == item) return row;
-            return null;
+            {
+                if (row == null || row.TypeId != EquipmentLearning) continue;
+                if (!byItem.ContainsKey(row.Value1)) byItem[row.Value1] = row;
+                if (row.Value2 > 0)
+                {
+                    int spell = SpellId(mm, row);
+                    if (spell > 0) taughtSpells.Add(spell);
+                }
+            }
+            cachedTable = rows.Pointer;
+            cachedCount = rows.Count;
+            return true;
         }
+
+        static Learning Row(int item) => Load() && byItem.TryGetValue(item, out var row) ? row : null;
 
         public static void Rate(int __0, ref int __result)
         {
+            if (!On) return;
             var row = Row(__0);
             if (row != null) __result = row.Value2;
         }
 
         public static void Spell(int __0, ref int __result)
         {
+            if (!On) return;
             var row = Row(__0);
             if (row == null) return;
             __result = row.Value2 > 0 ? SpellId(MasterManager.Instance, row) : 0;
@@ -62,19 +91,11 @@ namespace PrKit.Ff6
         // Give the Abilities menu its usual Magic page so it can draw the native percentage row.
         static IEnumerable<OwnedAbility> Progress(OwnedCharacterData character)
         {
-            var mm = MasterManager.Instance;
-            var rows = mm?.GetList<Learning>();
-            if (character?.OwnedAbilityList == null || rows == null) yield break;
+            if (character?.OwnedAbilityList == null || !Load()) yield break;
             foreach (var owned in character.OwnedAbilityList)
             {
                 if (owned?.Ability == null || owned.SkillLevel <= 0 || owned.SkillLevel >= 100) continue;
-                foreach (var row in rows.Values)
-                {
-                    if (row == null || row.TypeId != EquipmentLearning || row.Value2 <= 0 ||
-                        SpellId(mm, row) != owned.Ability.Id) continue;
-                    yield return owned;
-                    break;
-                }
+                if (taughtSpells.Contains(owned.Ability.Id)) yield return owned;
             }
         }
 
@@ -85,7 +106,7 @@ namespace PrKit.Ff6
         public static void PreviewMagic(OwnedCharacterData __0, Command __1)
         {
             var groups = __0?.AbilityDictionary;
-            if (__1?.Id != AbilitySort.Magic || groups == null) return;
+            if (!On || __1?.Id != AbilitySort.Magic || groups == null) return;
             groups.TryGetValue(__1, out var group);
             // The native field list can use the command's group instead of the flat
             // spell list. Keep progress in that view without adding a battle command.
@@ -105,7 +126,7 @@ namespace PrKit.Ff6
 
         public static void KeyMagic(OwnedCharacterData __0, Il2CppSystem.Collections.Generic.List<KeyEntry> __result)
         {
-            if (__result == null) return;
+            if (!On || __result == null) return;
             foreach (var entry in __result) if (entry?.CurrentCommand?.Id == AbilitySort.Magic) return;
             var command = ProgressCommand(__0);
             if (command != null) __result.Add(new KeyEntry { CurrentCommand = command, CurrentType = KeyEntry.Type.Command });
@@ -113,7 +134,7 @@ namespace PrKit.Ff6
 
         public static void TouchMagic(OwnedCharacterData __0, Il2CppSystem.Collections.Generic.List<TouchEntry> __result)
         {
-            if (__result == null) return;
+            if (!On || __result == null) return;
             foreach (var entry in __result) if (entry?.CurrentCommand?.Id == AbilitySort.Magic) return;
             var command = ProgressCommand(__0);
             if (command != null) __result.Add(new TouchEntry { CurrentCommand = command, CurrentType = TouchEntry.Type.Command });
