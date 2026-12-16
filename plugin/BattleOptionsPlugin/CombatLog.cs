@@ -22,7 +22,7 @@ namespace BattleOptions
         static GameObject panel, source;
         static RectTransform rect, viewport;
         static Image backing, back, frame;
-        static Text title, position, footer;
+        static Text title, position;
         static Scrollbar scrollbar;
         static Text fontSource;
         static Font measuredFont;
@@ -161,12 +161,10 @@ namespace BattleOptions
             title = Label("Title", 0.81f, 0.95f, TextAnchor.MiddleLeft);
             title.text = "Combat Log";
             position = Label("Scroll position", 0.81f, 0.95f, TextAnchor.MiddleRight);
-            footer = Label("Controls", 0.04f, 0.16f, TextAnchor.MiddleLeft);
-            footer.text = "D-pad / right stick / wheel to scroll    ·    Cancel to close";
 
             viewport = new GameObject("Entries") { layer = panel.layer }.AddComponent<RectTransform>();
             viewport.SetParent(rect, false);
-            viewport.anchorMin = new Vector2(0.045f, 0.19f);
+            viewport.anchorMin = new Vector2(0.045f, 0.06f);
             viewport.anchorMax = new Vector2(0.925f, 0.78f);
             viewport.offsetMin = viewport.offsetMax = Vector2.zero;
             viewport.gameObject.AddComponent<RectMask2D>();
@@ -177,7 +175,7 @@ namespace BattleOptions
             measuredFirst = firstEntry;
 
             var track = EnemyAtb.Part(rect, "Scroll track", new Color(0f, 0f, 0f, 0.52f), out var trackImage);
-            track.anchorMin = new Vector2(0.955f, 0.19f);
+            track.anchorMin = new Vector2(0.955f, 0.06f);
             track.anchorMax = new Vector2(0.955f, 0.78f);
             track.offsetMin = new Vector2(-8, 0);
             track.offsetMax = new Vector2(8, 0);
@@ -246,7 +244,6 @@ namespace BattleOptions
             }
             SetFont(title, 1.28f);
             SetFont(position, 0.93f);
-            SetFont(footer, 0.93f);
 
             var measure = rows[0];
             SetFont(measure, 1.13f);
