@@ -221,8 +221,8 @@ namespace BattleOptions
                     if (content == null) return "error: unknown equipment content";
                     var client = new OwnedItemClient();
                     if (args.Length == 3 && args[2] == "give") client.AddOwnedItem(contentId, 1);
-                    var item = client.CreateOwnedItem(content, 1);
-                    return item == null ? "error: cannot create item" : $"{item.Name} | {item.Deiscription?.Replace("\n", " | ")}";
+                    var gear = client.CreateOwnedItem(content, 1);
+                    return gear == null ? "error: cannot create item" : $"{gear.Name} | {gear.Deiscription?.Replace("\n", " | ")}";
                 }
 #if FF5_BUILD
                 if (args.Length == 4 && args[0] == "gearcounters" &&
