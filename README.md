@@ -207,6 +207,12 @@ installation. The selected folder needs the game's own generated BepInEx interop
 `BepInEx/interop`. Start that game's BepInEx installation once to create them. The plugin builds
 against those assemblies and compiles in the shared code from `plugin/PrKit`.
 
+`plugin/PrKit` is a copy of the modding kit ([ffpr-kit](https://github.com/thomasjteachey/ffpr-kit)'s
+`pr/plugin/PrKit`) at the commit `kit.json` names. Don't edit it here: change the kit with a kit pull
+request, then copy the new kit commit in with `python tools/kit_sync.py <kit commit>`.
+`python tools/kit_sync.py --check` (also run on every push and pull request) fails when the folder
+differs from that commit.
+
 ## How it works
 
 - `ConfigMenu.cs`: the Config menu's rows are `ConfigCommandController`s whose `ConfigCommandsData`

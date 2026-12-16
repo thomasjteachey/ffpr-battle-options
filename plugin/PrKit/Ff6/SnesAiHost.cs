@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Last.Battle;
+using Last.Defaine;
 using UnityEngine;
 
 namespace PrKit.Ff6
@@ -43,7 +44,17 @@ namespace PrKit.Ff6
     public static partial class SnesAiHost
     {
         const double SnesFps = 60.0988, TickSeconds = 16 / SnesFps;
-        internal static SnesAiMod Mod;
+        // every mod that called Patch; the latest that is Active runs (a mod that offers another mod's rules
+        // per game registers both, that one last), else the first
+        internal static readonly List<SnesAiMod> Mods = new List<SnesAiMod>();
+        internal static SnesAiMod Mod
+        {
+            get
+            {
+                for (int i = Mods.Count - 1; i >= 0; i--) if (Mods[i].Active) return Mods[i];
+                return Mods.Count > 0 ? Mods[0] : null;
+            }
+        }
 
         // SNES status bit (status 1-4, 0-31) -> PR ConditionType (-1: none; NearFatal is HP-based)
         static readonly int[] StatusCondition =
@@ -56,6 +67,8 @@ namespace PrKit.Ff6
 
         internal sealed class Fight
         {
+            public readonly List<FormChange> Morphs = new List<FormChange>();
+            public readonly List<EntryAnimation> EntryAnimations = new List<EntryAnimation>();
             public readonly Dictionary<int, SnesAiMonster> Monsters = new Dictionary<int, SnesAiMonster>();  // by UniqueId
             public readonly Dictionary<int, int> Slot = new Dictionary<int, int>();       // UniqueId -> SNES slot 0-5
             public readonly Dictionary<int, int> SnesId = new Dictionary<int, int>();     // UniqueId -> SNES monster id
@@ -81,6 +94,10 @@ namespace PrKit.Ff6
             // restore then hide on a dead one: vanilla Number 128's arms), brought in when their script shows them
             public readonly HashSet<int> HiddenByScript = new HashSet<int>(), Dormant = new HashSet<int>();
             public readonly double[] HiddenTurnAt = new double[6];
+            // UniqueIds hidden by another monster's script with only NotTargeting (their PR AI core kept): given
+            // Escape when nothing shown is left, so the battle can end (SnesAiHostEntries.EndWithOnlyHidden)
+            public readonly HashSet<int> HiddenKeepingCore = new HashSet<int>();
+            public double OnlyHiddenSince = -1;   // Clock since when only those were left (-1: not now)
             public bool HoldEnd;   // F5 mode 4: the battle can't end until a monster is shown
             public double HoldUntil;   // a hold's safety limit (Clock): nothing keeps a battle open for good
             // a death's entries/exits, applied once the dying monster has left the field (the PR is still
@@ -89,9 +106,12 @@ namespace PrKit.Ff6
             public readonly List<(BattleEnemyData unit, int slot, int snesId, List<SnesAiAction> entries, double by)> Deferred =
                 new List<(BattleEnemyData, int, int, List<SnesAiAction>, double)>();
             // members coming in, one at a time (InBattleEnemy keeps one pending load: a second call drops the first)
-            public readonly Queue<(int prId, int cell, bool untargetable)> Creating = new Queue<(int, int, bool)>();
-            public int InFlightCell;
+            public readonly Queue<(int prId, int cell, bool untargetable, int animation, int morphFrom)> Creating = new Queue<(int, int, bool, int, int)>();
+            public int InFlightCell, InFlightAnimation, InFlightMorphFrom;
             public bool InFlightUntargetable;
+            // the last shown monster leaving while its replacements are still being made: out of sight now,
+            // out of the battle once the first of them is on the field (dies: F5's kill, the game's death)
+            public readonly List<(int uid, bool dies)> GoneOnArrival = new List<(int, bool)>();
             public double InFlightSince;
             // what last hit each monster slot (its counter script reads it)
             public readonly int[] Retal = Enumerable.Repeat(-1, 6).ToArray();
@@ -108,14 +128,23 @@ namespace PrKit.Ff6
             public readonly HashSet<int> Dying = new HashSet<int>();   // their script let them die
             public readonly HashSet<int> PendingKill = new HashSet<int>();   // FB 0B 07 this pass: dies next frame
             public bool EndBattleRequested;    // FB 02/09: finish after the current AI pass
+            public double EndBattleAt;         // when it was asked for (its battle lines still showing hold it)
             public IntPtr EndingActUser;
             public int EndingActAbility;
             public double EndingActUntil;
             public bool EndingActStarted;
             public readonly HashSet<int> EraseOnDeath = new HashSet<int>();   // its death's final attack: the erase-all
+            public readonly HashSet<int> RaiseFinalOnKill = new HashSet<int>();   // its kill raises that final attack itself
+            public readonly Dictionary<int, List<string>> EraseLines = new Dictionary<int, List<string>>();   // the lines its script showed with it
+            public readonly Dictionary<int, double> LinesBeforeDeath = new Dictionary<int, double>();   // its death waits for its last words (until)
             // "everyone dies like a boss": if the fight still has monsters standing at this Clock (the PR
             // raised no final attack for the erase-all), each dies the game's own way (0: none due)
             public double EraseAllAt;
+            // a held boss's script decided "everyone dies like a boss" (its death and the erase-all still to come):
+            // the SNES kills every monster in that one action, so from here no monster takes a turn, counters or
+            // runs a death script of its own (a two-part boss whose second part, hit in that gap, countered and
+            // brought the dead part back)
+            public bool ErasingAll;
             public readonly HashSet<int> Erased = new HashSet<int>();   // killed by that: no death script of their own
             public readonly HashSet<int> ZeroCountered = new HashSet<int>(), ZeroForced = new HashSet<int>();   // at 0 HP: its death script ran / its counter pass was asked for
             // FB 01 (invincible: the SNES's $3A3C zeroes the damage it takes) by unit pointer, with the HP to
@@ -242,11 +271,18 @@ namespace PrKit.Ff6
             }
             public int Mp(int unit) => u[unit]?.BattleUnitDataInfo?.Parameter?.CurrentMP ?? 0;
             public int Level(int unit) => u[unit]?.BattleUnitDataInfo?.Parameter?.ConfirmedLevel() ?? 0;
-            public int WeakElements(int unit)    // monsters: their data's weak elements (characters: none)
+            public int WeakElements(int unit)
             {
-                if (unit < 4 || u[unit] == null) return 0;
-                var ed = u[unit].TryCast<BattleEnemyData>();
-                return ed != null && f.SnesId.TryGetValue(ed.UniqueId, out int id) && D?.Weak.TryGetValue(id, out int w) == true ? w : 0;
+                var parameter = u[unit]?.BattleUnitDataInfo?.Parameter;
+                var resistance = parameter?.ConfirmedResistanceAttributeList();
+                if (resistance == null) return 0;
+                // Barrier Change and Weak Maker can change the target's weakness during battle.
+                int mask = 0;
+                for (int bit = 0; bit < ElemAttr.Length; bit++)
+                    if (resistance.TryGetValue(ElemAttr[bit], out int kind)
+                        && (ResistanceAttributeType)kind is ResistanceAttributeType.Weak or ResistanceAttributeType.DoubleWeak)
+                        mask |= 1 << bit;
+                return mask;
             }
             public bool CharPresentFlag(int slot) => u[slot] != null;
             public int BattleTimer() => (int)(f.BattleTime / TickSeconds);
@@ -308,6 +344,8 @@ namespace PrKit.Ff6
             StartHides();
             if (Current == null || fightSerial != battleSerial) return;   // the last battle's fight: nothing of it carries over
             Tick(Time.deltaTime, Mod.BattleClockDt());
+            UpdateFormChanges(Current);
+            UpdateEntryAnimations(Current);
             KeepInvincible(Current);
             StartShows(Current);
             RunDeferred(Current);
@@ -315,6 +353,7 @@ namespace PrKit.Ff6
             HiddenTurns(Current);
             ZeroHpChecks(Current);
             RunFormationChange(Current, bm);
+            EndWithOnlyHidden(Current);
         }
 
         // dt: the frame's time (the host's own clock); battleDt: the battle clock's (the scripts' timers)
