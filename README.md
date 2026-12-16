@@ -69,6 +69,12 @@ The same manifests are in this repository's `visual_sources/` folder.
 
 ### SNES Tiles
 
+Extra Options provides the shared NES/SNES tile renderer for FF I–VI. A mod layout pack can
+supply a tile table compiled against that mod’s map edits. Install it under the game’s bundled
+art folder at `tile_layouts/<BepInEx plugin GUID>/snes_tiles.bin`. The add-on selects the pack
+when the mod is loaded and checks the layout before changing tiles. A pack can include its own
+`snes_tiles_art.bin` or share the matching art shipped with Extra Options.
+
 SNES Tiles needs no ROM: the tile art comes with the mod. A table (`snes_tiles.bin`) says which SNES
 tile each cell of each Pixel Remaster field map and world map shows, and `snes_tiles_art.bin` beside
 it holds those tiles with their palettes and their animation, drawn once from the SNES games. The
