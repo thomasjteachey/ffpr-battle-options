@@ -64,6 +64,7 @@ namespace BattleOptions
             // Tiles a scene plays (table version 5): layer -> cell -> the tile id each frame of its animation shows,
             // SNES pictures in every frame, so the cell stays the SNES's when the scene starts it.
             public Dictionary<string, Dictionary<int, int[]>> Frames;
+            public readonly HashSet<int> ChangingSceneCells = new();
         }
 
         internal sealed class Table
@@ -183,6 +184,7 @@ namespace BattleOptions
                         var ids = new int[group.Max(row => row.Frame) + 1];
                         foreach (var row in group) ids[row.Frame] = row.Id;
                         cells[group.Key] = ids;
+                        if (ids.Any(id => id != ids[0])) atlas.ChangingSceneCells.Add(group.Key);
                     }
                     atlas.Frames[layer] = cells;
                 }
