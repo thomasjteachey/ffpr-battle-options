@@ -295,6 +295,15 @@ namespace BattleOptions
                     var made = BattleUtility.CreateDamageView(foes[ei], pv, args[3] == "1", false);
                     return made != null ? $"popup made: e{ei} value {pv} recovery {args[3] == "1"}" : "no popup";
                 }
+                if (args.Length > 0 && args[0] == "combatlog")
+                    return CombatLog.Test(args.Length > 1 ? args[1] : "");
+                if (args.Length > 0 && args[0] == "frequency")
+                {
+                    if (args.Length > 1 && float.TryParse(args[1], System.Globalization.NumberStyles.Float,
+                        System.Globalization.CultureInfo.InvariantCulture, out float rate))
+                        Settings.Set(Settings.EncounterFrequency, Words.EncounterRates[Words.EncounterIndex(rate)]);
+                    return $"encounter frequency: offered {RandomEncounterFrequency.Available}; rate {RandomEncounterFrequency.Rate}x; counter {RandomEncounterFrequency.Counter}";
+                }
                 if (args.Length == 1 && args[0] == "autospeed")
                 {
                     var ui = Last.UI.BattleUIManager.Instance;
@@ -542,6 +551,11 @@ namespace BattleOptions
                             return "flashes: off, worst, most";
                         Settings.Set(Settings.Flashes, level);
                         return $"flashes set to {level}; {PrKit.FlashLimiter.Report()}";
+                    }
+                    if (args[1] == "combatlog")
+                    {
+                        Settings.Set(Settings.CombatLog, args[2] == "on");
+                        return $"combat log {(Settings.CombatLog.Value ? "on" : "off")}";
                     }
                     if (args[1] == "autospeed")
                     {
