@@ -60,7 +60,7 @@ namespace PrKit
             __state = default;
             try
             {
-                var act = CurrentAct(__instance);
+                var act = __instance.InStagingBattleActData;
                 __state = (act, act?.AttackUnitData?.BattleUnitDataInfo?.Parameter?.CurrentMP);
             }
             catch (Exception e) { Hooks.WarnOnce("battle MP before", e); }

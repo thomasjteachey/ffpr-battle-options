@@ -145,6 +145,7 @@ namespace BattleOptions
             if (drawnRevision == revision) return;
             drawnRevision = revision;
             title.text = "Combat Log";
+            page = Math.Min(page, LastPage);
             int end = Math.Max(0, entries.Count - page * PageSize);
             int start = Math.Max(0, end - PageSize);
             int header = start;
