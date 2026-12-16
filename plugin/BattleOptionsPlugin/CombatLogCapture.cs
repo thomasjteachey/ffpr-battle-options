@@ -7,6 +7,7 @@ using Last.Data.Master;
 using Last.Systems;
 using PrKit;
 using UnityEngine;
+using AbilityType = Last.Defaine.Master.AbilityType;
 
 namespace BattleOptions
 {
@@ -20,6 +21,7 @@ namespace BattleOptions
         static readonly Dictionary<IntPtr, string> names = new();
         static readonly Dictionary<IntPtr, UnitState> units = new();
         static readonly Dictionary<string, int> enemyCounts = new();
+        static readonly Dictionary<IntPtr, string> jumps = new();
         static readonly HashSet<int> currentConditions = new();
         static readonly List<int> endedConditions = new();
         static BattleActData recentAction;
@@ -86,6 +88,7 @@ namespace BattleOptions
             names.Clear();
             units.Clear();
             enemyCounts.Clear();
+            jumps.Clear();
             recentAction = null;
             recentStarted = false;
             battleStart = Time.time;
@@ -189,8 +192,16 @@ namespace BattleOptions
             }
         }
 
-        static string ActionName(BattleActData act)
+        // Ability 1 is the Attack command's ability in FF IV, V and VI. Its name labels the nameless enemy attacks that
+        // run the same battle function (FF V's monster attacks), as the game itself shows no name for them.
+        const int AttackAbility = 1;
+        static int attackFunctionGroup = -1;
+
+        static string ActionName(BattleActData act) => ActionName(act, out _);
+
+        static string ActionName(BattleActData act, out bool landing)
         {
+            landing = false;
             if (act.itemList != null)
                 foreach (var item in act.itemList)
                 {
@@ -204,9 +215,31 @@ namespace BattleOptions
                 {
                     if (ability == null) continue;
                     string name = Plain(ContentUtitlity.GetAbilityName(ability));
+                    var actor = act.AttackUnitData;
+                    if (ability.TypeId == (int)AbilityType.JumpUp && name.Length != 0 && actor != null)
+                        jumps[actor.Pointer] = name;
                     if (name.Length != 0) return name;
+                    // The landing half of a jump is its own nameless ability: name it after the jump it ends.
+                    if (ability.TypeId == (int)AbilityType.JumpDown)
+                    {
+                        landing = true;
+                        if (actor != null && jumps.TryGetValue(actor.Pointer, out name)) return name;
+                    }
+                    else if (IsNamelessAttack(ability))
+                    {
+                        name = Plain(ContentUtitlity.GetAbilityName(AttackAbility));
+                        if (name.Length != 0) return name;
+                    }
                 }
             return TextOf(act.Command?.MesIdName);
+        }
+
+        static bool IsNamelessAttack(Ability ability)
+        {
+            if (ability.TypeId != (int)AbilityType.Fight && ability.TypeId != (int)AbilityType.Enemy) return false;
+            if (attackFunctionGroup < 0)
+                attackFunctionGroup = MasterManager.Instance?.GetData<Ability>(AttackAbility)?.BattleFunctionGroupId ?? 0;
+            return attackFunctionGroup != 0 && ability.BattleFunctionGroupId == attackFunctionGroup;
         }
 
         static void ActionStarted(BattleActData act)
@@ -228,8 +261,8 @@ namespace BattleOptions
             string actor = UnitName(act.AttackUnitData);
             if (actor.Length == 0) return;
 
-            string action = ActionName(act);
-            string verb = action.Length == 0 ? "acts" : "uses";
+            string action = ActionName(act, out bool landing);
+            string verb = landing ? "lands" : action.Length == 0 ? "acts" : "uses";
 #if FF5_BUILD || FF6_BUILD
             if (act.isCounter) verb = action.Length == 0 ? "counters" : "counters with";
 #endif
@@ -313,6 +346,8 @@ namespace BattleOptions
                 units[unit.Pointer] = state = new UnitState { Defeated = parameter.CurrentHP <= 0 };
             else
                 CheckDefeat(unit, name, nested: false);
+            // A knocked-out unit's statuses are cleared with it: track them, but log nothing more about it.
+            bool quiet = state.Defeated || parameter.CurrentHP <= 0;
 
             var conditions = parameter.CurrentConditionList;
             currentConditions.Clear();
@@ -325,7 +360,7 @@ namespace BattleOptions
                     string status = EnemyInfo.ConditionName(condition.Id, condition);
                     if (status.Length == 0) continue;
                     state.Conditions.Add(condition.Id, status);
-                    if (alreadySeen) Append($"{name} gained {status}", Kind.Status);
+                    if (alreadySeen && !quiet) Append($"{name} gained {status}", Kind.Status);
                 }
             endedConditions.Clear();
             foreach (var id in state.Conditions.Keys)
@@ -334,7 +369,7 @@ namespace BattleOptions
             {
                 string status = state.Conditions[id];
                 state.Conditions.Remove(id);
-                Append($"{name}: {status} ended", Kind.Status);
+                if (!quiet) Append($"{name}: {status} ended", Kind.Status);
             }
         }
     }
