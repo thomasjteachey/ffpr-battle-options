@@ -53,7 +53,7 @@ namespace BattleOptions
 
                 if (scrollbar.value != shownThumb) Seek((1 - scrollbar.value) * ScrollLimit);
                 float wheel = Mouse.current?.scroll.ReadValue().y ?? 0f;
-                if (wheel != 0) Seek(scroll - Mathf.Sign(wheel) * LineHeight * 3);
+                if (wheel != 0) StepRows(-(int)Mathf.Sign(wheel) * 3);
                 float stick = pad?.rightStick.ReadValue().y ?? 0f;
                 if (Mathf.Abs(stick) > StickDeadZone)
                 {
@@ -108,6 +108,19 @@ namespace BattleOptions
             followLatest = scroll >= ScrollLimit;
         }
 
+        // The row drawn at the top: the one the offset falls in, or at the bottom the first row that lets every later
+        // row fit. Rows are drawn from its start, so the top row is never cut through its letters.
+        static int ShownRow()
+        {
+            if (scroll < ScrollLimit) return RowAt(scroll);
+            int row = RowAt(ScrollLimit);
+            return rowOffsets[row] < ScrollLimit && row + 1 < rowOffsets.Count - 1 ? row + 1 : row;
+        }
+
+        // a step of whole rows (a wrapped entry is a taller row)
+        static void StepRows(int count) =>
+            Seek(rowOffsets[Math.Clamp(ShownRow() + count, 0, Math.Max(0, rowOffsets.Count - 2))]);
+
         static void ScrollWithMenuKeys()
         {
             int direction = MenuKeys.Held(MenuKey.Up) ? -1 : MenuKeys.Held(MenuKey.Down) ? 1 : 0;
@@ -116,7 +129,7 @@ namespace BattleOptions
             {
                 menuDirection = direction;
                 repeatAt = Time.unscaledTime + 0.28f;
-                Seek(scroll + direction * LineHeight);
+                StepRows(direction);
             }
             else if (Time.unscaledTime >= repeatAt)
                 Seek(scroll + direction * 11 * LineHeight * Time.unscaledDeltaTime);
@@ -203,9 +216,8 @@ namespace BattleOptions
             labelRect.anchorMax = new Vector2(0.955f, high);
             labelRect.offsetMin = labelRect.offsetMax = Vector2.zero;
             label.horizontalOverflow = HorizontalWrapMode.Wrap;
-            label.verticalOverflow = VerticalWrapMode.Truncate;
+            label.verticalOverflow = VerticalWrapMode.Overflow;
             label.supportRichText = false;
-            label.resizeTextForBestFit = true;
             return label;
         }
 
@@ -276,8 +288,9 @@ namespace BattleOptions
 
         static void DrawRows()
         {
-            int first = RowAt(scroll), next = first;
-            for (; next < entries.Count && rowOffsets[next] < scroll + viewHeight; next++)
+            int first = ShownRow(), next = first;
+            float top = rowOffsets[first];
+            for (; next < entries.Count && rowOffsets[next] < top + viewHeight; next++)
             {
                 int slot = next - first;
                 if (slot == rows.Count) rows.Add(NewRow());
@@ -285,7 +298,7 @@ namespace BattleOptions
                 if (!row.gameObject.activeSelf) row.gameObject.SetActive(true);
                 SetFont(row, 1.13f);
                 var rt = row.rectTransform;
-                rt.anchoredPosition = new Vector2(0, scroll - rowOffsets[next]);
+                rt.anchoredPosition = new Vector2(0, top - rowOffsets[next]);
                 rt.sizeDelta = new Vector2(0, rowOffsets[next + 1] - rowOffsets[next]);
                 if (row.text != entries[next].Styled) row.text = entries[next].Styled;
             }
@@ -307,8 +320,6 @@ namespace BattleOptions
             if (label.material != fontSource.material) label.material = fontSource.material;
             if (label.fontSize == pixels) return;
             label.fontSize = pixels;
-            label.resizeTextMinSize = Math.Max(10, pixels / 2);
-            label.resizeTextMaxSize = pixels;
         }
 
         static void PanelFrame()
@@ -355,8 +366,8 @@ namespace BattleOptions
         internal static string Test(string action)
         {
             if (action == "toggle") Toggle();
-            if (rows.Count > 0 && action == "older") Seek(scroll - 3 * LineHeight);
-            if (rows.Count > 0 && action == "newer") Seek(scroll + 3 * LineHeight);
+            if (rows.Count > 0 && action == "older") StepRows(-3);
+            if (rows.Count > 0 && action == "newer") StepRows(3);
             if (action == "oldest") Seek(0);
             if (action == "newest") Seek(ScrollLimit);
             return $"combat log: entries {entries.Count}; open {open}; drawn {panel != null && panel.activeInHierarchy}; " +
