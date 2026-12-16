@@ -248,7 +248,12 @@ namespace PrKit
                     foreach (var key in new List<string>(textures.Keys))
                         if (!used.Contains(key))
                         {
-                            if (textures[key] != null) UnityEngine.Object.Destroy(textures[key]);
+                            var texture = textures[key];
+                            if (texture != null)
+                            {
+                                ownTextures.Remove(texture.Pointer);
+                                UnityEngine.Object.Destroy(texture);
+                            }
                             textures.Remove(key);
                         }
                 }

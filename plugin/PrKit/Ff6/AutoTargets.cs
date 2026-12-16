@@ -50,7 +50,7 @@ namespace PrKit.Ff6
                 if (__result == null || __result.AttackUnitData?.TryCast<BattlePlayerData>() == null) return;
                 if (forceAt >= 0 && Force(__result, forceAt, false)) forceAt = -1;
                 if (Guard && IsAutoFight(__result)) Check(__result, false, "", true);
-                else if (Guard && EnemyType(__result))
+                else if (Guard && EnemyType(__result) && !Uncontrolled(__result.AttackUnitData))
                     Check(__result, __result.CurrentTargetType is BattleActData.TargetType.AllEnemy or BattleActData.TargetType.AllEnemyBySide, "");
             }
             catch (Exception e) { Hooks.WarnOnce("autotargets", e); }
@@ -62,6 +62,7 @@ namespace PrKit.Ff6
             {
                 if (StaleGuard) RepairStale(__0, " before action creation");
                 if (Guard && IsAutoFight(__0)) Check(__0, false, " before action creation", true);
+                Remember(__0);
             }
             catch (Exception e) { Hooks.WarnOnce("autotargets-create-function", e); }
         }
@@ -83,9 +84,38 @@ namespace PrKit.Ff6
         // for a combo): the game hits it and then animates against a sprite that no longer exists. A thrown weapon
         // then threw every frame (2026-12-07 Deck: Celes's Boomerang hit "Gau" for 75 and froze; headless
         // a QA batch reproduces it with a kept unit). A party member is swapped for the same
-        // character in this battle, a monster for one of this fight's monsters.
+        // character in this battle, a monster for one of this fight's monsters. An old party member that turns up
+        // after the act was made, in a party act the player aimed only at monsters (2026-12-10 Deck: a two-strike
+        // Fight's second strike went at a party member of an earlier battle), goes to a monster instead: the player
+        // never picked an ally. A Fight the player aimed at an ally, a Zombie, Muddled or Charmed attacker, and a monster's act keep
+        // the same character.
         public static bool StaleGuard = true;
         static int staleCount;
+
+        // What each party act was aimed at when its action was made: "monsters", "party" or "both". Keyed by the
+        // act's address; each creation overwrites, so a reused address never keeps an older act's answer.
+        static readonly Dictionary<IntPtr, string> picked = new Dictionary<IntPtr, string>();
+
+        static void Remember(BattleActData act)
+        {
+            if (act == null || act.AttackUnitData?.TryCast<BattlePlayerData>() == null) return;
+            var targets = act.TargetUnitDatas;
+            var battle = BattlePlugManager.Instance();
+            var party = battle?.GetPlayerUnits();
+            var foes = battle?.GetEnemyUnits();
+            if (picked.Count > 256) picked.Clear();
+            if (targets == null || targets.Length == 0 || party == null || foes == null) { picked.Remove(act.Pointer); return; }
+            bool anyFoe = false, anyAlly = false;
+            for (int i = 0; i < targets.Length; i++)
+            {
+                var u = targets[i];
+                if (u == null) continue;
+                if (Contains(foes, u)) anyFoe = true;
+                else if (Contains(party, u)) anyAlly = true;
+            }
+            if (anyFoe || anyAlly) picked[act.Pointer] = anyFoe && anyAlly ? "both" : anyFoe ? "monsters" : "party";
+            else picked.Remove(act.Pointer);
+        }
 
         static void RepairStale(BattleActData act, string phase)
         {
@@ -97,13 +127,17 @@ namespace PrKit.Ff6
             if (party == null || foes == null) return;
             Il2CppReferenceArray<BattleUnitData> arr = null;
             var notes = new List<string>();
+            var attacker = act.AttackUnitData;
+            picked.TryGetValue(act.Pointer, out string aim);
+            bool atMonsters = aim == "monsters" && attacker?.TryCast<BattlePlayerData>() != null && !Uncontrolled(attacker);
+            if (OutOfReach(act, targets, foes, phase)) return;
             for (int i = 0; i < targets.Length; i++)
             {
                 var u = targets[i];
                 if (u == null || Contains(party, u) || Contains(foes, u)) continue;
                 BattleUnitData now = null;
                 var pd = u.TryCast<BattlePlayerData>();
-                if (pd != null)
+                if (pd != null && !atMonsters)
                 {
                     int id = pd.ownedCharacterData?.Id ?? -1;
                     for (int j = 0; now == null && j < party.Length; j++)
@@ -129,8 +163,45 @@ namespace PrKit.Ff6
             act.SetBeforeTargetUnitDatas(arr);
             staleCount++;
             last = $"{Name(act.AttackUnitData)}'s act (command {act.Command?.Id ?? -1}, auto {act.IsAutoBattleAct}, copied " +
-                   $"{act.isCopiedAct}, combo {act.continuousCount}) aimed at a unit of an earlier battle: {string.Join(", ", notes)}{phase}";
+                   $"{act.isCopiedAct}, combo {act.continuousCount}) aimed at a unit of an earlier battle: {string.Join(", ", notes)}{phase} " +
+                   $"(made aimed at {aim ?? "nothing recorded"}, target type {(int)act.CurrentTargetType})";
             Kit.Info($"{tag} targets: {last}");
+        }
+
+        // A party member's act aimed at a monster that left reach after it was chosen (another monster's script hid
+        // it: untargetable and out of sight) goes at another monster, as on the SNES; an act at several monsters
+        // drops it. Seen 2026-12-12: a queued Fight swung at a hidden monster after it was hidden.
+        static int reachCount;
+        static bool OutOfReach(BattleActData act, Il2CppReferenceArray<BattleUnitData> targets,
+                               Il2CppReferenceArray<BattleEnemyData> foes, string phase)
+        {
+            var attacker = act.AttackUnitData;
+            if (attacker?.TryCast<BattlePlayerData>() == null || Uncontrolled(attacker)) return false;
+            var keep = new List<BattleUnitData>();
+            var gone = new List<BattleUnitData>();
+            for (int i = 0; i < targets.Length; i++)
+            {
+                var u = targets[i];
+                if (u == null) continue;
+                bool hidden = Contains(foes, u) && BattleUtility.IsNotTargeting(u) && (u.BattleUnitDataInfo?.Parameter?.CurrentHP ?? 0) > 0;
+                (hidden ? gone : keep).Add(u);
+            }
+            if (gone.Count == 0) return false;
+            if (keep.Count == 0)
+            {
+                var valid = new List<BattleUnitData>();
+                for (int j = 0; j < foes.Length; j++) if (SnesAutobattle.Muggable(foes[j], foes)) valid.Add(foes[j]);
+                if (valid.Count == 0) return false;
+                keep.Add(valid[Rng.Next(valid.Count)]);
+            }
+            var arr = new Il2CppReferenceArray<BattleUnitData>(keep.ToArray());
+            act.ChangeTargetUnits(arr);
+            act.SetBeforeTargetUnitDatas(arr);
+            reachCount++;
+            if (reachCount <= 20)
+                Kit.Info($"{tag} targets: {Name(attacker)}'s act (command {act.Command?.Id ?? -1}) aimed at {string.Join(", ", gone.ConvertAll(Name))}, " +
+                         $"out of reach now: {string.Join(", ", keep.ConvertAll(Name))}{phase}");
+            return true;
         }
 
         static bool Contains<T>(Il2CppReferenceArray<T> units, BattleUnitData u) where T : BattleUnitData
@@ -142,7 +213,26 @@ namespace PrKit.Ff6
         static bool IsAutoFight(BattleActData act) =>
             act != null && act.IsAutoBattleAct && act.Command?.Id == 1 &&
             act.abilityList is { Count: 1 } abilities && abilities[0]?.Id == 1 &&
-            act.AttackUnitData?.TryCast<BattlePlayerData>() != null;
+            act.AttackUnitData?.TryCast<BattlePlayerData>() != null && !Uncontrolled(act.AttackUnitData);
+
+        // A party member under Zombie, Muddle or Charm acts on its own and may aim at its own side (a Zombie
+        // fights the party, as on the SNES), with auto-battle on or off: its acts are never re-aimed.
+        static readonly Last.Defaine.ConditionType[] UncontrolledStatuses =
+            { Last.Defaine.ConditionType.Zombie, Last.Defaine.ConditionType.Confusion, Last.Defaine.ConditionType.Temptation };
+
+        static bool Uncontrolled(BattleUnitData u)
+        {
+            try
+            {
+                if (u == null) return false;
+                if (u.IsConfusion(false)) return true;
+                var list = u.BattleUnitDataInfo?.GetConfirmedConditionType();
+                if (list == null) return false;
+                foreach (var t in UncontrolledStatuses) if (list.Contains(t)) return true;
+                return false;
+            }
+            catch (Exception) { return false; }
+        }
 
         static bool EnemyType(BattleActData act)
         {

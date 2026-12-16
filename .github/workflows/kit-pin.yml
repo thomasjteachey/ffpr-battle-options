@@ -1,0 +1,19 @@
+name: Kit pin
+
+# plugin/PrKit must be exactly the ffpr-kit commit kit.json names (tools/kit_sync.py --check):
+# a kit change goes through a kit PR, then this repository syncs to it.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: plugin/PrKit matches kit.json
+        run: python3 tools/kit_sync.py --check
