@@ -525,7 +525,7 @@ namespace BattleOptions
                 {
                     var rects = EnemyAtb.Layout(out var why);
                     var parts = new List<string>();
-                    foreach (var (id, r, amount, hp, maxHp, mp, maxMp) in rects) parts.Add($"enemy {id} at {r.x:0},{r.y:0} {r.width:0}x{r.height:0} {amount:P0} hp {hp}/{maxHp} mp {mp}/{maxMp}");
+                    foreach (var (id, r, amount, hp, maxHp, mp, maxMp, _) in rects) parts.Add($"enemy {id} at {r.x:0},{r.y:0} {r.width:0}x{r.height:0} {amount:P0} hp {hp}/{maxHp} mp {mp}/{maxMp}");
                     return $"screen {UnityEngine.Screen.width}x{UnityEngine.Screen.height}: " + (parts.Count > 0 ? string.Join("; ", parts) : why);
                 }
                 if (args.Length >= 3 && args[0] == "set")
@@ -964,7 +964,7 @@ namespace BattleOptions
                 $"casts held {PauseAtb.ChantsHeld} status held {PauseAtb.ConditionsHeld}",
                 $"cast drawn {CastBars.Drawn} full {CastBars.FullValue} gauge art {(CastBars.GaugeImage?.sprite != null ? CastBars.GaugeImage.sprite.name : "none")}",
                 $"enemy gauges shown {EnemyAtb.Shown} fill {EnemyAtb.Art} in {EnemyAtb.Where}",
-                $"enemy hp {Settings.EnemyHp.Value} (shown {EnemyAtb.HpShown}, {EnemyAtb.DescribeLives()} shown {EnemyAtb.LivesShown}) mp {Settings.EnemyMp.Value} (shown {EnemyAtb.MpShown}) status {Settings.EnemyStatus.Value} weak {Settings.EnemyElements.Value} items {Settings.EnemyItems.Value} panel '{EnemyInfo.Shown}'",
+                $"enemy hp {Settings.EnemyHp.Value} (shown {EnemyAtb.HpShown}, {EnemyAtb.DescribeLives()} shown {EnemyAtb.LivesShown}) mp {Settings.EnemyMp.Value} (shown {EnemyAtb.MpShown}) status {Settings.EnemyStatus.Value} weak {Settings.EnemyElements.Value} items {Settings.EnemyItems.Value} panel '{EnemyInfo.Shown}' image labels {EnemyAtb.ImageShown}",
                 $"glow {Settings.EnemyGlow?.Value} lit {EnemyGlow.Lit} '{EnemyGlow.Now}' party cycling '{EnemyGlow.PartyNow}'",
             };
             var bm = BattlePlugManager.Instance();

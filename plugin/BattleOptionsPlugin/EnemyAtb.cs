@@ -37,12 +37,15 @@ namespace BattleOptions
         internal static int Shown;               // gauges shown this frame (test)
         internal static int HpShown;             // HP numbers shown this frame (test)
         internal static int MpShown;             // MP numbers shown this frame (test)
+        internal static int ImageShown;          // Image labels shown this frame (test)
         internal static string Art = "plain";    // the fill's look (test)
         internal static string Where = "none";   // where the gauges sit in the battle UI (test, log)
 
         static bool ShowGauge => GameFeatures.HasAtb && Settings.EnemyAtb?.Value == true;
 
-        static readonly List<(int Id, Rect Rect, float Amount, int Hp, int MaxHp, int Mp, int MaxMp)> none = new List<(int, Rect, float, int, int, int, int)>();
+        static bool ShowImage => Game.Current == PrGame.FF6 && Settings.EnemyStatus.Value;
+
+        static readonly List<(int Id, Rect Rect, float Amount, int Hp, int MaxHp, int Mp, int MaxMp, string Image)> none = new();
 
         // the HP / MP numbers change when the damage popups show, and tick there (EnemyHpTicker.cs)
         public override void Apply(HarmonyLib.Harmony harmony)
@@ -58,6 +61,7 @@ namespace BattleOptions
             HpShown = 0;
             LivesShown = 0;
             MpShown = 0;
+            ImageShown = 0;
             var bm = BattleLifecycle.Current;
             if (bm == null)
             {
@@ -65,7 +69,7 @@ namespace BattleOptions
                 return;
             }
             WatchActions(bm);
-            bool marks = ShowGauge || Settings.EnemyHp.Value || Settings.EnemyMp.Value;
+            bool marks = ShowGauge || Settings.EnemyHp.Value || Settings.EnemyMp.Value || ShowImage;
             if (!marks && !EnemyInfo.Wanted) { Hide(); return; }
             var ui = BattleUIManager.Instance;
             if (ui == null || Hidden(ui) != null || !Ready(ui)) { Hide(); return; }
@@ -112,9 +116,9 @@ namespace BattleOptions
 
         // Where each enemy's gauge goes this frame (screen rect, top-left origin), how full it is
         // (-1: no gauge known), its HP and MP; why: what hid them all, if nothing is listed.
-        internal static List<(int Id, Rect Rect, float Amount, int Hp, int MaxHp, int Mp, int MaxMp)> Layout(out string why)
+        internal static List<(int Id, Rect Rect, float Amount, int Hp, int MaxHp, int Mp, int MaxMp, string Image)> Layout(out string why)
         {
-            var list = new List<(int, Rect, float, int, int, int, int)>();
+            var list = new List<(int, Rect, float, int, int, int, int, string)>();
             why = null;
             var bm = BattlePlugManager.Instance();
             if (bm == null || !bm.IsBattle()) { why = "no battle"; return list; }
@@ -144,6 +148,7 @@ namespace BattleOptions
                 try { maxMp = p.ConfirmedMaxMp(); } catch (Exception) { }
                 float amount;
                 int hp, mp;
+                string image = null;
                 if (KnockedOut(enemy, p.CurrentHP, conditions))
                 {
                     // the gauge as it was when the blow landed, until the death animation starts; the
@@ -168,6 +173,7 @@ namespace BattleOptions
                     lastHp[id] = p.CurrentHP;
                     lastMp[id] = p.CurrentMP;
                     (hp, mp) = EnemyHpTicker.Values(enemy, p.CurrentHP, maxHp, p.CurrentMP, maxMp, false);
+                    if (ShowImage) image = EnemyInfo.ActiveImage(enemy);
                     Lives(enemy, id);
                     if (gauges != null && gauges.ContainsKey(enemy)) amount = lastAmount[id] = Mathf.Clamp01(gauges[enemy] / max);
                     else amount = -1f;
@@ -192,7 +198,7 @@ namespace BattleOptions
                 float w = Mathf.Clamp(Mathf.Abs(right.x - left.x) * k * 0.6f, 44f * s, 110f * s);
                 float h = Mathf.Max(4f, 7f * s);
                 float y = Screen.height - bottom + 3f * s;
-                list.Add((id, new Rect(cx - w / 2f, y, w, h), amount, hp, maxHp, mp, maxMp));
+                list.Add((id, new Rect(cx - w / 2f, y, w, h), amount, hp, maxHp, mp, maxMp, image));
             }
             if (list.Count == 0) why = "no enemy shown";
             else Separate(list);
@@ -207,7 +213,7 @@ namespace BattleOptions
         // would reach the menus.
         internal static int Moved;   // gauges moved this frame (test)
 
-        static void Separate(List<(int Id, Rect Rect, float Amount, int Hp, int MaxHp, int Mp, int MaxMp)> list)
+        static void Separate(List<(int Id, Rect Rect, float Amount, int Hp, int MaxHp, int Mp, int MaxMp, string Image)> list)
         {
             Moved = 0;
             if (list.Count < 2) return;
@@ -223,9 +229,11 @@ namespace BattleOptions
             foreach (int i in order)
             {
                 var e = list[i];
+                if (!ShowGauge && !hpOn && !mpOn && e.Image == null) continue;
                 int chars = 0;
                 if (hpOn) chars += Digits(Math.Max(e.Hp, e.MaxHp)) + LivesChars(e.Id);
                 if (mpOn && (e.MaxMp > 0 || e.Mp > 0)) chars += (chars > 0 ? 2 : 0) + Digits(Math.Max(e.Mp, e.MaxMp));
+                if (e.Image != null) chars += (chars > 0 ? 2 : 0) + e.Image.Length;
                 float textW = chars * charW, above = chars > 0 ? lineH : 0f;
                 Rect Foot(Rect r)
                 {
@@ -243,7 +251,7 @@ namespace BattleOptions
                     float up = foot.yMax - other.yMin;     // just above it
                     rect.y += rect.yMax + down <= bottom ? down : -up;
                 }
-                if (rect.y != e.Rect.y) { list[i] = (e.Id, rect, e.Amount, e.Hp, e.MaxHp, e.Mp, e.MaxMp); Moved++; }
+                if (rect.y != e.Rect.y) { e.Rect = rect; list[i] = e; Moved++; }
                 placed.Add(Foot(rect));
             }
         }
@@ -616,7 +624,7 @@ namespace BattleOptions
         }
 
         // The root's gauges and HP / MP numbers for this frame's list (the root is shown).
-        static void Place(List<(int Id, Rect Rect, float Amount, int Hp, int MaxHp, int Mp, int MaxMp)> list)
+        static void Place(List<(int Id, Rect Rect, float Amount, int Hp, int MaxHp, int Mp, int MaxMp, string Image)> list)
         {
             var ui = BattleUIManager.Instance;
             var canvas = ui != null && ui.canvas != null ? ui.canvas.rootCanvas : null;
@@ -626,8 +634,12 @@ namespace BattleOptions
             bool atb = ShowGauge, hpOn = Settings.EnemyHp.Value, mpOn = Settings.EnemyMp.Value;
             float labelH = LineHeight(0.03f);
             int used = 0;
-            foreach (var (id, r, amount, hp, maxHp, mp, maxMp) in list)
+            foreach (var (id, r, amount, hp, _, mp, maxMp, image) in list)
             {
+                bool gauge = atb && amount >= 0f;
+                bool mpLine = mpOn && (maxMp > 0 || mp > 0);
+                bool showLabel = hpOn || mpLine || image != null;
+                if (!gauge && !showLabel) continue;
                 // the screen rect (top-left origin) in the root's own space (y up)
                 if (!Local(new Vector2(r.xMin, Screen.height - r.yMin), cam, out var topLeft) ||
                     !Local(new Vector2(r.xMax, Screen.height - r.yMax), cam, out var bottomRight)) continue;
@@ -640,7 +652,6 @@ namespace BattleOptions
                 g.Rect.sizeDelta = new Vector2(w, h);
                 g.Edge.offsetMin = new Vector2(-o, -o);
                 g.Edge.offsetMax = new Vector2(o, o);
-                bool gauge = atb && amount >= 0f;
                 SetActive(g.Edge, gauge);
                 SetActive(g.Back, gauge);
                 SetActive(g.Fill, gauge);
@@ -652,13 +663,12 @@ namespace BattleOptions
                     if (g.FillImage.color != fill) g.FillImage.color = fill;
                     Shown++;
                 }
-                bool mpLine = mpOn && (maxMp > 0 || mp > 0);   // not for an enemy with no MP
-                SetActive(g.Label, hpOn || mpLine);
-                if (hpOn || mpLine)
+                SetActive(g.Label, showLabel);
+                if (showLabel)
                 {
                     // just above the gauge, or where the gauge would be
                     g.Label.anchoredPosition = new Vector2(0f, gauge ? o + labelH * 0.05f : -h);
-                    g.Label.sizeDelta = new Vector2(Mathf.Max(w * 2f, labelH * 8f), labelH);
+                    g.Label.sizeDelta = new Vector2(Mathf.Max(w * 2f, labelH * (image != null ? 16f : 8f)), labelH);
                     int size = Mathf.Max(8, Mathf.RoundToInt(labelH * 0.9f));
                     if (g.LabelText.fontSize != size) g.LabelText.fontSize = size;
                     // one line: HP in red, then MP in light blue. Current values only, no "/max"
@@ -666,10 +676,12 @@ namespace BattleOptions
                     // for the enemies", "so then you can put the hp and mp on one row")
                     string text = hpOn ? $"<color={HpColor}>{hp}</color>" + LivesText(id) : null;
                     if (mpLine) text = (text != null ? text + "  " : "") + $"<color={MpColor}>{mp}</color>";
+                    if (image != null) text = (text != null ? text + "  " : "") + $"<color=#F2D26B>{image}</color>";
                     if (g.LabelValue != text) g.LabelText.text = g.LabelValue = text;
                     if (hpOn) HpShown++;
                     if (hpOn && lives.ContainsKey(id)) LivesShown++;
                     if (mpLine) MpShown++;
+                    if (image != null) ImageShown++;
                 }
                 if (!g.Go.activeSelf) g.Go.SetActive(true);
             }
