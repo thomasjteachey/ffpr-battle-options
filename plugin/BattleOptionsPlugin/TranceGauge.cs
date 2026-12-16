@@ -30,7 +30,8 @@ namespace BattleOptions
                 var view = __instance.view;
                 var timer = view?.tranceGaugeParent?.GetComponent<RectTransform>();
                 var atb = view?.atbGauge?.gaugeImage?.rectTransform;
-                var fill = view?.tranceGauge?.gaugeImage?.rectTransform;
+                var fillImage = view?.tranceGauge?.gaugeImage;
+                var fill = fillImage?.rectTransform;
                 if (timer == null || atb == null || fill == null) return;
 
                 var atbBottom = atb.TransformPoint(new Vector3(atb.rect.center.x, atb.rect.yMin - 3f, 0f));
@@ -39,6 +40,10 @@ namespace BattleOptions
                 timer.localScale = scale;
                 var timerTop = fill.TransformPoint(new Vector3(fill.rect.center.x, fill.rect.yMax, 0f));
                 timer.position += atbBottom - timerTop;
+
+                // The thin countdown only needs the green fill. Hide the timer's frame and full-gauge overlay.
+                foreach (var image in timer.GetComponentsInChildren<UnityEngine.UI.Image>(true))
+                    if (image != fillImage) image.enabled = false;
             }
             catch (Exception e) { Hooks.WarnOnce("TranceGauge.Layout", e); }
         }
