@@ -215,6 +215,33 @@ namespace BattleOptions
 #endif
                 if (args.Length == 2 && args[0] == "menu" && args[1] == "entry") return ConfigMenu.CursorToEntry();
                 if (args.Length >= 1 && args[0] == "menu") return ConfigMenu.Describe();
+                if (args.Length >= 2 && args[0] == "geartext" && int.TryParse(args[1], out int contentId))
+                {
+                    var content = Master.Get<Content>(contentId);
+                    if (content == null) return "error: unknown equipment content";
+                    var client = new OwnedItemClient();
+                    if (args.Length == 3 && args[2] == "give") client.AddOwnedItem(contentId, 1);
+                    var gear = client.CreateOwnedItem(content, 1);
+                    return gear == null ? "error: cannot create item" : $"{gear.Name} | {gear.Deiscription?.Replace("\n", " | ")}";
+                }
+#if FF5_BUILD
+                if (args.Length == 4 && args[0] == "gearcounters" &&
+                    int.TryParse(args[1], out int escapes) && int.TryParse(args[2], out int bladeEscapes) &&
+                    int.TryParse(args[3], out int bladeWins) && UserDataManager.Instance() is { } player)
+                {
+                    player.EscapeCount = escapes;
+                    player.BraveBladeEscapeCount = bladeEscapes;
+                    player.BraveBladeReliefCount = bladeWins;
+                    return $"escapes {escapes}; blade escapes {bladeEscapes}; blade wins {bladeWins}";
+                }
+#elif FF6_BUILD
+                if (args.Length == 2 && args[0] == "gearcounters" && int.TryParse(args[1], out int shieldWins) &&
+                    Last.Interpreter.DataStorage.Instance is { } storage)
+                {
+                    storage.Set(Last.Interpreter.DataStorage.Category.kScenarioVariable, 9, shieldWins);
+                    return $"shield wins {shieldWins}";
+                }
+#endif
                 if (args.Length >= 1 && args[0] == "flashes") return $"Extra Options {Plugin.Version}: " + PrKit.FlashLimiter.Report();
                 if (args.Length == 2 && args[0] == "fontstep" && args[1] is "left" or "right")
                     return ConfigMenu.StepFont(args[1] == "right");

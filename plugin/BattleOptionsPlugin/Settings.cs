@@ -22,7 +22,7 @@ namespace BattleOptions
         internal static ConfigEntry<PrKit.FlashLimiter.Level> Flashes;
         internal static ConfigEntry<float> AutoSpeed;
         internal static ConfigEntry<float> BattleSpeed, EncounterFrequency;
-        internal static ConfigEntry<bool> CombatLog;
+        internal static ConfigEntry<bool> CombatLog, EquipmentProgress;
         internal static ConfigEntry<int> TypewriterSpeed;
         internal static ConfigEntry<bool> WindowColor;
         internal static ConfigEntry<int> WindowRed, WindowGreen, WindowBlue;
@@ -49,6 +49,8 @@ namespace BattleOptions
             }
             CombatLog = cfg.Bind("Settings", "CombatLog", false,
                 "Record actions, targets, damage, healing, MP costs and status changes. Open or close with L or click the right stick. Available in battle and in the field menu after battle.");
+            if (Game.Is(PrGame.FF5, PrGame.FF6))
+                EquipmentProgress = cfg.Bind("Settings", "EquipmentProgress", true, Words.EquipmentProgressHelp);
             EncounterFrequency = cfg.Bind("Settings", "EncounterFrequency", 1f,
                 "Random encounter pacing: 0, 0.25, 0.5, 1 or 2. At 0, random battles are off.");
             EnemyHp = cfg.Bind("Settings", "EnemyHp", false,
@@ -222,6 +224,8 @@ namespace BattleOptions
         internal const string BattleSpeedHelp = "Speeds up every battle: gauges, animations and effects together. Multiplies with Auto-Battle Speed.";
         internal const string CombatLogName = "Combat Log";
         internal const string CombatLogHelp = "Record actions, targets, damage, healing, MP costs and status changes. Press L or click the right stick in battle or in the field menu.";
+        internal const string EquipmentProgressName = "Equipment Progress";
+        internal const string EquipmentProgressHelp = "Show how close certain weapons and shields are to full power in their equipment descriptions.";
         internal const string EncounterFrequencyName = "Encounter Frequency";
         internal const string EncounterFrequencyHelp = "Adjust the pace of random battles. At 0x, event battles still happen.";
         internal static readonly string[] EncounterChoices = { "0x", "0.25x", "0.5x", "1x", "2x" };
