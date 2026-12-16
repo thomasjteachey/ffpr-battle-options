@@ -85,6 +85,9 @@ Mountain can cover the party correctly (0.5.39).
 
 In FF VI, Zone Eater's ceiling stays raised until the room's timer drops it (0.5.41).
 
+In FF V and FF VI, SNES Tiles keeps the foreground cover of stairs and railings on every
+layer above the party, including the lower landings of the Cultists' Tower (0.5.42).
+
 - The tiles are those of the US FF VI (Final Fantasy III) and of the Japanese FF IV and FF V.
   Versions 0.4.40 to 0.4.42 read them from a ROM you put in `BepInEx/BattleOptions/`. Since 0.4.45
   Extra Options never reads a ROM, for any option: a ROM file (and the old "PUT YOUR FF6 SNES ROM
