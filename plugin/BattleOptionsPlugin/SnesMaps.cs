@@ -31,8 +31,15 @@ namespace BattleOptions
     static class SnesMaps
     {
         const int TileSize = 16;
+        const int WriteChecksPerFrame = 128;
         const string WaterShader = "Last/MapWaterOpaqueTileShader", PlainShader = "Last/MapOpaqueTileShader";
-        sealed record Redirected(MapTileUVData Tile, int NativeId, int SnesId, Il2CppReferenceArray<TileMapTileAnimData> Frames, int Cell, IntPtr Data);
+        sealed record Redirected(MapTileUVData Tile, int NativeId, int SnesId, Il2CppReferenceArray<TileMapTileAnimData> Frames,
+            int Cell, Il2CppReferenceArray<MapTileUVData> Tiles, bool NativeScene, int[] SceneIds)
+        {
+            public IntPtr Data => Tiles.Pointer;
+            public Il2CppReferenceArray<TileMapTileAnimData> ReplacementFrames { get; init; }
+            public bool StillFrames { get; init; }
+        }
         sealed record DoorBacking(Redirected Entry, List<Redirected> Animations);
         sealed record Binding(Material Material, Texture Source, Texture2D Replacement, SnesTileRom.Atlas Patch, IntPtr? LayerData);
         sealed record Loaded(SnesTileRom.Table Table, byte[] Rom, SnesTileRom.Art Art, string Status);
@@ -61,6 +68,7 @@ namespace BattleOptions
         // a texture's layer -> the tile data redirected for it last: other data for that layer has replaced it
         static readonly Dictionary<(SnesTileRom.Atlas Atlas, string Layer), IntPtr> layerData = new();
         static readonly List<Redirected> redirected = new();
+        static int writeCheckIndex;
         // Cells where the tile an event plays (a door, a chest) is on another frame than the table's: every layer
         // keeps its own tile there.
         static readonly HashSet<int> held = new();
@@ -233,6 +241,7 @@ namespace BattleOptions
                     Verify();
                 }
                 bool redraw = Watch();
+                redraw |= WatchWrites();
                 if (SyncDoorBackings() || redraw)
                     foreach (int id in new List<int>(redirectedMeshes.Keys))
                         if (layers.TryGetValue(id, out var layer) && layer != null) Refresh(layer);
@@ -420,6 +429,7 @@ namespace BattleOptions
             redirectedMeshes[mesh] = tiles.Pointer;
             if (redirectedLayerData.Add(tiles.Pointer))
             {
+                atlas.Frames.TryGetValue(layerName, out var sceneFrames);
                 int previous = redirected.Count;
                 var clock = System.Diagnostics.Stopwatch.StartNew();
                 // Only the layout the table was made from: the same size, and in the cells the table redirects the
@@ -448,7 +458,8 @@ namespace BattleOptions
                         for (int i = 0; i < edits.Length; i += 3)
                         {
                             var tile = edits[i] < tiles.Length ? tiles[edits[i]] : null;
-                            if ((tile == null ? 0 : tile.TileId) != edits[i + 1] && !(tile != null && tile.IsExistAnimation && tile.isTrigger))
+                            if ((tile == null ? 0 : tile.TileId) != edits[i + 1] &&
+                                !(tile != null && tile.IsExistAnimation && (tile.isTrigger || SceneId(tile, sceneFrames, edits[i]) >= 0)))
                                 differing++;
                         }
                 }
@@ -470,14 +481,13 @@ namespace BattleOptions
                 // a layer that was redirected before this one came.
                 // (a scene's tile the game has put on a later frame of its animation, as it does when the map is
                 // entered after the scene, shows that frame's SNES picture: SceneId)
-                Dictionary<int, int[]> sceneFrames = null;
-                atlas.Frames?.TryGetValue(layerName, out sceneFrames);
                 int heldBefore = held.Count;
                 for (int i = 0; i < edits.Length; i += 3)
                 {
                     if (edits[i] >= tiles.Length) continue;
                     var tile = tiles[edits[i]];
-                    if ((tile == null ? 0 : tile.TileId) != edits[i + 1] && SceneId(tile, sceneFrames, edits[i]) < 0)
+                    if ((tile == null ? 0 : tile.TileId) != edits[i + 1] &&
+                        (!atlas.ChangingSceneCells.Contains(edits[i]) || SceneId(tile, sceneFrames, edits[i]) < 0))
                         held.Add(edits[i]);
                 }
                 bool undone = false;
@@ -488,8 +498,7 @@ namespace BattleOptions
                     {
                         var entry = redirected[n];
                         if (!held.Contains(entry.Cell)) continue;
-                        if (entry.Tile.TileId == entry.SnesId) entry.Tile.tileId = entry.NativeId;
-                        if (entry.Frames != null) entry.Tile.tileAnimDatas = entry.Frames;
+                        RestoreCell(entry);
                         redirected.RemoveAt(n);
                         played.Remove(entry);
                         undone = true;
@@ -516,23 +525,33 @@ namespace BattleOptions
                     // railing while the Air Force attacks, the Floating Continent's paths as it falls apart):
                     // it plays those, and the cell stays the SNES's (until 0.5.9 the cell was the remaster's
                     // from then on: its railing over Celes's legs, the stairs gone; the user's Deck, 2026-12-11).
-                    if (tile.IsExistAnimation && sceneFrames != null && sceneFrames.TryGetValue(edits[i], out var ids) &&
-                        tile.tileAnimDatas != null && tile.tileAnimDatas.Length == ids.Length)
+                    int[] ids = null;
+                    sceneFrames?.TryGetValue(edits[i], out ids);
+                    var nativeFrames = tile.IsExistAnimation ? tile.tileAnimDatas : null;
+                    bool mapped = ids != null && atlas.ChangingSceneCells.Contains(edits[i]) && nativeFrames?.Length == ids.Length;
+                    // A repeated classic frame is the resting artwork. Keep the game's frames when
+                    // the table cannot represent the cell changing, including instantaneous cues.
+                    bool nativeScene = ids != null && !mapped && nativeFrames != null;
+                    if (mapped)
                     {
-                        frames = tile.tileAnimDatas;
+                        frames = nativeFrames;
                         tile.tileAnimDatas = Scene(frames, ids);
                         scripted = false;
                         scenes++;
                     }
-                    else if (tile.IsExistAnimation && !scripted)
+                    else if (!nativeScene && !scripted && nativeFrames != null)
                     {
-                        frames = tile.tileAnimDatas;
-                        if (frames != null) tile.tileAnimDatas = Still(frames, snesId);
+                        frames = nativeFrames;
+                        tile.tileAnimDatas = Still(frames, snesId);
                     }
                     tile.tileId = snesId;
-                    var entry = new Redirected(tile, nativeId, snesId, frames, edits[i], tiles.Pointer);
+                    var entry = new Redirected(tile, nativeId, snesId, frames, edits[i], tiles, nativeScene, mapped ? ids : null)
+                    {
+                        ReplacementFrames = frames != null ? tile.tileAnimDatas : null,
+                        StillFrames = frames != null && !mapped,
+                    };
                     redirected.Add(entry);
-                    if (scripted) played.Add(entry);
+                    if (scripted || nativeScene) played.Add(entry);
                 }
                 if (undone)
                     foreach (int id in redirectedMeshes.Keys)
@@ -563,8 +582,7 @@ namespace BattleOptions
             int cells = redirected.RemoveAll(entry =>
             {
                 if (entry.Data != data) return false;
-                if (entry.Tile.TileId == entry.SnesId) entry.Tile.tileId = entry.NativeId;
-                if (entry.Frames != null) entry.Tile.tileAnimDatas = entry.Frames;
+                RestoreCell(entry);
                 return true;
             });
             redirectedLayerData.Remove(data);
@@ -630,8 +648,17 @@ namespace BattleOptions
         // permitted to play (FieldTileAnimRegionEntity: canAnimation, its clock runs) with its tile id left as
         // it was, the frames drawn from its own animation (Narshe's inn door, user's Deck 2026-12-04: the SNES
         // door stayed shut when the PR's opened).
-        static bool Started(Redirected entry) =>
-            entry.Tile.TileId != entry.SnesId || entry.Tile.canAnimation || entry.Tile.elapsedMilliSecond > 0f;
+        static bool Started(Redirected entry)
+        {
+            var tile = entry.Tile;
+            if (tile.TileId != entry.SnesId) return true;
+            if (!tile.canAnimation && tile.elapsedMilliSecond <= 0f) return false;
+            if (!entry.NativeScene) return true;
+            var frames = tile.tileAnimDatas;
+            if (frames == null || frames.Length == 0 || frames[0] == null) return false;
+            int current = tile.GetCurrentTileId(tile.elapsedMilliSecond);
+            return current != entry.SnesId && current != frames[0].tileid;
+        }
 
         static bool Watch()
         {
@@ -673,10 +700,10 @@ namespace BattleOptions
                 var entry = played[n];
                 if (!starting.Contains(entry.Cell)) continue;
                 played.RemoveAt(n);
-                if (doors.Contains(entry.Cell) && OpenDoor(entry, out var frames, out bool exposesBacking))
+                if (!entry.NativeScene && doors.Contains(entry.Cell) && OpenDoor(entry, out var frames, out bool exposesBacking))
                 {
                     int at = redirected.IndexOf(entry);
-                    if (at >= 0) redirected[at] = entry with { Frames = entry.Tile.tileAnimDatas };
+                    if (at >= 0) redirected[at] = entry with { Frames = entry.Tile.tileAnimDatas, ReplacementFrames = frames };
                     entry.Tile.tileAnimDatas = frames;
                     if (!doorAnimations.TryGetValue(entry.Cell, out var animations))
                         doorAnimations[entry.Cell] = animations = new List<Redirected>();
@@ -704,13 +731,63 @@ namespace BattleOptions
                         doorBackings.Add(new DoorBacking(entry, doorAnimations[entry.Cell]));
                     continue;
                 }
-                if (entry.Tile.TileId == entry.SnesId) entry.Tile.tileId = entry.NativeId;
-                if (entry.Frames != null) entry.Tile.tileAnimDatas = entry.Frames;
+                RestoreCell(entry);
                 redirected.RemoveAt(n);
             }
             Kit.Info($"[snes tiles] map {mapId}: an event plays the tile of {starting.Count} cells; {started} are the PR's from here on" +
                      (doors.Count > 0 ? $", {doors.Count} door cells open in SNES pictures ({drawn} drawn)" : ""));
             return true;
+        }
+
+        // Some scripts replace a tile directly, including mods that write a new UV-data object.
+        // Look for those writes independently of the trigger flags, with bounded work per frame.
+        static bool WatchWrites()
+        {
+            bool changed = false;
+            int end = Math.Min(redirected.Count, writeCheckIndex + WriteChecksPerFrame);
+            for (int i = writeCheckIndex; i < end; i++)
+            {
+                var entry = redirected[i];
+                var current = entry.Tiles[entry.Cell];
+                if (current?.Pointer == entry.Tile.Pointer)
+                {
+                    int id = current.TileId;
+                    if (id != entry.SnesId && id == entry.NativeId && doorBackings.Count > 0 &&
+                        doorBackings.Exists(backing => backing.Entry == entry)) continue;
+                    bool known = id == entry.SnesId || (entry.SceneIds != null && Array.IndexOf(entry.SceneIds, id) >= 0);
+                    // Some regions mark their tiles as triggered only after the mesh is set up.
+                    bool lateTrigger = entry.StillFrames && current.isTrigger &&
+                                       (current.canAnimation || current.elapsedMilliSecond > 0f);
+                    if (known && (entry.ReplacementFrames == null ||
+                                  current.tileAnimDatas?.Pointer == entry.ReplacementFrames.Pointer) && !lateTrigger) continue;
+                }
+                changed |= held.Add(entry.Cell);
+            }
+            writeCheckIndex = end >= redirected.Count ? 0 : end;
+            if (!changed) return false;
+            doorBackings.RemoveAll(backing => held.Contains(backing.Entry.Cell));
+            played.RemoveAll(entry => held.Contains(entry.Cell));
+            redirected.RemoveAll(entry =>
+            {
+                if (!held.Contains(entry.Cell)) return false;
+                RestoreCell(entry);
+                return true;
+            });
+            return true;
+        }
+
+        static void RestoreCell(Redirected entry)
+        {
+            var tile = entry.Tile;
+            int id = tile.TileId;
+            if (id == entry.SnesId) tile.tileId = entry.NativeId;
+            if (entry.ReplacementFrames == null || tile.tileAnimDatas?.Pointer != entry.ReplacementFrames.Pointer) return;
+            if (id != entry.SnesId && entry.SceneIds != null)
+            {
+                int frame = Array.IndexOf(entry.SceneIds, id);
+                if (frame >= 0 && entry.Frames[frame] != null) tile.tileId = entry.Frames[frame].tileid;
+            }
+            tile.tileAnimDatas = entry.Frames;
         }
 
         // The closed SNES door may be drawn entirely on a layer below its animation. Show the
@@ -878,12 +955,9 @@ namespace BattleOptions
         {
             RestoreStepDepth();
             if (redirectedMeshes.Count == 0) return;
-            foreach (var (tile, nativeId, snesId, frames, _, _) in redirected)
-            {
-                if (tile.TileId == snesId) tile.tileId = nativeId;
-                if (frames != null) tile.tileAnimDatas = frames;
-            }
+            foreach (var entry in redirected) RestoreCell(entry);
             redirected.Clear();
+            writeCheckIndex = 0;
             played.Clear();
             doorBackings.Clear();
             stills.Clear();
