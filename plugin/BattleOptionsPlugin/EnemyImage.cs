@@ -14,6 +14,7 @@ namespace BattleOptions
     sealed class EnemyImage : Feature
     {
         const float Slide = 8f;
+        const float MaxSlide = 24f;
         const float Behind = 0.01f;
         const float FlashInterval = 4f / 60f;
 
@@ -40,7 +41,10 @@ namespace BattleOptions
             {
                 var t = Source.transform;
                 var copy = Renderer.transform;
-                copy.localPosition = t.localPosition + new Vector3(-Slide, 0f, Behind);
+                // Keep roughly half a sprite visible beside larger monsters, as on party sprites.
+                float halfWidth = source.sharedMesh.bounds.extents.x * Mathf.Abs(t.localScale.x);
+                float offset = Mathf.Clamp(halfWidth, Slide, MaxSlide);
+                copy.localPosition = t.localPosition + new Vector3(-offset, 0f, Behind);
                 copy.localRotation = t.localRotation;
                 copy.localScale = t.localScale;
                 Renderer.gameObject.layer = Source.gameObject.layer;
