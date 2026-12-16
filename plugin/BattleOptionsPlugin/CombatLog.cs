@@ -1,9 +1,5 @@
 using System;
-using System.Collections.Generic;
-using System.Text.RegularExpressions;
-using HarmonyLib;
-using Last.Battle;
-using Last.Systems;
+using System.Linq;
 using PrKit;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -11,12 +7,9 @@ using UnityEngine.UI;
 
 namespace BattleOptions
 {
-    sealed class CombatLog : Feature
+    sealed partial class CombatLog : Feature
     {
-        const int Capacity = 120;
-        const int PageSize = 6;
-        static readonly List<string> entries = new List<string>(Capacity);
-        static readonly Regex markup = new Regex("<[^>]*>");
+        const int PageSize = 8;
         static bool open, stickHeld;
         static int page, revision, drawnRevision = -1;
         static GameObject panel, source;
@@ -27,88 +20,12 @@ namespace BattleOptions
         static bool styleDirty;
         static Sprite themedFrame;
         static int colorKey = -1;
-        static int lastMessageFrame = -1;
-        static string lastMessage;
-        internal static bool Available { get; private set; }
-        static bool CaptureEnabled => Settings.CombatLog?.Value == true;
-
-        public override void Apply(Harmony harmony)
-        {
-            bool messages = false;
-            var signature = new[] { typeof(string), typeof(bool) };
-            foreach (var path in new[] { "Last.UI.KeyInput.", "Last.UI.Touch." })
-            {
-                var controller = AccessTools.TypeByName(path + "BattleCommandMessageController");
-                if (controller == null) continue;
-                foreach (var name in new[] { "SetMessage", "SetCommandMessage", "SetSystemMessage" })
-                {
-                    var method = controller.GetMethod(name, signature);
-                    if (method != null)
-                        messages |= Hooks.Patch(harmony, method, typeof(CombatLog), postfix: nameof(Message_Postfix));
-                }
-            }
-            Available = DamagePopups.Observe(harmony, OnDamage).Success || messages;
-            BattleLifecycle.Entered += _ => Reset();
-            BattleLifecycle.Exited += outcome =>
-            {
-                if (entries.Count != 0 && outcome != BattleEndJugment.ResultType.None) Append(outcome.ToString());
-                Close();
-            };
-            Settings.CombatLog.SettingChanged += (_, __) => Reset();
-        }
-
-        static void Reset()
-        {
-            Close();
-            entries.Clear();
-            revision++;
-            lastMessageFrame = -1;
-        }
-
-        static void Append(string line)
-        {
-            if (entries.Count == Capacity) entries.RemoveAt(0);
-            entries.Add(line);
-            revision++;
-        }
-
-        static string Plain(string text) => string.IsNullOrWhiteSpace(text)
-            ? "" : markup.Replace(text, "").Replace('\r', ' ').Replace('\n', ' ').Trim();
-
-        public static void Message_Postfix(string __0)
-        {
-            if (!CaptureEnabled || BattleLifecycle.Current == null) return;
-            string message = Plain(__0);
-            if (message.Length == 0 || (lastMessageFrame == Time.frameCount && lastMessage == message)) return;
-            lastMessageFrame = Time.frameCount;
-            lastMessage = message;
-            Append(message);
-        }
-
-        static void OnDamage(DamagePopup popup)
-        {
-            if (!CaptureEnabled || BattleLifecycle.Current == null || popup.Target == null) return;
-            var enemy = popup.Target.TryCast<BattleEnemyData>();
-            var key = enemy == null ? null : (enemy.MonsterMaster ?? enemy.GetMonster())?.MesIdName;
-            string name = Plain(key == null ? popup.Target.GetOwnedCharacterData()?.Name : GameText.Get(key));
-            if (name.Length == 0) return;
-            var hit = popup.SourceHit;
-            string pool = popup.Kind == DamagePopupKind.HpOrUnknown ? "HP" : "MP";
-            string detail = popup.IsMiss ? "Miss"
-                : hit == HitType.Zero ? "No effect"
-#if FF5_BUILD || FF6_BUILD
-                : (hit == HitType.HpAbs || hit == HitType.MpAbs) ? $"Absorbed {popup.Value} {pool}"
-#endif
-                : popup.IsRecovery ? $"Recovered {popup.Value} {pool}"
-                : $"{popup.Value} {pool} damage" + (hit == HitType.Critical ? " (critical)" : "");
-            Append($"{name}    {detail}");
-        }
-
         public override void Update()
         {
             if (!CaptureEnabled) { Close(); return; }
             try
             {
+                if (Time.frameCount % 6 == 0) CaptureConditions();
                 var keyboard = Keyboard.current;
                 var pad = Gamepad.current;
                 if (keyboard?.lKey.wasPressedThisFrame == true || pad?.rightStickButton.wasPressedThisFrame == true)
@@ -122,11 +39,14 @@ namespace BattleOptions
                 if (panel == null || source != menu || rect.parent != parent) Create(menu, parent);
 
                 float stick = pad?.rightStick.ReadValue().y ?? 0f;
-                bool older = keyboard?.pageUpKey.wasPressedThisFrame == true || (!stickHeld && stick > 0.65f);
-                bool newer = keyboard?.pageDownKey.wasPressedThisFrame == true || (!stickHeld && stick < -0.65f);
+                float wheel = Mouse.current?.scroll.ReadValue().y ?? 0f;
+                bool older = wheel > 0f || keyboard?.pageUpKey.wasPressedThisFrame == true || (!stickHeld && stick > 0.65f);
+                bool newer = wheel < 0f || keyboard?.pageDownKey.wasPressedThisFrame == true || (!stickHeld && stick < -0.65f);
                 if (Math.Abs(stick) > 0.65f) stickHeld = true;
                 else if (Math.Abs(stick) < 0.3f) stickHeld = false;
-                if (older || newer) Move(older ? 1 : -1);
+                if (keyboard?.homeKey.wasPressedThisFrame == true) Move(LastPage);
+                else if (keyboard?.endKey.wasPressedThisFrame == true) Move(-LastPage);
+                else if (older || newer) Move(older ? 1 : -1);
                 Paint();
             }
             catch (Exception e)
@@ -165,8 +85,8 @@ namespace BattleOptions
             panel = new GameObject("BattleOptions Combat Log") { layer = parent.gameObject.layer };
             rect = panel.AddComponent<RectTransform>();
             rect.SetParent(parent, false);
-            rect.anchorMin = new Vector2(0.16f, 0.43f);
-            rect.anchorMax = new Vector2(0.84f, 0.91f);
+            rect.anchorMin = new Vector2(0.10f, 0.35f);
+            rect.anchorMax = new Vector2(0.90f, 0.94f);
             rect.offsetMin = rect.offsetMax = Vector2.zero;
             panel.AddComponent<LayoutElement>().ignoreLayout = true;
             var backingRect = EnemyAtb.Part(rect, "Backing", new Color(0.03f, 0.04f, 0.10f), out backing);
@@ -176,7 +96,8 @@ namespace BattleOptions
             EnemyAtb.Part(rect, "Frame", Color.clear, out frame);
             title = Label("Title", 0.81f, 0.95f, TextAnchor.MiddleLeft);
             body = Label("Entries", 0.19f, 0.78f, TextAnchor.UpperLeft);
-            body.lineSpacing = 1.2f;
+            body.lineSpacing = 1.12f;
+            body.supportRichText = true;
             footer = Label("Controls", 0.04f, 0.16f, TextAnchor.MiddleLeft);
             fontSource = null;
             styleDirty = true;
@@ -224,9 +145,13 @@ namespace BattleOptions
             if (drawnRevision == revision) return;
             drawnRevision = revision;
             title.text = "Combat Log";
+            page = Math.Min(page, LastPage);
             int end = Math.Max(0, entries.Count - page * PageSize);
             int start = Math.Max(0, end - PageSize);
-            body.text = end == 0 ? "No combat entries yet." : string.Join("\n", entries.GetRange(start, end - start));
+            int header = start;
+            while (header > 0 && entries[header].Nested) header--;
+            string context = header < start ? entries[header].Styled + "\n" : "";
+            body.text = end == 0 ? "" : context + string.Join("\n", entries.GetRange(start, end - start).Select(e => e.Styled));
             footer.text = $"{LastPage + 1 - page}/{LastPage + 1}    PgUp/PgDn or right stick    ·    L or R3 to close";
         }
 
@@ -291,7 +216,7 @@ namespace BattleOptions
             if (action == "newer") Move(-1);
             return $"combat log: entries {entries.Count}; open {open}; drawn {panel != null && panel.activeInHierarchy}; " +
                 $"page {page + 1}/{LastPage + 1}; style {Settings.InterfaceStyle.Value}; font {(body != null ? body.font?.name : null)}; " +
-                $"frame {(themedFrame != null ? "themed" : "default")}; latest {string.Join(" | ", entries.GetRange(Math.Max(0, entries.Count - 6), Math.Min(entries.Count, 6)))}";
+                $"frame {(themedFrame != null ? "themed" : "default")}; latest {string.Join(" | ", entries.GetRange(Math.Max(0, entries.Count - 10), Math.Min(entries.Count, 10)).Select(e => e.Plain))}";
         }
     }
 }
