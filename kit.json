@@ -1,6 +1,6 @@
 {
   "url": "https://github.com/thomasjteachey/ffpr-kit.git",
   "path": "pr/plugin/PrKit",
-  "commit": "6d09fabdebed975362ce213c799414e82253cbcb",
-  "subject": "Port the FFVI hungry chest feeding rule from ROM events (#64)"
+  "commit": "a920b4584f01c6cd0682606ca730931baa28137b",
+  "subject": "Land this week's open kit PRs together (#66, #68-#74, #76, #77) (#78)"
 }
