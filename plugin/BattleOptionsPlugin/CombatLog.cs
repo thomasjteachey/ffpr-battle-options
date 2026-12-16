@@ -235,6 +235,7 @@ namespace BattleOptions
                 styleDirty = false;
             }
 
+            // Only the face comes from the game's own labels (the first sizeable one), never the size.
             if (fontSource == null || fontSource.font == null)
             {
                 foreach (var label in source.GetComponentsInChildren<Text>(true))
@@ -312,10 +313,26 @@ namespace BattleOptions
             scrollbar.SetValueWithoutNotify(shownThumb = ScrollLimit > 0 ? 1 - scroll / ScrollLimit : 0);
         }
 
+        // Text sizes are fixed shares of the canvas the log is drawn on, never read from the game's labels: those
+        // differ by game and by which battle window is up. 32 units on a 1080-unit canvas is the base.
+        const float BaseShare = 32f / 1080f;
+
+        static int BaseSize()
+        {
+            float height = CanvasHeight();
+            return Mathf.RoundToInt((height > 0 ? height : 1080f) * BaseShare);
+        }
+
+        static float CanvasHeight()
+        {
+            var canvas = panel != null ? panel.GetComponentInParent<Canvas>()?.rootCanvas : null;
+            return canvas != null ? canvas.GetComponent<RectTransform>()?.rect.height ?? 0f : 0f;
+        }
+
         static void SetFont(Text label, float size)
         {
             if (fontSource == null) return;
-            int pixels = Math.Max(12, (int)(fontSource.fontSize * size));
+            int pixels = Math.Max(12, Mathf.RoundToInt(BaseSize() * size));
             if (label.font != fontSource.font) label.font = fontSource.font;
             if (label.fontStyle != fontSource.fontStyle) label.fontStyle = fontSource.fontStyle;
             if (label.material != fontSource.material) label.material = fontSource.material;
@@ -372,7 +389,8 @@ namespace BattleOptions
             if (action == "oldest") Seek(0);
             if (action == "newest") Seek(ScrollLimit);
             return $"combat log: entries {entries.Count}; open {open}; drawn {panel != null && panel.activeInHierarchy}; " +
-                $"visible {position?.text}; offset {scroll:F1}/{ScrollLimit:F1}; thumb {shownThumb:F2}; style {Settings.InterfaceStyle.Value}; font {fontSource?.font?.name}; " +
+                $"visible {position?.text}; offset {scroll:F1}/{ScrollLimit:F1}; thumb {shownThumb:F2}; style {Settings.InterfaceStyle.Value}; font {fontSource?.font?.name} " +
+                $"{(rows.Count > 0 ? rows[0].fontSize : 0)}/{title?.fontSize ?? 0}/{footer?.fontSize ?? 0} on canvas {CanvasHeight():0}; " +
                 $"frame {(themedFrame != null ? "themed" : "default")}; latest {string.Join(" | ", entries.GetRange(Math.Max(0, entries.Count - 10), Math.Min(entries.Count, 10)).Select(e => e.Plain))}";
         }
     }
