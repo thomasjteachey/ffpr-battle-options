@@ -234,6 +234,13 @@ namespace BattleOptions
                     player.BraveBladeReliefCount = bladeWins;
                     return $"escapes {escapes}; blade escapes {bladeEscapes}; blade wins {bladeWins}";
                 }
+#elif FF6_BUILD
+                if (args.Length == 2 && args[0] == "gearcounters" && int.TryParse(args[1], out int shieldWins) &&
+                    Last.Interpreter.DataStorage.Instance is { } storage)
+                {
+                    storage.Set(Last.Interpreter.DataStorage.Category.kScenarioVariable, 9, shieldWins);
+                    return $"shield wins {shieldWins}";
+                }
 #endif
                 if (args.Length >= 1 && args[0] == "flashes") return $"Extra Options {Plugin.Version}: " + PrKit.FlashLimiter.Report();
                 if (args.Length == 2 && args[0] == "fontstep" && args[1] is "left" or "right")
