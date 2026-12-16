@@ -4,6 +4,7 @@ using System.IO;
 using System.Threading.Tasks;
 using HarmonyLib;
 using Il2CppInterop.Runtime.InteropTypes.Arrays;
+using Last.Entity.Field;
 using PrKit;
 using UnityEngine;
 using Object = UnityEngine.Object;
@@ -82,6 +83,39 @@ namespace BattleOptions
         static bool enabled, dirty, showPr;
         static string status = "not loaded";
         static int mapId = -1;
+        static Transform stepVisual;
+        static float nativeStepZ, appliedStepZ;
+
+        // FFVI lowers sprite priority before stepping into cover and raises it after leaving.
+        // Pixel Remaster switches the entity's floor at arrival. Move only the body/head
+        // renderers to the deeper floor during the step, leaving the entity's position alone.
+        internal static void ApplyStepDepth(FieldPlayer player)
+        {
+            if (!enabled || mapId <= 2 || redirectedMeshes.Count == 0 || !Game.Is(PrGame.FF6) ||
+                player.moveTime <= 0 || (int)player.moveState is not (0 or 1))
+                return;
+            float depth = player.destPos.z - player.transform.localPosition.z;
+            if (depth <= 0) return;
+            var visual = player.SpriteRenderer?.transform.parent;
+            if (visual == null || visual == player.transform) return;
+            var position = visual.position;
+            nativeStepZ = visual.localPosition.z;
+            position.z += depth;
+            visual.position = position;
+            appliedStepZ = visual.localPosition.z;
+            stepVisual = visual;
+        }
+
+        internal static void RestoreStepDepth()
+        {
+            var visual = stepVisual;
+            stepVisual = null;
+            if (visual == null) return;
+            var position = visual.localPosition;
+            if (!Mathf.Approximately(position.z, appliedStepZ)) return;
+            position.z = nativeStepZ;
+            visual.localPosition = position;
+        }
 
         // The row is offered when the table is installed with its tile art (both come with the mod;
         // no ROM is ever read).
@@ -801,6 +835,7 @@ namespace BattleOptions
 
         static void RestoreCells()
         {
+            RestoreStepDepth();
             if (redirectedMeshes.Count == 0) return;
             foreach (var (tile, nativeId, snesId, frames, _, _) in redirected)
             {
