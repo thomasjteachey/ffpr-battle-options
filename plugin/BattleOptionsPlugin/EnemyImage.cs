@@ -1,3 +1,4 @@
+#if FF6_BUILD
 using System;
 using System.Collections.Generic;
 using Last.Battle;
@@ -20,7 +21,7 @@ namespace BattleOptions
         {
             internal readonly MeshRenderer Source, Renderer;
             internal readonly MeshFilter Filter;
-            internal float Time;
+            internal float Elapsed;
             internal bool Visible = true;
             internal int Frame;
 
@@ -48,14 +49,14 @@ namespace BattleOptions
                 Renderer.renderingLayerMask = Source.renderingLayerMask;
                 if (Filter.sharedMesh != source.sharedMesh) Filter.sharedMesh = source.sharedMesh;
                 if (Renderer.sharedMaterial != Source.sharedMaterial) Renderer.sharedMaterial = Source.sharedMaterial;
-                Time += UnityEngine.Time.deltaTime;
-                if (Time >= FlashInterval)
+                Elapsed += Time.deltaTime;
+                if (Elapsed >= FlashInterval)
                 {
-                    Time -= FlashInterval;
+                    Elapsed -= FlashInterval;
                     Visible = !Visible;
                 }
                 Renderer.enabled = Visible;
-                Frame = UnityEngine.Time.frameCount;
+                Frame = Time.frameCount;
             }
         }
 
@@ -67,12 +68,14 @@ namespace BattleOptions
             try
             {
                 var battle = BattleLifecycle.Current;
-                if (Settings.EnemyGlow.Value && battle?.EventCommand != null)
-                    foreach (var enemy in battle.GetEnemyUnits())
+                var events = battle?.EventCommand;
+                var enemies = Settings.EnemyGlow.Value && events != null ? battle.GetEnemyUnits() : null;
+                if (enemies != null)
+                    foreach (var enemy in enemies)
                     {
                         if (enemy?.BattleUnitDataInfo?.Parameter?.CurrentHP > 0 &&
                             !EnemyAtb.Gone(enemy, battle.BattleConditionController) && HasImage(enemy))
-                            Show(enemy.UniqueId, battle.EventCommand.GetEnemyEntity(enemy.UniqueId));
+                            Show(enemy.UniqueId, events.GetEnemyEntity(enemy.UniqueId));
                     }
                 foreach (var item in images)
                     if (item.Value.Frame != Time.frameCount) expired.Add(item.Key);
@@ -113,7 +116,8 @@ namespace BattleOptions
 
         static void Remove(int id)
         {
-            if (images[id].Renderer is { } renderer && renderer != null) Object.Destroy(renderer.gameObject);
+            var renderer = images[id].Renderer;
+            if (renderer != null) Object.Destroy(renderer.gameObject);
             images.Remove(id);
         }
 
@@ -127,3 +131,4 @@ namespace BattleOptions
         }
     }
 }
+#endif
