@@ -58,10 +58,12 @@ namespace PrKit
 
         public static void ScaleSnesRate(ref int __result)
         {
-            if (__result > 0) __result = Math.Max(1, (int)Math.Round(__result * Rate));
+            float rate = Rate;
+            if (rate == 0f) __result = 0;
+            else if (__result > 0) __result = Math.Max(1, (int)Math.Round(__result * rate));
         }
 
-        public static void BeforeStep(FootMonitoring __instance, out (EncounterLot Lot, int Original, int Scaled) __state)
+        public static void BeforeStep(FootMonitoring __instance, out (EncounterLot Lot, int Original, int Scaled, bool Disabled) __state)
         {
             __state = default;
             float rate = Rate;
@@ -71,24 +73,31 @@ namespace PrKit
                 var lot = (encounterMonitor.GetValue(__instance) as Il2CppInterop.Runtime.InteropTypes.Il2CppObjectBase)
                     ?.TryCast<EncounterLot>();
                 if (lot == null || !lot.Enable || lot.IsReady()) return;
+                if (rate == 0f)
+                {
+                    lot.SetEnable(false);
+                    __state = (lot, 0, 0, true);
+                    return;
+                }
                 int original = lot.GetSubtractSteps();
                 if (original <= 0) return;
                 int scaled = Math.Max(1, (int)Math.Round(original / rate));
                 lot.SetRestoreData(lot.GetMoveCount(), scaled);
-                __state = (lot, original, scaled);
+                __state = (lot, original, scaled, false);
             }
             catch (Exception e) { Hooks.WarnOnce("random encounter frequency", e); }
         }
 
-        public static void AfterStep((EncounterLot Lot, int Original, int Scaled) __state)
+        public static void AfterStep((EncounterLot Lot, int Original, int Scaled, bool Disabled) __state)
         {
             // Keep the progress made by the game's single step and any new threshold it
             // generated. The save always sees the game's unscaled threshold.
-            var (lot, original, scaled) = __state;
+            var (lot, original, scaled, disabled) = __state;
             if (lot == null) return;
             try
             {
-                if (lot.GetSubtractSteps() == scaled) lot.SetRestoreData(lot.GetMoveCount(), original);
+                if (disabled) lot.SetEnable(true);
+                else if (lot.GetSubtractSteps() == scaled) lot.SetRestoreData(lot.GetMoveCount(), original);
             }
             catch (Exception e) { Hooks.WarnOnce("restore encounter threshold", e); }
         }

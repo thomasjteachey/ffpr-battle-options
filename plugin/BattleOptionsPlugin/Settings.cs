@@ -50,7 +50,7 @@ namespace BattleOptions
             CombatLog = cfg.Bind("Settings", "CombatLog", false,
                 "Record combat messages and results. Open or close with L or click the right stick. Available in battle and in the field menu after battle.");
             EncounterFrequency = cfg.Bind("Settings", "EncounterFrequency", 1f,
-                "Random encounter pacing: 0.25, 0.5, 1 or 2. Respects the game's and supported ports' encounter-off settings.");
+                "Random encounter pacing: 0, 0.25, 0.5, 1 or 2. At 0, random battles are off.");
             EnemyHp = cfg.Bind("Settings", "EnemyHp", false,
                 "Each enemy's HP is shown under it. Config menu: Enemy HP.");
             EnemyMp = cfg.Bind("Settings", "EnemyMp", false,
@@ -222,13 +222,13 @@ namespace BattleOptions
         internal const string CombatLogName = "Combat Log";
         internal const string CombatLogHelp = "Record combat messages and results. Press L or click the right stick in battle or in the field menu.";
         internal const string EncounterFrequencyName = "Encounter Frequency";
-        internal const string EncounterFrequencyHelp = "Adjust the pace of random battles. The game's encounter toggle still applies.";
-        internal static readonly string[] EncounterChoices = { "0.25x", "0.5x", "1x", "2x" };
-        internal static readonly float[] EncounterRates = { 0.25f, 0.5f, 1f, 2f };
+        internal const string EncounterFrequencyHelp = "Adjust the pace of random battles. At 0x, event battles still happen.";
+        internal static readonly string[] EncounterChoices = { "0x", "0.25x", "0.5x", "1x", "2x" };
+        internal static readonly float[] EncounterRates = { 0f, 0.25f, 0.5f, 1f, 2f };
         internal static int EncounterIndex(float rate)
         {
             int index = Array.IndexOf(EncounterRates, rate);
-            return index >= 0 ? index : 2;
+            return index >= 0 ? index : Array.IndexOf(EncounterRates, 1f);
         }
 
         internal static readonly float[] BattleSpeedValues = { 1f, 1.5f, 2f, 4f };
