@@ -197,7 +197,7 @@ namespace BattleOptions
             if (panel != null) UnityEngine.Object.Destroy(panel);
             foreach (var pointer in ownSized) RetroMenuFonts.OwnSized.Remove(pointer);
             ownSized.Clear();
-            menuSize = 0;
+            menuShrink = 1f; menuShrinkFrame = -100;
             finger = null;
             fingerAnchor = null;
             source = menu;
@@ -294,26 +294,19 @@ namespace BattleOptions
             ownSized.Add(label.Pointer);
         }
 
-        // The size the menu's text is drawn at: a menu label in a pixel face is size 32 but best fit draws it
-        // smaller to fit its box (a long name more), so the largest size drawn among labels of the copied label's size.
-        static int menuSize;
-        static int menuSizeFrame = -100;
+        // How much the menu shrinks its own text: a menu label in a pixel face (the SNES fonts) is size 32, but best
+        // fit draws it smaller to fit its box. Read from the label the face is copied from; 1 when nothing shrinks.
+        static float menuShrink = 1f;
+        static int menuShrinkFrame = -100;
 
-        static int DrawnMenuSize()
+        static float MenuShrink()
         {
-            if (source == null || fontSource == null) return 0;
-            if (Time.frameCount - menuSizeFrame < 30 && menuSize > 0) return menuSize;
-            menuSizeFrame = Time.frameCount;
-            int best = 0;
-            foreach (var label in source.GetComponentsInChildren<Text>())
-            {
-                if (label == null || label.font == null || label.fontSize != fontSource.fontSize || string.IsNullOrWhiteSpace(label.text)) continue;
-                int drawn = label.resizeTextForBestFit ? label.cachedTextGenerator?.fontSizeUsedForBestFit ?? 0 : label.fontSize;
-                if (drawn <= 0 || drawn > label.fontSize) drawn = label.fontSize;
-                best = Math.Max(best, drawn);
-            }
-            if (best > 0) menuSize = best;
-            return menuSize > 0 ? menuSize : fontSource?.fontSize ?? 0;
+            if (fontSource == null || fontSource.fontSize <= 0) return 1f;
+            if (Time.frameCount - menuShrinkFrame < 30) return menuShrink;
+            menuShrinkFrame = Time.frameCount;
+            int drawn = fontSource.resizeTextForBestFit ? fontSource.cachedTextGenerator?.fontSizeUsedForBestFit ?? 0 : fontSource.fontSize;
+            if (drawn > 0) menuShrink = Mathf.Clamp((float)drawn / fontSource.fontSize, 0.5f, 1f);
+            return menuShrink;
         }
 
         static void PrepareLayout()
@@ -330,7 +323,7 @@ namespace BattleOptions
                 styleDirty = false;
             }
 
-            // The face comes from the game's own labels (the first sizeable one); the size only caps ours (TextSize).
+            // The face comes from the game's own labels (the first sizeable one); only its best-fit shrink scales ours (TextSize).
             if (fontSource == null || fontSource.font == null)
             {
                 foreach (var label in source.GetComponentsInChildren<Text>(true))
@@ -439,6 +432,13 @@ namespace BattleOptions
             var line = new Vector3(viewport.rect.xMin - FingerGap - half,
                 viewport.rect.yMax + row.anchoredPosition.y - LineHeight * 0.5f, 0);
             fingerAnchor.position = viewport.TransformPoint(line);
+            // the cursor's image isn't centred on its object: move it so the image's centre is on the line
+            var image = finger.image?.rectTransform;
+            if (image != null)
+            {
+                Vector3 shown = image.TransformPoint(image.rect.center), wanted = viewport.TransformPoint(line);
+                fingerAnchor.position += new Vector3(wanted.x - shown.x, wanted.y - shown.y, 0);
+            }
         }
 
         const float FingerGap = 6f;
@@ -453,13 +453,9 @@ namespace BattleOptions
             return Mathf.RoundToInt((height > 0 ? height : 1080f) * BaseShare);
         }
 
-        // The base, or the menu's own drawn size when that is smaller: a pixel face (the SNES fonts) draws the
-        // menu smaller than its label size, and the log's text shouldn't stand out bigger than the menu's.
-        static int TextSize()
-        {
-            int menu = DrawnMenuSize();
-            return menu > 0 ? Math.Min(BaseSize(), menu) : BaseSize();
-        }
+        // The base, shrunk as much as the menu shrinks its own text, so the log's text never stands out bigger
+        // than the menu's in a pixel face.
+        static float TextSize() => BaseSize() * MenuShrink();
 
         static float CanvasHeight()
         {
@@ -575,7 +571,7 @@ namespace BattleOptions
                 if (cursor != null && cursor.gameObject.activeInHierarchy && cursor.IsFocus) grey++;
             return $"combat log: entries {entries.Count}; open {open}; drawn {panel != null && panel.activeInHierarchy}; " +
                 $"visible {position?.text}; finger {fingerState}; greyed {greyed.Count}; grey cursors {grey}; offset {scroll:F1}/{ScrollLimit:F1}; thumb {shownThumb:F2}; style {Settings.InterfaceStyle.Value}; font {fontSource?.font?.name} " +
-                $"{(rows.Count > 0 ? rows[0].fontSize : 0)}/{title?.fontSize ?? 0} (base {BaseSize()}, menu drawn {DrawnMenuSize()}) on canvas {CanvasHeight():0}; " +
+                $"{(rows.Count > 0 ? rows[0].fontSize : 0)}/{title?.fontSize ?? 0} (base {BaseSize()}, menu shrink {MenuShrink():0.00}) on canvas {CanvasHeight():0}; " +
                 $"frame {(themedFrame != null ? "themed" : "default")}; latest {string.Join(" | ", entries.GetRange(Math.Max(0, entries.Count - 10), Math.Min(entries.Count, 10)).Select(e => e.Plain))}";
         }
     }
