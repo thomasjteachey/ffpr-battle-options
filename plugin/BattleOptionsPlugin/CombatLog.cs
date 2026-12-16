@@ -21,7 +21,7 @@ namespace BattleOptions
         static int page, revision, drawnRevision = -1;
         static GameObject panel, source;
         static RectTransform rect;
-        static Image back, frame;
+        static Image backing, back, frame;
         static Text title, body, footer;
         static Text fontSource;
         static bool styleDirty;
@@ -165,14 +165,18 @@ namespace BattleOptions
             panel = new GameObject("BattleOptions Combat Log") { layer = parent.gameObject.layer };
             rect = panel.AddComponent<RectTransform>();
             rect.SetParent(parent, false);
-            rect.anchorMin = new Vector2(0.10f, 0.41f);
-            rect.anchorMax = new Vector2(0.90f, 0.94f);
+            rect.anchorMin = new Vector2(0.16f, 0.43f);
+            rect.anchorMax = new Vector2(0.84f, 0.91f);
             rect.offsetMin = rect.offsetMax = Vector2.zero;
             panel.AddComponent<LayoutElement>().ignoreLayout = true;
+            var backingRect = EnemyAtb.Part(rect, "Backing", new Color(0.03f, 0.04f, 0.10f), out backing);
+            backingRect.offsetMin = new Vector2(4f, 4f);
+            backingRect.offsetMax = new Vector2(-4f, -4f);
             EnemyAtb.Part(rect, "Fill", Color.clear, out back);
             EnemyAtb.Part(rect, "Frame", Color.clear, out frame);
-            title = Label("Title", 0.81f, 0.96f, TextAnchor.MiddleLeft);
-            body = Label("Entries", 0.19f, 0.80f, TextAnchor.UpperLeft);
+            title = Label("Title", 0.81f, 0.95f, TextAnchor.MiddleLeft);
+            body = Label("Entries", 0.19f, 0.78f, TextAnchor.UpperLeft);
+            body.lineSpacing = 1.2f;
             footer = Label("Controls", 0.04f, 0.16f, TextAnchor.MiddleLeft);
             fontSource = null;
             styleDirty = true;
@@ -214,9 +218,9 @@ namespace BattleOptions
                     if (label.gameObject.activeInHierarchy && !string.IsNullOrWhiteSpace(label.text)) break;
                 }
             }
-            SetFont(title, 0.98f);
-            SetFont(body, 0.73f);
-            SetFont(footer, 0.63f);
+            SetFont(title, 1.28f);
+            SetFont(body, 1.13f);
+            SetFont(footer, 0.93f);
             if (drawnRevision == revision) return;
             drawnRevision = revision;
             title.text = "Combat Log";
@@ -241,6 +245,7 @@ namespace BattleOptions
 
         static void PanelFrame()
         {
+            backing.enabled = themedFrame == null;
             if (themedFrame != null)
             {
                 Skin(frame, themedFrame, Image.Type.Sliced, Color.white);

@@ -223,7 +223,7 @@ namespace BattleOptions
         internal const string CombatLogHelp = "Record combat messages and results. Press L or click the right stick in battle or in the field menu.";
         internal const string EncounterFrequencyName = "Encounter Frequency";
         internal const string EncounterFrequencyHelp = "Adjust the pace of random battles. The game's encounter toggle still applies.";
-        internal static readonly string[] EncounterChoices = { "¼x", "½x", "1x", "2x" };
+        internal static readonly string[] EncounterChoices = { "0.25x", "0.5x", "1x", "2x" };
         internal static readonly float[] EncounterRates = { 0.25f, 0.5f, 1f, 2f };
         internal static int EncounterIndex(float rate)
         {
