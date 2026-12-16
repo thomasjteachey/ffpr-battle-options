@@ -1,0 +1,7 @@
+{
+  "Map_30791_5#504": {
+    "bg2": false,
+    "scrolled_layers": ["BottomLayer", "UpperLayer"],
+    "why": "Zone Eater's falling ceiling is SNES BG2. In Pixel Remaster, the ceiling uses BottomLayer and UpperLayer. Keep both on the game's timed scroll and use SNES BG1 for the stationary cave."
+  }
+}
