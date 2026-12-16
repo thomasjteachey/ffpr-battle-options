@@ -432,16 +432,19 @@ namespace BattleOptions
             var line = new Vector3(viewport.rect.xMin - FingerGap - half,
                 viewport.rect.yMax + row.anchoredPosition.y - LineHeight * 0.5f, 0);
             fingerAnchor.position = viewport.TransformPoint(line);
-            // the cursor's image isn't centred on its object: move it so the image's centre is on the line
+            // the cursor's image isn't centred on its object: move it so the image's centre is on the line, then
+            // down by a fifth of its height (its lower part is shadow), where the game's own menus put the hand
             var image = finger.image?.rectTransform;
             if (image != null)
             {
                 Vector3 shown = image.TransformPoint(image.rect.center), wanted = viewport.TransformPoint(line);
-                fingerAnchor.position += new Vector3(wanted.x - shown.x, wanted.y - shown.y, 0);
+                float drop = image.TransformVector(new Vector3(0, image.rect.height * FingerDrop, 0)).y;
+                fingerAnchor.position += new Vector3(wanted.x - shown.x, wanted.y - shown.y - drop, 0);
             }
         }
 
         const float FingerGap = 6f;
+        const float FingerDrop = 0.2f;
 
         // Text sizes are fixed shares of the canvas the log is drawn on, never read from the game's labels: those
         // differ by game and by which battle window is up. 32 units on a 1080-unit canvas is the base.
