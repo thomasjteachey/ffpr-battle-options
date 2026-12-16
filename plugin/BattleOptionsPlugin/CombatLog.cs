@@ -1,53 +1,74 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using PrKit;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
+using MenuKey = Il2CppSystem.Input.Key;
 
 namespace BattleOptions
 {
     sealed partial class CombatLog : Feature
     {
-        const int PageSize = 8;
-        static bool open, stickHeld;
-        static int page, revision, drawnRevision = -1;
+        const float StickDeadZone = 0.35f;
+        static bool open, followLatest;
+        static int revision, drawnRevision = -1, firstEntry, measuredFirst;
+        static int menuDirection;
+        static float repeatAt;
+        static float scroll, viewHeight, measuredWidth, shownThumb;
+        static readonly List<float> rowOffsets = new() { 0 };
+        static readonly List<Text> rows = new();
         static GameObject panel, source;
-        static RectTransform rect;
+        static RectTransform rect, viewport;
         static Image backing, back, frame;
-        static Text title, body, footer;
+        static Text title, position, footer;
+        static Scrollbar scrollbar;
         static Text fontSource;
+        static Font measuredFont;
+        static int measuredSize;
+        static FontStyle measuredStyle;
         static bool styleDirty;
         static Sprite themedFrame;
         static int colorKey = -1;
         public override void Update()
         {
-            if (!CaptureEnabled) { Close(); return; }
             try
             {
+                MenuKeys.UpdateModalRelease();
+                if (!CaptureEnabled) { Close(); return; }
                 if (Time.frameCount % 6 == 0) CaptureConditions();
                 var keyboard = Keyboard.current;
                 var pad = Gamepad.current;
-                if (keyboard?.lKey.wasPressedThisFrame == true || pad?.rightStickButton.wasPressedThisFrame == true)
-                    Toggle();
+                if (OpenShortcut()) Toggle();
                 if (!open) return;
+                if (MenuKeys.Pressed(MenuKey.Cancel)) { Close(); return; }
 
                 var menu = BattleWindowStyle.MenuRoot();
                 if (menu == null || !menu.activeInHierarchy) { Close(); return; }
                 var parent = menu.transform.parent?.TryCast<RectTransform>();
                 if (parent == null) { Close(); return; }
-                if (panel == null || source != menu || rect.parent != parent) Create(menu, parent);
+                if (panel == null || source != menu || panel.transform.parent != parent) Create(menu, parent);
+                PrepareLayout();
 
-                float stick = pad?.rightStick.ReadValue().y ?? 0f;
+                if (scrollbar.value != shownThumb) Seek((1 - scrollbar.value) * ScrollLimit);
                 float wheel = Mouse.current?.scroll.ReadValue().y ?? 0f;
-                bool older = wheel > 0f || keyboard?.pageUpKey.wasPressedThisFrame == true || (!stickHeld && stick > 0.65f);
-                bool newer = wheel < 0f || keyboard?.pageDownKey.wasPressedThisFrame == true || (!stickHeld && stick < -0.65f);
-                if (Math.Abs(stick) > 0.65f) stickHeld = true;
-                else if (Math.Abs(stick) < 0.3f) stickHeld = false;
-                if (keyboard?.homeKey.wasPressedThisFrame == true) Move(LastPage);
-                else if (keyboard?.endKey.wasPressedThisFrame == true) Move(-LastPage);
-                else if (older || newer) Move(older ? 1 : -1);
-                Paint();
+                if (wheel != 0) Seek(scroll - Mathf.Sign(wheel) * LineHeight * 3);
+                float stick = pad?.rightStick.ReadValue().y ?? 0f;
+                if (Mathf.Abs(stick) > StickDeadZone)
+                {
+                    menuDirection = 0;
+                    float strength = Mathf.InverseLerp(StickDeadZone, 1, Mathf.Abs(stick));
+                    Seek(scroll - Mathf.Sign(stick) * strength * 14 * LineHeight * Time.unscaledDeltaTime);
+                }
+                else ScrollWithMenuKeys();
+                if (keyboard?.homeKey.wasPressedThisFrame == true) Seek(0);
+                else if (keyboard?.endKey.wasPressedThisFrame == true) Seek(ScrollLimit);
+                else if (keyboard?.pageUpKey.wasPressedThisFrame == true || MenuKeys.Pressed(MenuKey.PageUp))
+                    Seek(scroll - viewHeight + LineHeight);
+                else if (keyboard?.pageDownKey.wasPressedThisFrame == true || MenuKeys.Pressed(MenuKey.PageDown))
+                    Seek(scroll + viewHeight - LineHeight);
+                DrawRows();
             }
             catch (Exception e)
             {
@@ -59,23 +80,46 @@ namespace BattleOptions
         static void Toggle()
         {
             if (open) { Close(); return; }
-            open = CaptureEnabled;
-            page = 0;
-            stickHeld = false;
+            if (!CanOpen()) return;
+            open = true;
+            followLatest = true;
             drawnRevision = -1;
         }
+
+        static bool CanOpen() => CaptureEnabled && BattleWindowStyle.MenuRoot()?.activeInHierarchy == true;
+        static bool OpenShortcut() => Keyboard.current?.lKey.wasPressedThisFrame == true ||
+            Gamepad.current?.rightStickButton.wasPressedThisFrame == true;
 
         static void Close()
         {
+            if (!open) return;
             open = false;
+            menuDirection = 0;
             if (panel != null && panel.activeSelf) panel.SetActive(false);
+            MenuKeys.ModalClosed();
         }
 
-        static int LastPage => Math.Max(0, (entries.Count - 1) / PageSize);
-        static void Move(int delta)
+        static float ScrollLimit => Math.Max(0, rowOffsets[^1] - viewHeight);
+        static float LineHeight => rows[0].fontSize * 1.2f;
+
+        static void Seek(float offset)
         {
-            page = Math.Clamp(page + delta, 0, LastPage);
-            drawnRevision = -1;
+            scroll = Mathf.Clamp(offset, 0, ScrollLimit);
+            followLatest = scroll >= ScrollLimit;
+        }
+
+        static void ScrollWithMenuKeys()
+        {
+            int direction = MenuKeys.Held(MenuKey.Up) ? -1 : MenuKeys.Held(MenuKey.Down) ? 1 : 0;
+            if (direction == 0) { menuDirection = 0; return; }
+            if (direction != menuDirection)
+            {
+                menuDirection = direction;
+                repeatAt = Time.unscaledTime + 0.28f;
+                Seek(scroll + direction * LineHeight);
+            }
+            else if (Time.unscaledTime >= repeatAt)
+                Seek(scroll + direction * 11 * LineHeight * Time.unscaledDeltaTime);
         }
 
         static void Create(GameObject menu, RectTransform parent)
@@ -83,25 +127,73 @@ namespace BattleOptions
             if (panel != null) UnityEngine.Object.Destroy(panel);
             source = menu;
             panel = new GameObject("BattleOptions Combat Log") { layer = parent.gameObject.layer };
-            rect = panel.AddComponent<RectTransform>();
-            rect.SetParent(parent, false);
+            var root = panel.AddComponent<RectTransform>();
+            root.SetParent(parent, false);
+            root.anchorMin = Vector2.zero;
+            root.anchorMax = Vector2.one;
+            root.offsetMin = root.offsetMax = Vector2.zero;
+            panel.AddComponent<LayoutElement>().ignoreLayout = true;
+            EnemyAtb.Part(root, "Modal input", Color.clear, out var shield);
+            shield.raycastTarget = true;
+            rect = new GameObject("Window") { layer = panel.layer }.AddComponent<RectTransform>();
+            rect.SetParent(root, false);
             rect.anchorMin = new Vector2(0.10f, 0.35f);
             rect.anchorMax = new Vector2(0.90f, 0.94f);
             rect.offsetMin = rect.offsetMax = Vector2.zero;
-            panel.AddComponent<LayoutElement>().ignoreLayout = true;
             var backingRect = EnemyAtb.Part(rect, "Backing", new Color(0.03f, 0.04f, 0.10f), out backing);
             backingRect.offsetMin = new Vector2(4f, 4f);
             backingRect.offsetMax = new Vector2(-4f, -4f);
             EnemyAtb.Part(rect, "Fill", Color.clear, out back);
             EnemyAtb.Part(rect, "Frame", Color.clear, out frame);
             title = Label("Title", 0.81f, 0.95f, TextAnchor.MiddleLeft);
-            body = Label("Entries", 0.19f, 0.78f, TextAnchor.UpperLeft);
-            body.lineSpacing = 1.12f;
-            body.supportRichText = true;
+            title.text = "Combat Log";
+            position = Label("Scroll position", 0.81f, 0.95f, TextAnchor.MiddleRight);
             footer = Label("Controls", 0.04f, 0.16f, TextAnchor.MiddleLeft);
+            footer.text = "D-pad / right stick / wheel to scroll    ·    Cancel to close";
+
+            viewport = new GameObject("Entries") { layer = panel.layer }.AddComponent<RectTransform>();
+            viewport.SetParent(rect, false);
+            viewport.anchorMin = new Vector2(0.045f, 0.19f);
+            viewport.anchorMax = new Vector2(0.925f, 0.78f);
+            viewport.offsetMin = viewport.offsetMax = Vector2.zero;
+            viewport.gameObject.AddComponent<RectMask2D>();
+            rows.Clear();
+            rows.Add(NewRow());
+            rowOffsets.Clear();
+            rowOffsets.Add(0);
+            measuredFirst = firstEntry;
+
+            var track = EnemyAtb.Part(rect, "Scroll track", new Color(0f, 0f, 0f, 0.52f), out var trackImage);
+            track.anchorMin = new Vector2(0.955f, 0.19f);
+            track.anchorMax = new Vector2(0.955f, 0.78f);
+            track.offsetMin = new Vector2(-8, 0);
+            track.offsetMax = new Vector2(8, 0);
+            trackImage.raycastTarget = true;
+            EnemyAtb.Part(track, "Sliding area", Color.clear, out var slidingArea);
+            slidingArea.rectTransform.offsetMin = new Vector2(2, 2);
+            slidingArea.rectTransform.offsetMax = new Vector2(-2, -2);
+            var handle = EnemyAtb.Part(slidingArea.rectTransform, "Thumb", new Color(0.86f, 0.92f, 1f), out var thumb);
+            scrollbar = track.gameObject.AddComponent<Scrollbar>();
+            scrollbar.direction = Scrollbar.Direction.BottomToTop;
+            scrollbar.targetGraphic = thumb;
+            scrollbar.handleRect = handle;
+            scrollbar.navigation = new Navigation { mode = Navigation.Mode.None };
+            scrollbar.SetValueWithoutNotify(shownThumb = 0);
             fontSource = null;
+            measuredFont = null;
             styleDirty = true;
             drawnRevision = -1;
+        }
+
+        static Text NewRow()
+        {
+            var row = EnemyAtb.NewText(viewport, "Entry", TextAnchor.UpperLeft, out var label);
+            row.anchorMin = new Vector2(0, 1);
+            row.anchorMax = Vector2.one;
+            row.pivot = new Vector2(0, 1);
+            label.horizontalOverflow = HorizontalWrapMode.Wrap;
+            label.lineSpacing = 1.12f;
+            return label;
         }
 
         static Text Label(string name, float low, float high, TextAnchor anchor)
@@ -117,10 +209,11 @@ namespace BattleOptions
             return label;
         }
 
-        static void Paint()
+        static void PrepareLayout()
         {
             if (!panel.activeSelf) panel.SetActive(true);
-            if (rect.GetSiblingIndex() != rect.parent.childCount - 1) rect.SetAsLastSibling();
+            var root = panel.transform;
+            if (root.GetSiblingIndex() != root.parent.childCount - 1) root.SetAsLastSibling();
             var sprite = BattleWindowStyle.ThemeFrame();
             if (styleDirty || themedFrame != sprite || colorKey != WindowColor.Key)
             {
@@ -140,19 +233,69 @@ namespace BattleOptions
                 }
             }
             SetFont(title, 1.28f);
-            SetFont(body, 1.13f);
+            SetFont(position, 0.93f);
             SetFont(footer, 0.93f);
-            if (drawnRevision == revision) return;
+
+            var measure = rows[0];
+            SetFont(measure, 1.13f);
+            float width = viewport.rect.width;
+            bool resized = viewHeight != viewport.rect.height;
+            viewHeight = viewport.rect.height;
+            bool reflow = measuredWidth != width || measuredFont != measure.font ||
+                measuredSize != measure.fontSize || measuredStyle != measure.fontStyle;
+            if (!reflow && !resized && drawnRevision == revision) return;
+            int anchor = RowAt(scroll) + measuredFirst;
+            float inset = scroll - rowOffsets[anchor - measuredFirst];
+            if (reflow || measuredFirst != firstEntry)
+            {
+                rowOffsets.Clear();
+                rowOffsets.Add(0);
+                measuredFirst = firstEntry;
+                measuredWidth = width;
+                measuredFont = measure.font;
+                measuredSize = measure.fontSize;
+                measuredStyle = measure.fontStyle;
+            }
+            var settings = measure.GetGenerationSettings(new Vector2(width, 0));
+            for (int i = rowOffsets.Count - 1; i < entries.Count; i++)
+            {
+                float height = measure.cachedTextGeneratorForLayout.GetPreferredHeight(entries[i].Styled, settings)
+                    / measure.pixelsPerUnit;
+                rowOffsets.Add(rowOffsets[^1] + Math.Max(LineHeight, height + 2f));
+            }
+            int index = Math.Clamp(anchor - firstEntry, 0, rowOffsets.Count - 1);
+            scroll = followLatest ? ScrollLimit : Mathf.Clamp(rowOffsets[index] + inset, 0, ScrollLimit);
             drawnRevision = revision;
-            title.text = "Combat Log";
-            page = Math.Min(page, LastPage);
-            int end = Math.Max(0, entries.Count - page * PageSize);
-            int start = Math.Max(0, end - PageSize);
-            int header = start;
-            while (header > 0 && entries[header].Nested) header--;
-            string context = header < start ? entries[header].Styled + "\n" : "";
-            body.text = end == 0 ? "" : context + string.Join("\n", entries.GetRange(start, end - start).Select(e => e.Styled));
-            footer.text = $"{LastPage + 1 - page}/{LastPage + 1}    PgUp/PgDn or right stick    ·    L or R3 to close";
+        }
+
+        static int RowAt(float offset)
+        {
+            int index = rowOffsets.BinarySearch(offset);
+            return Math.Clamp(index >= 0 ? index : ~index - 1, 0, Math.Max(0, rowOffsets.Count - 2));
+        }
+
+        static void DrawRows()
+        {
+            int first = RowAt(scroll), next = first;
+            for (; next < entries.Count && rowOffsets[next] < scroll + viewHeight; next++)
+            {
+                int slot = next - first;
+                if (slot == rows.Count) rows.Add(NewRow());
+                var row = rows[slot];
+                if (!row.gameObject.activeSelf) row.gameObject.SetActive(true);
+                SetFont(row, 1.13f);
+                var rt = row.rectTransform;
+                rt.anchoredPosition = new Vector2(0, scroll - rowOffsets[next]);
+                rt.sizeDelta = new Vector2(0, rowOffsets[next + 1] - rowOffsets[next]);
+                if (row.text != entries[next].Styled) row.text = entries[next].Styled;
+            }
+            for (int slot = next - first; slot < rows.Count; slot++)
+                if (rows[slot].gameObject.activeSelf) rows[slot].gameObject.SetActive(false);
+            string range = entries.Count > 0
+                ? $"{first + 1}\u2013{next} of {entries.Count}" : "No entries";
+            if (position.text != range) position.text = range;
+            scrollbar.size = rowOffsets[^1] > 0 ? Mathf.Clamp(viewHeight / rowOffsets[^1], 0.08f, 1) : 1;
+            scrollbar.SetValueWithoutNotify(shownThumb = ScrollLimit > 0 ? 1 - scroll / ScrollLimit : 0);
         }
 
         static void SetFont(Text label, float size)
@@ -212,10 +355,12 @@ namespace BattleOptions
         internal static string Test(string action)
         {
             if (action == "toggle") Toggle();
-            if (action == "older") Move(1);
-            if (action == "newer") Move(-1);
+            if (rows.Count > 0 && action == "older") Seek(scroll - 3 * LineHeight);
+            if (rows.Count > 0 && action == "newer") Seek(scroll + 3 * LineHeight);
+            if (action == "oldest") Seek(0);
+            if (action == "newest") Seek(ScrollLimit);
             return $"combat log: entries {entries.Count}; open {open}; drawn {panel != null && panel.activeInHierarchy}; " +
-                $"page {page + 1}/{LastPage + 1}; style {Settings.InterfaceStyle.Value}; font {(body != null ? body.font?.name : null)}; " +
+                $"visible {position?.text}; offset {scroll:F1}/{ScrollLimit:F1}; thumb {shownThumb:F2}; style {Settings.InterfaceStyle.Value}; font {fontSource?.font?.name}; " +
                 $"frame {(themedFrame != null ? "themed" : "default")}; latest {string.Join(" | ", entries.GetRange(Math.Max(0, entries.Count - 10), Math.Min(entries.Count, 10)).Select(e => e.Plain))}";
         }
     }

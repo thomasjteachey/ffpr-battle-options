@@ -14,7 +14,7 @@ namespace BattleOptions
     {
         const int Capacity = 4096;
         enum Kind { Battle, Action, Detail, Heal, Status, Miss, Message }
-        readonly record struct Entry(string Plain, string Styled, bool Nested);
+        readonly record struct Entry(string Plain, string Styled);
         static readonly List<Entry> entries = new List<Entry>();
         static readonly Regex markup = new Regex("<[^>]*>");
         static readonly Dictionary<IntPtr, string> names = new();
@@ -38,6 +38,7 @@ namespace BattleOptions
 
         public override void Apply(Harmony harmony)
         {
+            MenuKeys.ApplyModal(harmony, () => open || (OpenShortcut() && CanOpen()));
             bool messages = false;
             var signature = new[] { typeof(string), typeof(bool) };
             foreach (var path in new[] { "Last.UI.KeyInput.", "Last.UI.Touch." })
@@ -80,6 +81,7 @@ namespace BattleOptions
         static void Reset()
         {
             Close();
+            firstEntry += entries.Count + 1;
             entries.Clear();
             names.Clear();
             units.Clear();
@@ -93,7 +95,11 @@ namespace BattleOptions
 
         static void Append(string text, Kind kind, string styled = null, bool nested = false)
         {
-            if (entries.Count == Capacity) entries.RemoveRange(0, Capacity / 4);
+            if (entries.Count == Capacity)
+            {
+                entries.RemoveRange(0, Capacity / 4);
+                firstEntry += Capacity / 4;
+            }
             int elapsed = Math.Max(0, (int)(Time.time - battleStart));
             string time = $"{elapsed / 60}:{elapsed % 60:00}";
             string content = styled ?? text;
@@ -111,7 +117,7 @@ namespace BattleOptions
             string line = header
                 ? $"<color=#BCBDD1>{time}</color>  <color={color}>{content}</color>"
                 : $"    <color={color}>{content}</color>";
-            entries.Add(new Entry(header ? $"{time} {text}" : text, line, nested));
+            entries.Add(new Entry(header ? $"{time} {text}" : text, line));
             revision++;
         }
 
