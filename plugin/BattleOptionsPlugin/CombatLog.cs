@@ -290,7 +290,8 @@ namespace BattleOptions
         {
             int first = ShownRow(), next = first;
             float top = rowOffsets[first];
-            for (; next < entries.Count && rowOffsets[next] < top + viewHeight; next++)
+            // only rows that fit whole (the first always shows, even when taller than the window)
+            for (; next < entries.Count && (next == first || rowOffsets[next + 1] <= top + viewHeight + 0.5f); next++)
             {
                 int slot = next - first;
                 if (slot == rows.Count) rows.Add(NewRow());
