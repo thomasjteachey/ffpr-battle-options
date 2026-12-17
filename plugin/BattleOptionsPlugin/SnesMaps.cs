@@ -75,6 +75,9 @@ namespace BattleOptions
         // The cells WatchWrites held, with the layer data and the time: a rebuild of that data the game spreads
         // over a few frames looks like writes until the rebuild is seen, and those cells go back (Drop).
         static readonly Dictionary<int, (IntPtr Data, float Time)> heldFrom = new();
+        // bo snesmap remake (test): the cells still to go back, and how many a frame.
+        static List<Redirected> remakeQueue;
+        static int remakeRate;
         const float RebuildWindow = 2f;
         // The redirected tiles an event plays: watched every frame for the game starting them (Watch).
         static readonly List<Redirected> played = new();
@@ -245,6 +248,7 @@ namespace BattleOptions
                     dressAt = now + 1f;
                     Verify();
                 }
+                RemakeStep();
                 bool redraw = Watch();
                 redraw |= WatchWrites();
                 if (SyncDoorBackings() || redraw)
@@ -843,6 +847,15 @@ namespace BattleOptions
             return swapped >= Math.Min(4, seen) && swapped * 2 > seen;
         }
 
+        static void RemakeStep()
+        {
+            if (remakeQueue == null) return;
+            int n = Math.Min(remakeRate, remakeQueue.Count);
+            for (int i = 0; i < n; i++) RestoreCell(remakeQueue[i]);
+            remakeQueue.RemoveRange(0, n);
+            if (remakeQueue.Count == 0) remakeQueue = null;
+        }
+
         static void RestoreCell(Redirected entry)
         {
             var tile = entry.Tile;
@@ -1314,6 +1327,15 @@ namespace BattleOptions
                 if (args[1] == "pr") showPr = true;
                 if (args[1] == "snes") showPr = false;
                 if (args[1] == "redo") dirty = true;
+                // test: bo snesmap remake N: the game's own rebuild of a layer, played over frames: N redirected
+                // cells a frame go back to the PR's tile ids in place (as on the Deck, where the game remade the
+                // World of Ruin's layer while the watcher scanned it).
+                if (args[1] == "remake")
+                {
+                    remakeQueue = new List<Redirected>(redirected);
+                    remakeRate = args.Length > 2 && int.TryParse(args[2], out int rate) && rate > 0 ? rate : remakeQueue.Count;
+                    return $"remaking {remakeQueue.Count} cells, {remakeRate} a frame";
+                }
                 if (args[1] == "dump" && args.Length > 2) return Dump(args[2]);
                 if (args[1] == "mesh") return DescribeMeshes();
                 if (args[1] == "drawn") return CheckMeshes();
@@ -1332,7 +1354,7 @@ namespace BattleOptions
             foreach (var motion in motions.Values) moving += motion.X.Length;
             foreach (var entry in redirected) if (entry.Frames != null) still++;
             return $"SNES tiles: {status}; enabled {enabled}; map {MapScripts.MapId}; {bindings.Count} materials replaced; " +
-                   $"{redirected.Count} cells redirected ({still} the PR animates); {moving} moving pictures; " +
+                   $"{redirected.Count} cells redirected ({still} the PR animates); {held.Count} held; {moving} moving pictures; " +
                    $"{hiddenEffects.Count} PR effects hidden; {plained.Count} layers without water highlights; " +
                    $"{(enabled && mismatched.Count > 0 ? "layout differs from the table's; " : "")}textures [{string.Join(", ", names)}]";
         }
