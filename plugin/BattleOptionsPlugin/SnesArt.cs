@@ -32,6 +32,33 @@ namespace BattleOptions
 
         internal static string Dir => Path.Combine(Game.BepInExDir, "BattleOptions");
 
+        // A battle background pack drawn for the remaster's own layout (bg_pack/ beside the bundled SNES art: PNGs named
+        // after the game's textures, and pack.json {"name": the choice's name, "credit": ...}): the SNES Battle Backgrounds
+        // row's third choice. FF V ships metalliguy's SNES Backgrounds.
+        internal static bool PackOffered;
+        internal static string PackName = "", PackCredit = "";
+        internal static string PackFolder => folder == null ? null : Path.Combine(folder, "bg_pack");
+
+        static void InspectPack()
+        {
+            try
+            {
+                var dir = PackFolder;
+                if (dir == null || !Directory.Exists(dir) || Directory.GetFiles(dir, $"BG_FF{(int)Game.Current}_*.png").Length == 0) return;
+                PackName = "Pack";
+                var info = Path.Combine(dir, "pack.json");
+                if (File.Exists(info))
+                {
+                    using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(info));
+                    if (doc.RootElement.TryGetProperty("name", out var name) && name.GetString() is string n && n.Length > 0) PackName = n;
+                    if (doc.RootElement.TryGetProperty("credit", out var credit)) PackCredit = credit.GetString() ?? "";
+                }
+                PackOffered = true;
+                Kit.Info($"[snes art] background pack '{PackName}' ({PackCredit})");
+            }
+            catch (Exception e) { Kit.Warn($"[snes art] background pack: {e.Message}"); }
+        }
+
         // Keep FF6's existing folder. The other games need their own
         // art packs: loading FF6's folder in them would silently replace their sprites with FF6 art.
         internal static string ArtFolder(PrGame game) => Path.Combine(Dir,
@@ -83,6 +110,8 @@ namespace BattleOptions
 #endif
             if (TilesOffered) SnesMaps.Install(h);
             if (BackgroundsOffered) SnesBattleBg.Install(h);
+            InspectPack();
+            if (PackOffered) BattleBackdropTextures.Install(h);
             Status = bundled ? "bundled art" : "external art";
             Kit.Info($"[snes art] {Status}; party {Settings.SnesParty.Value}, enemies {Settings.SnesEnemies.Value}, tiles {Settings.SnesTiles.Value}, backgrounds {Settings.BackgroundMode}");
             building = Task.Run(Build);
@@ -157,7 +186,10 @@ namespace BattleOptions
             }
             if (TilesOffered)
                 SnesMaps.Update(tiles, folder);
-            SnesBattleBg.Mode = backgroundMode;
+            // a background pack draws on the remaster's own layout: the SNES picture (and its framing) stays off
+            bool pack = backgroundMode == Settings.BackgroundPack;
+            if (PackOffered) BattleBackdropTextures.Use(pack ? PackFolder : null);
+            SnesBattleBg.Mode = pack ? Settings.BackgroundOff : backgroundMode;
             SnesBattleBg.Update(folder);
             ArtSwap.Tick();   // what's on screen put right for a while after a switch
         }
@@ -304,6 +336,7 @@ namespace BattleOptions
         internal static string Describe() =>
             $"{GameFeatures.ArtSystem} Graphics: party {Settings.SnesParty?.Value}, enemies {Settings.SnesEnemies?.Value}, tiles {Settings.SnesTiles?.Value}, backgrounds {Settings.BackgroundMode}, offered {Offered}, layer {(partyApplied || enemyApplied ? "applied" : "off")}, {Status}; " +
             $"ArtSwap {ArtSwap.Count} entries, served {ArtSwap.Served} sprites / {ArtSwap.AtlasServed} atlas frames, field rows set {ArtSwap.RowsSet}; " +
-            $"additional packs {AdditionalArtOffered}, imported party {externalPartyApplied}, enemies {externalEnemyApplied}";
+            $"additional packs {AdditionalArtOffered}, imported party {externalPartyApplied}, enemies {externalEnemyApplied}; " +
+            (PackOffered ? BattleBackdropTextures.Describe() : "no background pack");
     }
 }

@@ -1,6 +1,6 @@
 {
   "url": "https://github.com/thomasjteachey/ffpr-kit.git",
   "path": "pr/plugin/PrKit",
-  "commit": "dd15f1583bc3d106928ab63e9e5e12634899f2f1",
-  "subject": "Stop a port when a data table the kit ships is missing (#89)"
+  "commit": "0470dc5e2cacad461eab69720b4a18d0c173202a",
+  "subject": "BattleBackdropTextures: a battle background pack on the remaster's own layout (#91)"
 }

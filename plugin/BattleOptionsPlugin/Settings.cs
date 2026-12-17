@@ -30,9 +30,11 @@ namespace BattleOptions
         internal static ConfigEntry<bool> HighContrastMap;
         internal static ConfigEntry<float> CrtScanlines, CrtMask, CrtSharpness, CrtBrightness, CrtLines;
         internal static ConfigEntry<int> CrtMenuPixels;
-        internal const int BackgroundOff = 0, BackgroundOn = 1;
-        // Saved mode 2 (the former Cropped choice) stays enabled after an upgrade.
-        internal static int BackgroundMode => Math.Clamp(SnesBackgroundMode?.Value ?? BackgroundOff, BackgroundOff, BackgroundOn);
+        // 3: a background pack on the remaster's layout (SnesArt.PackOffered). Not 2: a saved 2 (the former Cropped
+        // choice) stays enabled after an upgrade, as On.
+        internal const int BackgroundOff = 0, BackgroundOn = 1, BackgroundPack = 3;
+        internal static int BackgroundMode => Allowed(SnesBackgroundMode?.Value ?? BackgroundOff);
+        static int Allowed(int mode) => mode == BackgroundPack ? (BattleOptions.SnesArt.PackOffered ? BackgroundPack : BackgroundOn) : Math.Clamp(mode, BackgroundOff, BackgroundOn);
 
         internal static void Bind(ConfigFile cfg)
         {
@@ -159,14 +161,14 @@ namespace BattleOptions
                 $"Original {GameFeatures.ArtSystem} tiles on field and world maps (the art comes with the mod). Config menu: {Words.SnesTilesName}.");
             SnesBackgroundMode = cfg.Bind("Settings", prefix + "BattleBackgroundMode",
                 LegacySnesBackgrounds?.Value == true ? BackgroundOn : BackgroundOff,
-                $"{Words.SnesBackgroundsName} mode: 0 Off, 1 On (show the full image).");
+                $"{Words.SnesBackgroundsName} mode: 0 Off, 1 On (show the full image), 3 the bundled background pack on the remaster's own layout (FF V: metalliguy's SNES Backgrounds).");
         }
 
         // Brave New World reads it from the AppDomain (the two mods share no code): BnwPlugin/EsperMenu.cs
         static void PublishFreeRespec() => AppDomain.CurrentDomain.SetData("pr.battleoptions.freerespec", FreeRespec.Value);
 
         internal static void Set(ConfigEntry<int> entry, int value)
-            => Write(entry, Math.Clamp(value, BackgroundOff, BackgroundOn));
+            => Write(entry, Allowed(value));
 
         internal static void Set<T>(ConfigEntry<T> entry, T value) => Write(entry, value);
 
@@ -266,7 +268,15 @@ namespace BattleOptions
             : $"Show original {GameFeatures.ArtSystem} party sprites in battle and on the field, plus portraits where available.";
         internal static string SnesEnemiesHelp => $"Show original {GameFeatures.ArtSystem} enemy sprites in battle.";
         internal static string SnesTilesHelp => $"Draw field and world maps with the original {GameFeatures.ArtSystem} tiles.";
-        internal static string SnesBackgroundsHelp => $"Show the full {GameFeatures.ArtSystem} battle background as supplied.";
+        internal static string SnesBackgroundsHelp => SnesArt.PackOffered
+            ? $"{GameFeatures.ArtSystem}: the original battle background in its own frame. {SnesArt.PackName}: {SnesArt.PackCredit}'s {GameFeatures.ArtSystem} backgrounds redrawn to fill the remaster's screen, animated."
+            : $"Show the full {GameFeatures.ArtSystem} battle background as supplied.";
+        // the row's choices, in the menu's order (index 2 = mode 3, BackgroundPack)
+        internal static string[] BackgroundChoices => SnesArt.PackOffered
+            ? new[] { Off, GameFeatures.ArtSystem, SnesArt.PackName }
+            : new[] { Off, On };
+        internal static int BackgroundIndex(int mode) => mode == Settings.BackgroundPack ? 2 : mode;
+        internal static int BackgroundModeAt(int index) => index == 2 ? Settings.BackgroundPack : index;
         internal const string InterfaceStyleHelp = "Choose the Pixel Remaster interface, a classic FFIV, FFV or FFVI style, or an installed interface pack.";
         internal const string MenuFontHelp = "Choose a font from the original NES, SNES, Game Boy Advance or DS releases. It applies at once.";
         internal const string FreeRespecHelp ="On an esper's EL row, press Shortcut twice to refund every EL that character has spent, for free, and spend them again.";

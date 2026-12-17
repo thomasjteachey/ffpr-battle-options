@@ -102,6 +102,11 @@ jobs:
                   raise SystemExit(f"Unsafe archive path: {name}")
               art_folder = {"IV": "snes_art_ff4", "V": "snes_art_ff5", "VI": "snes_art"}["${{ matrix.game }}"]
               art = name.startswith(f"BepInEx/BattleOptions/{art_folder}/") and len(path.parts) == 4
+              # a background pack drawn for the remaster's layout (snes_art_ff5/bg_pack: PNGs, pack.json, CREDITS.txt)
+              if name.startswith(f"BepInEx/BattleOptions/{art_folder}/bg_pack/") and len(path.parts) == 5:
+                  if path.suffix.lower() not in (".png", ".json", ".txt"):
+                      raise SystemExit(f"Unexpected file in the background pack: {name}")
+                  continue
               if "${{ matrix.game }}" == "IV" and path.parts[:3] == ("BepInEx", "BattleOptions", "bundled_snes_ff4"):
                   rel = path.parts[3:]
                   valid_pack_file = rel in (("CREDITS.txt",), ("party-magicite", ".battle-options-external"))
