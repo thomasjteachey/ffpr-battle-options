@@ -481,7 +481,15 @@ namespace BattleOptions
             {
                 int t = TypeOf(__0);
                 if (t == BattleMode && GameFeatures.HasAtb) ModeChoices(__instance, __0);
-                else if (t == SnesBackgroundsType) OnOff(__0, Settings.BackgroundMode == Settings.BackgroundOn);
+                else if (t == SnesBackgroundsType)
+                {
+                    var names = __0.NameList;
+                    if (names == null) return;
+                    names.Clear();
+                    foreach (string name in Words.BackgroundChoices) names.Add(name);
+                    __0.targetIndex = Math.Clamp(Words.BackgroundIndex(Settings.BackgroundMode), 0, names.Count - 1);
+                    __0.SetArrowChangeText(names[__0.targetIndex]);
+                }
                 else if (t == InterfaceStyleType)
                 {
                     var names = __0.NameList;
@@ -691,7 +699,7 @@ namespace BattleOptions
                     if (pause || BnwNatb) KeepWait();
                     Settings.Set(Settings.Pause, pause);
                 }
-                else if (t == SnesBackgroundsType) Settings.Set(Settings.SnesBackgroundMode, __0.targetIndex);
+                else if (t == SnesBackgroundsType) Settings.Set(Settings.SnesBackgroundMode, Words.BackgroundModeAt(__0.targetIndex));
                 else if (t == InterfaceStyleType)
                 {
                     int index = __0.targetIndex;
@@ -798,7 +806,8 @@ namespace BattleOptions
             try
             {
                 int t = (int)__0;
-                if (Ours(t)) __result = OurRows[OurRow(t)].Help;
+                if (t == SnesBackgroundsType) __result = Words.SnesBackgroundsHelp;   // names the pack, known only once SnesArt starts
+                else if (Ours(t)) __result = OurRows[OurRow(t)].Help;
                 else if (t == ExtraOptionsType) __result = Words.ExtraOptionsHelp;
                 else if (t == FontStyleType && nativeFontCounts.TryGetValue(ModeRow(__instance, FontStyleType)?.Pointer ?? IntPtr.Zero, out int native)
                          && ModeRow(__instance, FontStyleType)?.targetIndex >= native) __result = Words.MenuFontHelp;

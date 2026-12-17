@@ -1,0 +1,7 @@
+Metalliguy SNES battle backgrounds (FF V)
+
+Art by metalliguy (metalliguyAU on Nexus Mods): "SNES Backgrounds" 1.0a for FINAL FANTASY V Pixel Remaster,
+https://www.nexusmods.com/finalfantasy5pixelremaster/mods/12
+The SNES backgrounds redrawn to fill the remaster's widescreen battle picture, with its animation sheets.
+These pictures are metalliguy's work and are not covered by Extra Options' MIT license.
+Extra Options shows them through SNES Battle Backgrounds > Metalliguy SNES.

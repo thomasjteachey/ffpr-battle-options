@@ -25,7 +25,7 @@ keeps your settings.
 | **SNES Party Sprites** | Off / On | Original SNES party battle and field sprites, plus portraits where available. |
 | **SNES Enemy Sprites** | Off / On | Original SNES enemy sprites where available. |
 | **SNES Tiles** | Off / On | The original tiles on the field maps and world maps of FF IV, V and VI, with the art bundled: no ROM needed ([see below](#snes-tiles)). |
-| **SNES Battle Backgrounds** | Off / On | On draws the full SNES background as supplied. Battle participants move closer together. In FF IV, V and VI the picture is drawn whole at the sprites' own size, its bottom against the battle window as on the SNES, with black around it; with the CRT Filter on, battles use the largest whole scale that fits (3x on a Steam Deck), so every pixel is the same size. Monsters stand where the SNES puts them in front attacks, first strikes, back attacks, pincers and side attacks (FF VI), for the game's own parties and for a mod's that ship `snes_party_feet.json` in their Magicite folder. Scripted scenes without a faithful static match keep the Pixel Remaster art. A character cured of Petrify, or moved by the Row command, walks back to their own spot in this closer layout (0.5.20). |
+| **SNES Battle Backgrounds** | Off / On (FF V: Off / SNES / Metalliguy SNES) | **Metalliguy SNES** (FF V): [metalliguy's SNES backgrounds](https://www.nexusmods.com/finalfantasy5pixelremaster/mods/12), redrawn to fill the remaster's widescreen picture, on the remaster's own layout and with its animations (water, waterfalls); everyone stands where the remaster puts them. The one background it has no picture for (BG_FF5_37) stays the remaster's. On / SNES draws the full SNES background as supplied. Battle participants move closer together. In FF IV, V and VI the picture is drawn whole at the sprites' own size, its bottom against the battle window as on the SNES, with black around it; with the CRT Filter on, battles use the largest whole scale that fits (3x on a Steam Deck), so every pixel is the same size. Monsters stand where the SNES puts them in front attacks, first strikes, back attacks, pincers and side attacks (FF VI), for the game's own parties and for a mod's that ship `snes_party_feet.json` in their Magicite folder. Scripted scenes without a faithful static match keep the Pixel Remaster art. A character cured of Petrify, or moved by the Row command, walks back to their own spot in this closer layout (0.5.20). |
 | **NES Party Sprites** | Off / On | FF I, II and III: the original NES party in battle and on the map, the townspeople and vehicles, and FF II's faces. Bundled art ([see below](#nes-graphics-for-ff-i-ii-and-iii)). |
 | **NES Enemy Sprites** | Off / On | FF I, II and III: the original NES monsters in battle and in the bestiary, on black as the NES showed them. Bundled art. |
 | **NES Tiles** | Off / On | FF I, II and III: the original NES tiles on the world maps and on the rooms that are the NES rooms cell for cell. Bundled art, no ROM needed. |
@@ -138,6 +138,11 @@ with SNES Tiles enabled (0.5.43).
 - In FFVI 0.4.84, shoreline masks keep animated water within the banks at Dragon's Neck Cabin,
   Kohlingen, Mobliz and the other maps that retain the remaster's water. Doma Castle's tower tops
   now cover characters with the original SNES silhouettes.
+
+## Credits
+
+- **Metalliguy SNES** battle backgrounds (FF V): art by metalliguy ([metalliguyAU](https://www.nexusmods.com/finalfantasy5pixelremaster/mods/12) on Nexus Mods), bundled in `BepInEx/BattleOptions/snes_art_ff5/bg_pack` with its own [CREDITS.txt](packs/snes_art_ff5/bg_pack/CREDITS.txt). Not covered by this repository's MIT license.
+- Fonts: see [the font credits](plugin/BattleOptionsPlugin/Fonts/README.md).
 
 ## Install
 

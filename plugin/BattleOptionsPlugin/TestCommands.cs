@@ -291,8 +291,15 @@ namespace BattleOptions
                     if (args.Length > 1 && args[1] == "scale") return SnesBattleBg.DescribeScale();
                     if (args.Length > 1 && args[1] == "cursors") return SnesBattleBg.DescribeCursors();
                     if (args.Length > 1 && args[1] == "enable") Settings.Set(Settings.SnesBackgroundMode, Settings.BackgroundOn);
+                    // bo snesbg pack: the background pack (mode 3), read on the next frame's SnesArt.Update
+                    if (args.Length > 1 && args[1] == "pack")
+                    {
+                        if (!SnesArt.PackOffered) return $"no background pack in {SnesArt.PackFolder}";
+                        Settings.Set(Settings.SnesBackgroundMode, Settings.BackgroundPack);
+                    }
                     if (args.Length > 1 && args[1] == "disable") { Settings.Set(Settings.SnesBackgroundMode, Settings.BackgroundOff); SnesBattleBg.Mode = Settings.BackgroundOff; SnesBattleBg.Off(); }
-                    return DescribeBattleBackground() + "; " + SnesBattleBg.Describe();
+                    return DescribeBattleBackground() + "; " + SnesBattleBg.Describe() + "; " +
+                        (SnesArt.PackOffered ? $"pack '{SnesArt.PackName}' {BattleBackdropTextures.Describe()}" : "no background pack");
                 }
                 if (args.Length >= 1 && (args[0] == "snes" || args[0] == "nes" || args[0] == "art"))
                     return args.Length > 1 && args[1] == "bodies" ? SnesArt.DescribeBodies() : args.Length > 1 && args[1] == "cover" ? SnesArt.DescribeCover() : args.Length > 1 && args[1] == "screen" ? ArtSwap.DescribeScreen() : SnesArt.Describe();
