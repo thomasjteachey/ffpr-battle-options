@@ -115,7 +115,7 @@ namespace BattleOptions
             if (ep == null) return "error: no event procedure";
             var ld = new Last.Map.LoadData();
             ld.NextMapData(map, 1, (Last.Map.ViewType)0);
-            ep.EventGotoMap(ld, false, false);
+            ep.EventGotoMap(ld, true, false);   // no fade: a harness warp has no event to fade the map back in
             return $"shop goto {map}";
         }
 #endif
@@ -417,7 +417,7 @@ namespace BattleOptions
                     var go = select.controller == null ? null : select.controller.gameObject;
                     var group = go == null ? null : go.GetComponent<UnityEngine.CanvasGroup>();
                     return $"choice open {select.IsOpen()}, shown {(go != null && go.activeInHierarchy)}, alpha {(group == null ? 1f : group.alpha):0.##}, " +
-                           $"typing {PrKit.Typewriter.Typing}, holding {PrKit.Typewriter.Holding}, held {PrKit.Typewriter.ChoicesHeld}";
+                           $"typing {PrKit.Typewriter.Typing}";
                 }
                 if (args.Length >= 1 && args[0] == "shop")
                 {
