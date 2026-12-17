@@ -1,6 +1,6 @@
 {
   "url": "https://github.com/thomasjteachey/ffpr-kit.git",
   "path": "pr/plugin/PrKit",
-  "commit": "6d71212f919214b98f0190b4395f003e85af848d",
-  "subject": "Train 20261216-2234 (#88)"
+  "commit": "dd15f1583bc3d106928ab63e9e5e12634899f2f1",
+  "subject": "Stop a port when a data table the kit ships is missing (#89)"
 }
