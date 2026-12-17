@@ -417,6 +417,12 @@ namespace BattleOptions
                 int size = text.fontSize;
                 appliedFit = new TextFit(true, Mathf.Max(1, size / 2), size);
             }
+            else if (current >= MenuFont.Ff6Snes && originalFit.Min > originalFit.Max / 2)
+            {
+                // The game's own best fit can be pinned to one size (FF VI's learning % in the Magic list: 32-32 in a
+                // 43 px row). A taller face doesn't fit that size and best fit then draws nothing: let it come down.
+                appliedFit = originalFit with { Min = Mathf.Max(1, originalFit.Max / 2) };
+            }
             originals[text] = new LabelStyle(native, originalFit, appliedFit,
                 sized ? previous.OriginalSize : 0, sized ? previous.AppliedSize : 0);
             if (text.font != face) SetFont(text, face);
