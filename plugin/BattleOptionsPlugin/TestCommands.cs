@@ -764,7 +764,11 @@ namespace BattleOptions
                 }
                 var text = node.GetComponent<UnityEngine.UI.Text>();
                 if (text != null && text.enabled && !string.IsNullOrEmpty(text.text))
-                    line += $" text '{text.text.Replace("\n", "\\n")}' size {text.fontSize} {text.alignment}";
+                    line += $" text '{text.text.Replace("\n", "\\n")}' size {text.fontSize} {text.alignment}" +
+                            // what decides whether it draws: font, best fit and the size it chose, wrap modes, glyphs drawn
+                            $" | font {text.font?.name} fit {text.resizeTextForBestFit} {text.resizeTextMinSize}-{text.resizeTextMaxSize}" +
+                            $" used {text.cachedTextGenerator?.fontSizeUsedForBestFit} wrap {text.horizontalOverflow}/{text.verticalOverflow}" +
+                            $" drawn {text.cachedTextGenerator?.characterCountVisible}";
                 var image = node.GetComponent<UnityEngine.UI.Image>();
                 if (image != null && image.enabled && image.sprite != null)
                     line += $" img {image.sprite.name}{(BattleWindowStyle.IsWindowSprite(image.sprite) ? " (frame)" : "")}";
