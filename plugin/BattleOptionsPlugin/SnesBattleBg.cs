@@ -25,6 +25,9 @@ namespace BattleOptions
         static Sprite original, replacement;
         static int frames;
         static bool formationHooked, formationInitialized;
+        // the remaster background's own animated parts (torches, water) and second layers: the SNES picture has its
+        // own drawn in, so they are hidden while it shows
+        static readonly BackdropLayers layers = new BackdropLayers();
         const float PartySpacing = 0.72f;
 
         // FFVI party positions use the same scale for either row. Other actors keep a fixed
@@ -509,6 +512,7 @@ namespace BattleOptions
             }
             if (renderer != null && renderer.sprite == replacement)
             {
+                layers.Hide(renderer);
                 // a field encounter's opening: the battle's cameras come on after its formation is set up. The whole
                 // picture and everyone's places wait for them (until the battle ends, when Off clears this)
                 if (camerasPending)
@@ -591,6 +595,7 @@ namespace BattleOptions
                 original = sprite;
                 replacement = made;
                 next.sprite = made;
+                layers.Hide(next);
                 wholePicture = whole;
                 wholeSource = picture;
                 camerasPending = whole && !CamerasReady();
@@ -621,7 +626,7 @@ namespace BattleOptions
         static void Report(string when)
         {
             var drawn = wholePicture ? $"SNES picture 1:1 from row {pictureTop} (window at battle row {windowRow:0.#})" : pictureDrawn;
-            Status = $"{pictureName}: {drawn}; {layout.Count} actors placed at {when}, {snesFeetPlaced} on SNES feet" +
+            Status = $"{pictureName}: {drawn}; {layers.Describe()}; {layout.Count} actors placed at {when}, {snesFeetPlaced} on SNES feet" +
                 (camerasPending ? " (battle cameras not on yet)" : feetPending ? " (enemies still undrawn)" : "");
             Kit.Info($"[{GameFeatures.ArtSystem.ToLowerInvariant()} background] {Status}");
         }
@@ -645,6 +650,7 @@ namespace BattleOptions
         {
             try { if (renderer != null && renderer.sprite == replacement) renderer.sprite = original; }
             catch (Exception) { }   // gone with the swap
+            layers.Show();
             if (replacement != null) Object.Destroy(replacement);
             renderer = null;
             original = replacement = null;
@@ -667,6 +673,7 @@ namespace BattleOptions
             feetPending = wholePicture = camerasPending = false;
             wholeSource = null;
             UnfitTarget();
+            layers.Show();
             if (renderer != null && renderer.sprite == replacement) renderer.sprite = original;
             if (replacement != null) ClearBattleTargets();
             if (replacement != null) Object.Destroy(replacement);
