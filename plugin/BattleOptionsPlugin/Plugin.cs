@@ -26,7 +26,7 @@ namespace BattleOptions
     public class Plugin : BasePlugin
     {
         public const string Guid = "prmod.battleoptions";
-        public const string Version = "0.5.54";
+        public const string Version = "0.5.57";
         internal static FeatureHost Features;
 
         public override void Load()
@@ -100,6 +100,8 @@ namespace BattleOptions
             PrKit.AutoBattleSpeed.Apply(harmony, "[bo]");
             // High Contrast Map: the kit's world minimap redraw (PrKit/HighContrastMinimap.cs)
             PrKit.HighContrastMinimap.Current = () => Settings.HighContrastMap?.Value ?? false;
+            // Extra Options' switch decides for every mod that draws it (a seed's high contrast minimap flag too)
+            PrKit.HighContrastMinimap.Decide(PrKit.HighContrastMinimap.Current);
             PrKit.HighContrastMinimap.Apply(harmony, "[bo]");
             if (Settings.HighContrastMap != null)
                 Settings.HighContrastMap.SettingChanged += (_, __) => PrKit.HighContrastMinimap.Refresh();
