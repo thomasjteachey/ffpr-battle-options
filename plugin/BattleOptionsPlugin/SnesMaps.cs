@@ -72,13 +72,18 @@ namespace BattleOptions
         // Cells where the tile an event plays (a door, a chest) is on another frame than the table's: every layer
         // keeps its own tile there.
         static readonly HashSet<int> held = new();
-        // The cells WatchWrites held, with the layer data and the time: a rebuild of that data the game spreads
-        // over a few frames looks like writes until the rebuild is seen, and those cells go back (Drop).
-        static readonly Dictionary<int, (IntPtr Data, float Time)> heldFrom = new();
+        // The cells WatchWrites held, by the layer data they were held from: a rebuild of that data the game
+        // spreads over frames looks like writes until the rebuild is seen, and those cells go back when the data
+        // is dropped (Drop). Apply holds again any whose tile is not the table's (a real event's write).
+        static readonly Dictionary<int, IntPtr> heldFrom = new();
+        // When each layer data was last dropped as remade, and data written since then (the rebuild still going,
+        // over frames) with the time of its last write: dropped once more after SettleQuiet without writes.
+        static readonly Dictionary<IntPtr, float> droppedAt = new();
+        static readonly Dictionary<IntPtr, float> settling = new();
+        const float SettleAfterRebuild = 3f, SettleQuiet = 0.5f;
         // bo snesmap remake (test): the cells still to go back, and how many a frame.
         static List<Redirected> remakeQueue;
         static int remakeRate;
-        const float RebuildWindow = 2f;
         // The redirected tiles an event plays: watched every frame for the game starting them (Watch).
         static readonly List<Redirected> played = new();
         static readonly List<DoorBacking> doorBackings = new();
@@ -220,6 +225,8 @@ namespace BattleOptions
                 mismatched.Clear();
                 held.Clear();
                 heldFrom.Clear();
+                droppedAt.Clear();
+                settling.Clear();
                 looks.Clear();
                 dirty = true;
             }
@@ -599,16 +606,17 @@ namespace BattleOptions
                 if (redirectedMeshes[id] == data) redirectedMeshes.Remove(id);
             foreach (var key in new List<(SnesTileRom.Atlas, string)>(layerData.Keys))
                 if (layerData[key] == data) layerData.Remove(key);
-            // Cells held from this data just now were the rebuild under way, not an event's writes.
-            float now = Time.unscaledTime;
+            // Cells WatchWrites held from this data were the rebuild under way; Apply judges them afresh.
             var released = new List<int>();
             foreach (var (cell, from) in heldFrom)
-                if (from.Data == data && now - from.Time <= RebuildWindow) released.Add(cell);
+                if (from == data) released.Add(cell);
             foreach (int cell in released)
             {
                 held.Remove(cell);
                 heldFrom.Remove(cell);
             }
+            droppedAt[data] = Time.unscaledTime;
+            settling.Remove(data);
             dirty = true;
             Kit.Info($"[snes tiles] map {mapId}: the game made a layer's tiles anew ({cells} redirects let go" +
                      (released.Count > 0 ? $", {released.Count} held cells back" : "") + ")");
@@ -801,10 +809,26 @@ namespace BattleOptions
             writeCheckIndex = end >= redirected.Count ? 0 : end;
             float now = Time.unscaledTime;
             foreach (var entry in writes)
-                if (!remade.Contains(entry.Data) && held.Add(entry.Cell))
+            {
+                if (remade.Contains(entry.Data)) continue;
+                // Writes to data dropped as remade a moment ago are that rebuild still going: no holds; the data
+                // is dropped once more when they stop (below).
+                if (droppedAt.TryGetValue(entry.Data, out float dropped) && now - dropped <= SettleAfterRebuild)
                 {
-                    heldFrom[entry.Cell] = (entry.Data, now);
+                    settling[entry.Data] = now;
+                    continue;
+                }
+                if (held.Add(entry.Cell))
+                {
+                    heldFrom[entry.Cell] = entry.Data;
                     changed = true;
+                }
+            }
+            foreach (var (data, last) in new List<KeyValuePair<IntPtr, float>>(settling))
+                if (now - last >= SettleQuiet)
+                {
+                    settling.Remove(data);
+                    if (InUse(data)) remade.Add(data);
                 }
             foreach (var data in remade) Drop(data);
             if (remade.Count > 0) writeCheckIndex = 0;
