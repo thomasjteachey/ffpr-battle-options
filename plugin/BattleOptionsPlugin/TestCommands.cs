@@ -309,6 +309,18 @@ namespace BattleOptions
                     return ClassicMenuLayout.DescribeMotion();
                 }
                 if (args.Length >= 1 && args[0] == "motion") return ClassicMenuLayout.DescribeMotion();
+                if (args.Length >= 1 && args[0] == "cameras")
+                {
+                    var lines = new List<string>();
+                    foreach (var camera in UnityEngine.Camera.allCameras)
+                    {
+                        if (camera == null) continue;
+                        var c = camera.backgroundColor;
+                        lines.Add($"{camera.name}: clear {camera.clearFlags}, background {c.r * 255:0},{c.g * 255:0},{c.b * 255:0},{c.a * 255:0}, " +
+                                  $"depth {camera.depth}, mask 0x{camera.cullingMask:X}, target {(camera.targetTexture == null ? "screen" : camera.targetTexture.name)}");
+                    }
+                    return lines.Count == 0 ? "no cameras" : string.Join("\n", lines);
+                }
                 if (args.Length >= 1 && args[0] == "snesmap")
                 {
                     if (!SnesArt.TilesOffered) return $"{GameFeatures.ArtSystem} tiles are unavailable in {Game.Describe()}";
