@@ -72,6 +72,18 @@ namespace BattleOptions
         // Cells where the tile an event plays (a door, a chest) is on another frame than the table's: every layer
         // keeps its own tile there.
         static readonly HashSet<int> held = new();
+        // The cells WatchWrites held, by the layer data they were held from: a rebuild of that data the game
+        // spreads over frames looks like writes until the rebuild is seen, and those cells go back when the data
+        // is dropped (Drop). Apply holds again any whose tile is not the table's (a real event's write).
+        static readonly Dictionary<int, IntPtr> heldFrom = new();
+        // When each layer data was last dropped as remade, and data written since then (the rebuild still going,
+        // over frames) with the time of its last write: dropped once more after SettleQuiet without writes.
+        static readonly Dictionary<IntPtr, float> droppedAt = new();
+        static readonly Dictionary<IntPtr, float> settling = new();
+        const float SettleAfterRebuild = 3f, SettleQuiet = 0.5f;
+        // bo snesmap remake (test): the cells still to go back, and how many a frame.
+        static List<Redirected> remakeQueue;
+        static int remakeRate;
         // The redirected tiles an event plays: watched every frame for the game starting them (Watch).
         static readonly List<Redirected> played = new();
         static readonly List<DoorBacking> doorBackings = new();
@@ -212,6 +224,9 @@ namespace BattleOptions
                 mapId = nextMap;
                 mismatched.Clear();
                 held.Clear();
+                heldFrom.Clear();
+                droppedAt.Clear();
+                settling.Clear();
                 looks.Clear();
                 dirty = true;
             }
@@ -240,6 +255,7 @@ namespace BattleOptions
                     dressAt = now + 1f;
                     Verify();
                 }
+                RemakeStep();
                 bool redraw = Watch();
                 redraw |= WatchWrites();
                 if (SyncDoorBackings() || redraw)
@@ -590,8 +606,20 @@ namespace BattleOptions
                 if (redirectedMeshes[id] == data) redirectedMeshes.Remove(id);
             foreach (var key in new List<(SnesTileRom.Atlas, string)>(layerData.Keys))
                 if (layerData[key] == data) layerData.Remove(key);
+            // Cells WatchWrites held from this data were the rebuild under way; Apply judges them afresh.
+            var released = new List<int>();
+            foreach (var (cell, from) in heldFrom)
+                if (from == data) released.Add(cell);
+            foreach (int cell in released)
+            {
+                held.Remove(cell);
+                heldFrom.Remove(cell);
+            }
+            droppedAt[data] = Time.unscaledTime;
+            settling.Remove(data);
             dirty = true;
-            Kit.Info($"[snes tiles] map {mapId}: the game made a layer's tiles anew ({cells} redirects let go)");
+            Kit.Info($"[snes tiles] map {mapId}: the game made a layer's tiles anew ({cells} redirects let go" +
+                     (released.Count > 0 ? $", {released.Count} held cells back" : "") + ")");
         }
 
         static bool InUse(IntPtr data)
@@ -741,14 +769,29 @@ namespace BattleOptions
 
         // Some scripts replace a tile directly, including mods that write a new UV-data object.
         // Look for those writes independently of the trigger flags, with bounded work per frame.
+        // Not a write: the game making a layer's tile data anew (each return from a battle). Data no layer
+        // draws any more is left to Drop (ApplyCells, Verify). Data still drawn whose tile objects were
+        // nearly all swapped at once was made anew in place: it is dropped and redirected again. Holding
+        // those cells instead kept the whole map on PR tile ids under the SNES texture, a jumble of tiles
+        // (0.5.51-0.5.57; the user's Deck 2026-12-16, map 540 after its first battle).
         static bool WatchWrites()
         {
             bool changed = false;
             int end = Math.Min(redirected.Count, writeCheckIndex + WriteChecksPerFrame);
+            var drawn = new Dictionary<IntPtr, bool>();
+            var remade = new HashSet<IntPtr>();
+            var writes = new List<Redirected>();
             for (int i = writeCheckIndex; i < end; i++)
             {
                 var entry = redirected[i];
+                if (!drawn.TryGetValue(entry.Data, out bool inUse)) drawn[entry.Data] = inUse = InUse(entry.Data);
+                if (!inUse || remade.Contains(entry.Data)) continue;
                 var current = entry.Tiles[entry.Cell];
+                if (Swapped(entry) && Remade(entry.Data))
+                {
+                    remade.Add(entry.Data);
+                    continue;
+                }
                 if (current?.Pointer == entry.Tile.Pointer)
                 {
                     int id = current.TileId;
@@ -761,10 +804,35 @@ namespace BattleOptions
                     if (known && (entry.ReplacementFrames == null ||
                                   current.tileAnimDatas?.Pointer == entry.ReplacementFrames.Pointer) && !lateTrigger) continue;
                 }
-                changed |= held.Add(entry.Cell);
+                writes.Add(entry);
             }
             writeCheckIndex = end >= redirected.Count ? 0 : end;
-            if (!changed) return false;
+            float now = Time.unscaledTime;
+            foreach (var entry in writes)
+            {
+                if (remade.Contains(entry.Data)) continue;
+                // Writes to data dropped as remade a moment ago are that rebuild still going: no holds; the data
+                // is dropped once more when they stop (below).
+                if (droppedAt.TryGetValue(entry.Data, out float dropped) && now - dropped <= SettleAfterRebuild)
+                {
+                    settling[entry.Data] = now;
+                    continue;
+                }
+                if (held.Add(entry.Cell))
+                {
+                    heldFrom[entry.Cell] = entry.Data;
+                    changed = true;
+                }
+            }
+            foreach (var (data, last) in new List<KeyValuePair<IntPtr, float>>(settling))
+                if (now - last >= SettleQuiet)
+                {
+                    settling.Remove(data);
+                    if (InUse(data)) remade.Add(data);
+                }
+            foreach (var data in remade) Drop(data);
+            if (remade.Count > 0) writeCheckIndex = 0;
+            if (!changed) return remade.Count > 0;
             doorBackings.RemoveAll(backing => held.Contains(backing.Entry.Cell));
             played.RemoveAll(entry => held.Contains(entry.Cell));
             redirected.RemoveAll(entry =>
@@ -774,6 +842,42 @@ namespace BattleOptions
                 return true;
             });
             return true;
+        }
+
+        // A redirected cell that no longer shows what was put there: another tile object, or the same object
+        // set back to a tile id that is neither the SNES one nor one of its scene frames.
+        static bool Swapped(Redirected entry)
+        {
+            var current = entry.Tiles[entry.Cell];
+            if (current?.Pointer != entry.Tile.Pointer) return true;
+            int id = current.TileId;
+            return id != entry.SnesId && (entry.SceneIds == null || Array.IndexOf(entry.SceneIds, id) < 0);
+        }
+
+        // About thirty-two of the data's redirected cells: most of them swapped says the game made the data
+        // anew (in place, or object by object); a script's write changes one cell or a few. A partial hold
+        // here left a band of map rows on the PR's art (the World of Ruin on the Deck, 2026-12-17).
+        static bool Remade(IntPtr data)
+        {
+            int total = 0;
+            foreach (var entry in redirected) if (entry.Data == data) total++;
+            int step = Math.Max(1, total / 32), n = 0, seen = 0, swapped = 0;
+            foreach (var entry in redirected)
+            {
+                if (entry.Data != data || n++ % step != 0) continue;
+                seen++;
+                if (Swapped(entry)) swapped++;
+            }
+            return swapped >= Math.Min(4, seen) && swapped * 2 > seen;
+        }
+
+        static void RemakeStep()
+        {
+            if (remakeQueue == null) return;
+            int n = Math.Min(remakeRate, remakeQueue.Count);
+            for (int i = 0; i < n; i++) RestoreCell(remakeQueue[i]);
+            remakeQueue.RemoveRange(0, n);
+            if (remakeQueue.Count == 0) remakeQueue = null;
         }
 
         static void RestoreCell(Redirected entry)
@@ -1247,6 +1351,15 @@ namespace BattleOptions
                 if (args[1] == "pr") showPr = true;
                 if (args[1] == "snes") showPr = false;
                 if (args[1] == "redo") dirty = true;
+                // test: bo snesmap remake N: the game's own rebuild of a layer, played over frames: N redirected
+                // cells a frame go back to the PR's tile ids in place (as on the Deck, where the game remade the
+                // World of Ruin's layer while the watcher scanned it).
+                if (args[1] == "remake")
+                {
+                    remakeQueue = new List<Redirected>(redirected);
+                    remakeRate = args.Length > 2 && int.TryParse(args[2], out int rate) && rate > 0 ? rate : remakeQueue.Count;
+                    return $"remaking {remakeQueue.Count} cells, {remakeRate} a frame";
+                }
                 if (args[1] == "dump" && args.Length > 2) return Dump(args[2]);
                 if (args[1] == "mesh") return DescribeMeshes();
                 if (args[1] == "drawn") return CheckMeshes();
@@ -1265,7 +1378,7 @@ namespace BattleOptions
             foreach (var motion in motions.Values) moving += motion.X.Length;
             foreach (var entry in redirected) if (entry.Frames != null) still++;
             return $"SNES tiles: {status}; enabled {enabled}; map {MapScripts.MapId}; {bindings.Count} materials replaced; " +
-                   $"{redirected.Count} cells redirected ({still} the PR animates); {moving} moving pictures; " +
+                   $"{redirected.Count} cells redirected ({still} the PR animates); {held.Count} held; {moving} moving pictures; " +
                    $"{hiddenEffects.Count} PR effects hidden; {plained.Count} layers without water highlights; " +
                    $"{(enabled && mismatched.Count > 0 ? "layout differs from the table's; " : "")}textures [{string.Join(", ", names)}]";
         }
