@@ -47,8 +47,27 @@ namespace BattleOptions
         internal static GameObject MenuRoot() =>
             Last.Battle.BattlePlugManager.Instance()?.IsBattle() == true ? BattleUIManager.Instance?.keyMenuParent : ClassicMenuLayout.CampRoot();
 
+        // test runs (bo shop <group>): a shop held open as a script's shop call holds it
+        internal static int TestShopGroup = -1;
+        internal static bool TestShopFirst;
+
+        static void TickTestShop()
+        {
+#if FF5_BUILD || FF6_BUILD
+            if (TestShopGroup < 0) return;
+            try
+            {
+                int open = Last.Interpreter.Instructions.SystemCall.Current.OpenShopCommon(TestShopGroup, TestShopFirst);
+                TestShopFirst = false;
+                if (open == 0) TestShopGroup = -1;
+            }
+            catch (Exception e) { Hooks.WarnOnce("test shop", e); TestShopGroup = -1; }
+#endif
+        }
+
         internal void Tick()
         {
+            TickTestShop();
             var selected = InterfaceThemes.Active;
             // Window Color: the remaster's own windows recoloured, an interface style's drawn in the colour
             bool recolor = selected == null && WindowColor.Custom;
@@ -83,7 +102,9 @@ namespace BattleOptions
             var dialogue = active || recolor ? TalkRoots() : null;
             RetroMenuFonts.Select(active ? parent : null, active ? dialogue : null, font);
             var talk = enabled ? dialogue : null;
-            if (!enabled || (parent == null && talk.Count == 0))
+            // a shop (its own scene: neither the field menu nor a message) wears the same windows
+            var shop = enabled ? ShopRoot() : null;
+            if (!enabled || (parent == null && talk.Count == 0 && shop == null))
             {
                 if (changed.Count != 0) Restore();
                 return;
@@ -92,6 +113,7 @@ namespace BattleOptions
             // a window the game has just created gets its SNES frame on its first frame, not at the next refresh
             int size = parent == null ? 0 : ClassicMenuLayout.TreeSize(parent.transform);
             foreach (var root in talk) size += ClassicMenuLayout.TreeSize(root.transform);
+            if (shop != null) size += ClassicMenuLayout.TreeSize(shop.transform);
             if (size != treeSize) { treeSize = size; refresh = true; }
             if (!refresh) return;
             if (theme != null && frame == null) MakeSprites();
@@ -100,6 +122,8 @@ namespace BattleOptions
             int menuImages = images.Count;
             foreach (var root in talk) images.AddRange(root.GetComponentsInChildren<Image>(true));
             talkImages = images.Count - menuImages;
+            if (shop != null) images.AddRange(shop.GetComponentsInChildren<Image>(true));
+            shopImages = shop == null ? 0 : images.Count - menuImages - talkImages;
             var borders = new HashSet<Transform>();
             var fills = new HashSet<Transform>();
             foreach (var image in images)
@@ -158,6 +182,34 @@ namespace BattleOptions
             catch { result = null; return null; }
         }
 
+        // The open shop's windows (Buy/Sell/Equip lists, the party, gil): ShopUIManager's key-input controller
+        static int shopImages;
+
+        internal static GameObject ShopRoot()
+        {
+            try
+            {
+                var manager = Last.Management.ShopUIManager.Instance;
+                if (manager == null || !manager.IsOpen) return null;
+                var go = manager.controller == null ? null : manager.controller.gameObject;
+                return go != null && go.activeInHierarchy ? go : null;
+            }
+            catch (Exception e) { Hooks.WarnOnce("shop windows", e); return null; }
+        }
+
+        internal static string ShopStatus()
+        {
+            var root = ShopRoot();
+            if (root == null) return "shop: none open";
+            var names = new Dictionary<string, int>();
+            foreach (var image in root.GetComponentsInChildren<Image>(true))
+                if (image != null && image.sprite != null && image.enabled)
+                    names[image.sprite.name] = names.TryGetValue(image.sprite.name, out var n) ? n + 1 : 1;
+            var list = new List<string>();
+            foreach (var pair in names) list.Add($"{pair.Key} x{pair.Value}");
+            return $"shop: {root.name}, styled images {shopImages}; {string.Join(", ", list)}";
+        }
+
         static List<GameObject> TalkRoots()
         {
             talkRoots.Clear();
@@ -180,6 +232,8 @@ namespace BattleOptions
             return talkRoots;
         }
 
+        internal static List<GameObject> TalkRootsForTest() => new List<GameObject>(TalkRoots());
+
         // test runs (bo talk): the dialogue roots and every window-like sprite under them
         internal static string TalkStatus()
         {
@@ -194,7 +248,7 @@ namespace BattleOptions
                 foreach (var pair in names) list.Add($"{pair.Key} x{pair.Value}");
                 parts.Add($"{root.name} ({(root.activeInHierarchy ? "on" : "off")}): {string.Join(", ", list)}");
             }
-            return $"dialogue roots {parts.Count}, images {talkImages}; {string.Join(" | ", parts)}";
+            return $"dialogue roots {parts.Count}, images {talkImages}; line measures {RetroMenuFonts.Measures}: {RetroMenuFonts.LastMeasure}; {string.Join(" | ", parts)}";
         }
 
         static void Restore()

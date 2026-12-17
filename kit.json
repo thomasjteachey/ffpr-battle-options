@@ -1,6 +1,6 @@
 {
   "url": "https://github.com/thomasjteachey/ffpr-kit.git",
   "path": "pr/plugin/PrKit",
-  "commit": "0470dc5e2cacad461eab69720b4a18d0c173202a",
-  "subject": "BattleBackdropTextures: a battle background pack on the remaster's own layout (#91)"
+  "commit": "42e8de811609ef71b69df9aa37fb19750b2e217b",
+  "subject": "Typewriter: a choice under a page waits for the last letter (#93)"
 }
