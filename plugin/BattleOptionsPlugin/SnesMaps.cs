@@ -741,14 +741,29 @@ namespace BattleOptions
 
         // Some scripts replace a tile directly, including mods that write a new UV-data object.
         // Look for those writes independently of the trigger flags, with bounded work per frame.
+        // Not a write: the game making a layer's tile data anew (each return from a battle). Data no layer
+        // draws any more is left to Drop (ApplyCells, Verify). Data still drawn whose tile objects were
+        // nearly all swapped at once was made anew in place: it is dropped and redirected again. Holding
+        // those cells instead kept the whole map on PR tile ids under the SNES texture, a jumble of tiles
+        // (0.5.51-0.5.57; the user's Deck 2026-12-16, map 540 after its first battle).
         static bool WatchWrites()
         {
             bool changed = false;
             int end = Math.Min(redirected.Count, writeCheckIndex + WriteChecksPerFrame);
+            var drawn = new Dictionary<IntPtr, bool>();
+            var remade = new HashSet<IntPtr>();
+            var writes = new List<Redirected>();
             for (int i = writeCheckIndex; i < end; i++)
             {
                 var entry = redirected[i];
+                if (!drawn.TryGetValue(entry.Data, out bool inUse)) drawn[entry.Data] = inUse = InUse(entry.Data);
+                if (!inUse || remade.Contains(entry.Data)) continue;
                 var current = entry.Tiles[entry.Cell];
+                if (current?.Pointer != entry.Tile.Pointer && Remade(entry.Data))
+                {
+                    remade.Add(entry.Data);
+                    continue;
+                }
                 if (current?.Pointer == entry.Tile.Pointer)
                 {
                     int id = current.TileId;
@@ -761,10 +776,14 @@ namespace BattleOptions
                     if (known && (entry.ReplacementFrames == null ||
                                   current.tileAnimDatas?.Pointer == entry.ReplacementFrames.Pointer) && !lateTrigger) continue;
                 }
-                changed |= held.Add(entry.Cell);
+                writes.Add(entry);
             }
             writeCheckIndex = end >= redirected.Count ? 0 : end;
-            if (!changed) return false;
+            foreach (var entry in writes)
+                if (!remade.Contains(entry.Data)) changed |= held.Add(entry.Cell);
+            foreach (var data in remade) Drop(data);
+            if (remade.Count > 0) writeCheckIndex = 0;
+            if (!changed) return remade.Count > 0;
             doorBackings.RemoveAll(backing => held.Contains(backing.Entry.Cell));
             played.RemoveAll(entry => held.Contains(entry.Cell));
             redirected.RemoveAll(entry =>
@@ -774,6 +793,22 @@ namespace BattleOptions
                 return true;
             });
             return true;
+        }
+
+        // About thirty-two of the data's redirected cells: most holding another tile object than the one
+        // redirected says the game made the data anew; a script's write swaps one cell or a few.
+        static bool Remade(IntPtr data)
+        {
+            int total = 0;
+            foreach (var entry in redirected) if (entry.Data == data) total++;
+            int step = Math.Max(1, total / 32), n = 0, seen = 0, swapped = 0;
+            foreach (var entry in redirected)
+            {
+                if (entry.Data != data || n++ % step != 0) continue;
+                seen++;
+                if (entry.Tiles[entry.Cell]?.Pointer != entry.Tile.Pointer) swapped++;
+            }
+            return swapped >= Math.Min(4, seen) && swapped * 2 > seen;
         }
 
         static void RestoreCell(Redirected entry)
