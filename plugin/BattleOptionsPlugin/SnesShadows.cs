@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 using HarmonyLib;
+using Last.Battle;
 using Last.Map;
 using PrKit;
 using UnityEngine;
@@ -16,16 +17,32 @@ namespace BattleOptions
     // shadow and the remaster's lighter one, placed for the remaster's Mog, shows a pixel or two below it (most
     // characters' SNES feet cover theirs). Test: pr/build/bo_world_shadow/shadow_gate.py in ff6-mod. With the SNES party sprites shown the
     // Default shadows are hidden; Unique ones (flying things, the airship's own) stay as the game draws them.
-    // Switching the sprites off shows them again. Only FF VI so far (FF IV/V/I-III unchecked against their
+    // Switching the sprites off shows them again. Field: only FF VI so far (FF IV/V/I-III unchecked against their
     // originals).
+    // Battle (BattleGames): the remaster draws a copy of each party member's sprite as a shadow (SpriteAnimBattle's
+    // shadow EntityMeshRenderer), placed for its own art; under the SNES sprites it showed beside the feet and
+    // followed the victory pose (a tester, FF V, 2026-12-17: "shadows are doing weird things"). The SNES draws no
+    // shadow under the party in battle (FF V checked with snes_battle_poses_ff5.py --shots, victory). FF IV and VI
+    // are unchecked.
     class SnesShadows : Feature
     {
         internal static bool On = true;                 // tests: "bo shadows off"
+        static readonly PrGame[] BattleGames = { PrGame.FF5 };
+        static bool battle;
+        // the party's battle shadows as their sprite animations were made, and the ones this hid
+        static readonly List<EntityMeshRenderer> battleShadows = new List<EntityMeshRenderer>();
+        static readonly Dictionary<IntPtr, MeshRenderer> hiddenBattle = new Dictionary<IntPtr, MeshRenderer>();
         static readonly Dictionary<IntPtr, SpriteRenderer> hidden = new Dictionary<IntPtr, SpriteRenderer>();
         static bool applied;
 
         public override void Apply(Harmony h)
         {
+            battle = Array.IndexOf(BattleGames, Game.Current) >= 0;
+            if (battle)
+            {
+                bool init = Hooks.Patch(h, typeof(SpriteAnimBattle), "Init", typeof(SnesShadows), postfix: nameof(BattleInit));
+                Kit.Info($"[shadows] SpriteAnimBattle.Init {(init ? "hooked" : "NOT hooked")}");
+            }
             if (Game.Current != PrGame.FF6) return;
             bool show = Hooks.Patch(h, typeof(FieldShadowEntity), "Show", typeof(SnesShadows), postfix: nameof(Changed));
             bool swap = Hooks.Patch(h, typeof(FieldShadowEntity), "SwitchShadow", typeof(SnesShadows), postfix: nameof(Changed));
@@ -48,8 +65,47 @@ namespace BattleOptions
         static readonly int[] ScanAfter = { 2, 15, 45 };
         static int lastMap = int.MinValue, mapFrame, scansDone;
 
+        static void BattleInit(EntityMeshRenderer shadow)
+        {
+            try
+            {
+                if (shadow == null) return;
+                battleShadows.RemoveAll(s => s == null || s.Pointer == IntPtr.Zero);
+                battleShadows.Add(shadow);
+            }
+            catch (Exception e) { Kit.Warn($"[shadows] battle: {e.Message}"); }
+        }
+
+        // every frame while a battle's sprites exist: the game turns a shadow back on (UseShadow) at times of its own
+        static void UpdateBattle()
+        {
+            if (battleShadows.Count == 0 && hiddenBattle.Count == 0) return;
+            try
+            {
+                if (!Wanted)
+                {
+                    foreach (var r in hiddenBattle.Values)
+                        if (r != null && r.Pointer != IntPtr.Zero) r.enabled = true;
+                    hiddenBattle.Clear();
+                    return;
+                }
+                for (int i = battleShadows.Count - 1; i >= 0; i--)
+                {
+                    var s = battleShadows[i];
+                    if (s == null || s.Pointer == IntPtr.Zero) { battleShadows.RemoveAt(i); continue; }
+                    var r = s.meshRenderer;
+                    if (r == null || !r.enabled) continue;
+                    r.enabled = false;
+                    hiddenBattle[r.Pointer] = r;
+                }
+                if (hiddenBattle.Count > 32) hiddenBattle.Clear();   // the battles they belonged to are over
+            }
+            catch (Exception e) { Kit.Warn($"[shadows] battle: {e.Message}"); battleShadows.Clear(); }
+        }
+
         public override void Update()
         {
+            if (battle) UpdateBattle();
             if (Game.Current != PrGame.FF6) return;
             bool want = Wanted;
             if (want != applied)
@@ -99,6 +155,13 @@ namespace BattleOptions
         internal static string Describe()
         {
             var sb = new StringBuilder($"shadows: on {On} party sprites {SnesArt.PartyShown} hidden {hidden.Count}");
+            if (battle)
+            {
+                sb.Append($"; battle shadows {battleShadows.Count}, hidden {hiddenBattle.Count}");
+                foreach (var s in battleShadows)
+                    if (s != null && s.Pointer != IntPtr.Zero)
+                        sb.Append($"\n  battle {s.gameObject.name} renderer {(s.meshRenderer == null ? "-" : s.meshRenderer.enabled.ToString())}");
+            }
             foreach (var s in Object.FindObjectsOfType<FieldShadowEntity>())
             {
                 var r = s.ShadowVisualInstance;
