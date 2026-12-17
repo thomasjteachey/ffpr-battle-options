@@ -18,7 +18,6 @@ namespace BattleOptions
 
         static void Describe(OwnedItemData __instance, ref string __result)
         {
-            if (Settings.EquipmentProgress?.Value != true) return;
             try
             {
                 string progress = null;

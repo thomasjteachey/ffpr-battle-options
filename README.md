@@ -18,8 +18,7 @@ keeps your settings.
 | **Enemy MP** | Off / On | Each enemy's current MP in light blue, on the same line after its HP (or alone with Enemy HP off). A spell's MP cost comes off as soon as the game takes it (0.4.68). Enemies with no MP at all show none. |
 | **Enemy Status** | Off / On | While the target cursor is on an enemy, a strip across the top of the battle shows the status effects on it now (Poison, Slow, Protect...), updated as they change. |
 | **Enemy Weaknesses** | Off / On | In the same panel: the elements it is weak to, resists, absorbs and is immune to, and the statuses that can't affect it, read live from the game (a mod's own data, and changes in battle such as Tools' "now weak against fire"). |
-| **Combat Log** | Off / On | Timestamped actions show who acted, what they used, and the targets. Results include damage, critical hits, misses, healing, MP costs, status changes, and KOs. Identical enemies get letter suffixes. Press L or click the right stick during a fight or from the field menu afterward. The visible entry range and scrollbar show your position in a continuous log. Scroll with the D-pad, right stick, arrow keys, mouse wheel, or scrollbar. Page Up / Page Down move by a screenful, and Home and End jump to the oldest or newest entry. Cancel closes the log and returns control to the previous menu. The window follows the selected interface, font, and window color. |
-| **Equipment Progress** | Off / On | On by default in FF V and VI. Highlight the Chicken Knife or Brave Blade to see its current attack and how many escapes or wins it needs to reach full power. In FF VI, highlight the Cursed Shield to see how many wins it needs while equipped. The count follows the active mod or seed in Brave New World, Worlds Collide and Beyond Chaos. |
+| **Combat Log** | Off / On | Timestamped actions show who acted, what they used, and the targets. Results include damage, critical hits, misses, healing, MP costs, status changes, and KOs. Identical enemies get letter suffixes. In battle, choose **Combat Log** on the Row page of the commands (where Row is: FF VI and V's Row, FF IV's Change). A finger moves entry by entry with the D-pad; the right stick, mouse wheel and scrollbar scroll, Page Up / Page Down move a screenful, Home and End jump to the oldest or newest entry. While it is open the battle menu's finger is grey and waits. Cancel closes the log. The window follows the selected interface, font, and window color. |
 | **Encounter Frequency** | 0x / 0.25x / 0.5x / 1x / 2x | Changes the buildup to random encounters. 0x disables random battles. This replaces an Encounters switch in the main Config, including Brave New World's, and shows 0x if that switch was already off. Otherwise the setting is in Extra Options. |
 | **Enemy Steal/Drop** | Off / On | In the same panel: what the enemy can be stolen (the rare steal marked) and what it drops, from the active mod's own tables; after a successful steal, nothing left. |
 | **Free EL Respec** | Off / On | Brave New World only (the row shows only with it installed): on the esper screen's EL row ("Unspent EL"), press Shortcut (Q on a keyboard; the button that opens the magicite list) twice to refund every EL that character has spent, for free, and spend them again. EP, EL and banked SP stay; current HP/MP drop to the new maximums if needed. |
@@ -56,6 +55,11 @@ field frame moves a whole number of pixels: walking 1 px a frame (the SNES's spe
 the unmodded PR), dashing 2, ships and the chocobo evenly too; the time left at the end of a tile carries
 into the next; on 60/120 Hz screens the game waits for the refresh (still 60 fps). Scripted moves keep
 their timing.
+
+**Equipment progress** (always on, no Config row; FF V and VI): the Chicken Knife's and Brave Blade's
+descriptions show their current attack and how many escapes or wins are left to full power; the Cursed
+Shield's shows how many wins are left to lift its curse, in the unmodded game too and following mods or
+seeds that change the count (Brave New World, Worlds Collide, Beyond Chaos).
 
 **Status glows cycle** (always on, no Config row; FF IV, V and VI, 0.5.23): a party member with two or more
 outline statuses (Haste, Stop, Slow, Protect, Shell, Reflect) shows each colour in turn, one per pulse, where the

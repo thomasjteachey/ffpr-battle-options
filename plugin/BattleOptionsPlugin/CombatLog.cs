@@ -22,7 +22,7 @@ namespace BattleOptions
         static GameObject panel, source;
         static RectTransform rect, viewport;
         static Image backing, back, frame;
-        static Text title, position, footer;
+        static Text title, position;
         static Scrollbar scrollbar;
         static Text fontSource;
         static Font measuredFont;
@@ -31,6 +31,12 @@ namespace BattleOptions
         static bool styleDirty;
         static Sprite themedFrame;
         static int colorKey = -1;
+        // The entry under the log's own finger, by id (firstEntry + index) so trimming keeps it on the same line;
+        // the rows drawn last frame; the game's battle cursors greyed while the log is open.
+        static int selectedId, shownFirst, shownNext;
+        static Last.UI.Cursor finger;
+        static RectTransform fingerAnchor;
+        static readonly List<Last.UI.Cursor> greyed = new();
         public override void Update()
         {
             try
@@ -40,7 +46,6 @@ namespace BattleOptions
                 if (Time.frameCount % 6 == 0) CaptureConditions();
                 var keyboard = Keyboard.current;
                 var pad = Gamepad.current;
-                if (OpenShortcut()) Toggle();
                 if (!open) return;
                 if (MenuKeys.Pressed(MenuKey.Cancel)) { Close(); return; }
 
@@ -50,6 +55,7 @@ namespace BattleOptions
                 if (parent == null) { Close(); return; }
                 if (panel == null || source != menu || panel.transform.parent != parent) Create(menu, parent);
                 PrepareLayout();
+                GreyMenuCursors();
 
                 if (scrollbar.value != shownThumb) Seek((1 - scrollbar.value) * ScrollLimit);
                 float wheel = Mouse.current?.scroll.ReadValue().y ?? 0f;
@@ -62,12 +68,13 @@ namespace BattleOptions
                     Seek(scroll - Mathf.Sign(stick) * strength * 14 * LineHeight * Time.unscaledDeltaTime);
                 }
                 else ScrollWithMenuKeys();
-                if (keyboard?.homeKey.wasPressedThisFrame == true) Seek(0);
-                else if (keyboard?.endKey.wasPressedThisFrame == true) Seek(ScrollLimit);
+                int page = Math.Max(1, shownNext - shownFirst - 1);
+                if (keyboard?.homeKey.wasPressedThisFrame == true) Select(0);
+                else if (keyboard?.endKey.wasPressedThisFrame == true) Select(entries.Count - 1);
                 else if (keyboard?.pageUpKey.wasPressedThisFrame == true || MenuKeys.Pressed(MenuKey.PageUp))
-                    Seek(scroll - viewHeight + LineHeight);
+                    MoveFinger(-page);
                 else if (keyboard?.pageDownKey.wasPressedThisFrame == true || MenuKeys.Pressed(MenuKey.PageDown))
-                    Seek(scroll + viewHeight - LineHeight);
+                    MoveFinger(page);
                 DrawRows();
             }
             catch (Exception e)
@@ -83,12 +90,11 @@ namespace BattleOptions
             if (!CanOpen()) return;
             open = true;
             followLatest = true;
+            selectedId = firstEntry + entries.Count - 1;
             drawnRevision = -1;
         }
 
         static bool CanOpen() => CaptureEnabled && BattleWindowStyle.MenuRoot()?.activeInHierarchy == true;
-        static bool OpenShortcut() => Keyboard.current?.lKey.wasPressedThisFrame == true ||
-            Gamepad.current?.rightStickButton.wasPressedThisFrame == true;
 
         static void Close()
         {
@@ -96,7 +102,55 @@ namespace BattleOptions
             open = false;
             menuDirection = 0;
             if (panel != null && panel.activeSelf) panel.SetActive(false);
+            RestoreMenuCursors();
             MenuKeys.ModalClosed();
+        }
+
+        // The menus under the log keep their place but look inactive: each cursor on screen is greyed the way the
+        // game greys a menu's finger behind a submenu (Cursor.SetFocus(true): grey and smaller), and gets its own
+        // look back when the log closes. Checked again every few frames for a cursor the game shows meanwhile.
+        static void GreyMenuCursors()
+        {
+            if (greyed.Count > 0 && Time.frameCount % 10 != 0) return;
+            foreach (var cursor in UnityEngine.Object.FindObjectsOfType<Last.UI.Cursor>())
+            {
+                if (cursor == null || (finger != null && cursor.Pointer == finger.Pointer) || cursor.IsFocus ||
+                    !cursor.gameObject.activeInHierarchy) continue;
+                cursor.SetFocus(true);
+                greyed.Add(cursor);
+            }
+        }
+
+        static void RestoreMenuCursors()
+        {
+            foreach (var cursor in greyed)
+                try { if (cursor != null) cursor.SetFocus(false); }
+                catch (Exception e) { Hooks.WarnOnce("combat log cursor focus", e); }
+            greyed.Clear();
+        }
+
+        static int Selected => Math.Clamp(selectedId - firstEntry, 0, Math.Max(0, entries.Count - 1));
+
+        static void MoveFinger(int count)
+        {
+            if (entries.Count > 0) Select(Math.Clamp(Selected + count, 0, entries.Count - 1));
+        }
+
+        // Put the finger on an entry and scroll just enough to show it whole: up, it becomes the top row; down,
+        // the top row is the first one that lets it fit.
+        static void Select(int index)
+        {
+            if (entries.Count == 0 || index < 0 || index + 1 >= rowOffsets.Count) return;
+            selectedId = firstEntry + index;
+            if (index < shownFirst) Seek(rowOffsets[index]);
+            else if (index >= shownNext)
+            {
+                int top = index;
+                while (top > 0 && rowOffsets[index + 1] - rowOffsets[top - 1] <= viewHeight + 0.5f) top--;
+                Seek(rowOffsets[top]);
+            }
+            if (index == entries.Count - 1) Seek(ScrollLimit);
+            followLatest = index == entries.Count - 1;
         }
 
         static float ScrollLimit => Math.Max(0, rowOffsets[^1] - viewHeight);
@@ -129,15 +183,23 @@ namespace BattleOptions
             {
                 menuDirection = direction;
                 repeatAt = Time.unscaledTime + 0.28f;
-                StepRows(direction);
+                MoveFinger(direction);
             }
             else if (Time.unscaledTime >= repeatAt)
-                Seek(scroll + direction * 11 * LineHeight * Time.unscaledDeltaTime);
+            {
+                repeatAt = Time.unscaledTime + 0.06f;
+                MoveFinger(direction);
+            }
         }
 
         static void Create(GameObject menu, RectTransform parent)
         {
             if (panel != null) UnityEngine.Object.Destroy(panel);
+            foreach (var pointer in ownSized) RetroMenuFonts.OwnSized.Remove(pointer);
+            ownSized.Clear();
+            menuShrink = 1f; menuShrinkFrame = -100;
+            finger = null;
+            fingerAnchor = null;
             source = menu;
             panel = new GameObject("BattleOptions Combat Log") { layer = parent.gameObject.layer };
             var root = panel.AddComponent<RectTransform>();
@@ -161,12 +223,10 @@ namespace BattleOptions
             title = Label("Title", 0.81f, 0.95f, TextAnchor.MiddleLeft);
             title.text = "Combat Log";
             position = Label("Scroll position", 0.81f, 0.95f, TextAnchor.MiddleRight);
-            footer = Label("Controls", 0.04f, 0.16f, TextAnchor.MiddleLeft);
-            footer.text = "D-pad / right stick / wheel to scroll    ·    Cancel to close";
 
             viewport = new GameObject("Entries") { layer = panel.layer }.AddComponent<RectTransform>();
             viewport.SetParent(rect, false);
-            viewport.anchorMin = new Vector2(0.045f, 0.19f);
+            viewport.anchorMin = new Vector2(0.095f, 0.06f);
             viewport.anchorMax = new Vector2(0.925f, 0.78f);
             viewport.offsetMin = viewport.offsetMax = Vector2.zero;
             viewport.gameObject.AddComponent<RectMask2D>();
@@ -177,7 +237,7 @@ namespace BattleOptions
             measuredFirst = firstEntry;
 
             var track = EnemyAtb.Part(rect, "Scroll track", new Color(0f, 0f, 0f, 0.52f), out var trackImage);
-            track.anchorMin = new Vector2(0.955f, 0.19f);
+            track.anchorMin = new Vector2(0.955f, 0.06f);
             track.anchorMax = new Vector2(0.955f, 0.78f);
             track.offsetMin = new Vector2(-8, 0);
             track.offsetMax = new Vector2(8, 0);
@@ -206,6 +266,7 @@ namespace BattleOptions
             row.pivot = new Vector2(0, 1);
             label.horizontalOverflow = HorizontalWrapMode.Wrap;
             label.lineSpacing = 1.12f;
+            OwnSize(label);
             return label;
         }
 
@@ -218,7 +279,34 @@ namespace BattleOptions
             label.horizontalOverflow = HorizontalWrapMode.Wrap;
             label.verticalOverflow = VerticalWrapMode.Overflow;
             label.supportRichText = false;
+            OwnSize(label);
             return label;
+        }
+
+        // The log sizes its own labels from the menu's drawn size: the menu-font feature leaves them alone (its best
+        // fit kept a label at the size it had when first seen, so the title stayed tiny), and best fit stays off.
+        static readonly List<IntPtr> ownSized = new();
+
+        static void OwnSize(Text label)
+        {
+            label.resizeTextForBestFit = false;
+            RetroMenuFonts.OwnSized.Add(label.Pointer);
+            ownSized.Add(label.Pointer);
+        }
+
+        // How much the menu shrinks its own text: a menu label in a pixel face (the SNES fonts) is size 32, but best
+        // fit draws it smaller to fit its box. Read from the label the face is copied from; 1 when nothing shrinks.
+        static float menuShrink = 1f;
+        static int menuShrinkFrame = -100;
+
+        static float MenuShrink()
+        {
+            if (fontSource == null || fontSource.fontSize <= 0) return 1f;
+            if (Time.frameCount - menuShrinkFrame < 30) return menuShrink;
+            menuShrinkFrame = Time.frameCount;
+            int drawn = fontSource.resizeTextForBestFit ? fontSource.cachedTextGenerator?.fontSizeUsedForBestFit ?? 0 : fontSource.fontSize;
+            if (drawn > 0) menuShrink = Mathf.Clamp((float)drawn / fontSource.fontSize, 0.5f, 1f);
+            return menuShrink;
         }
 
         static void PrepareLayout()
@@ -235,7 +323,7 @@ namespace BattleOptions
                 styleDirty = false;
             }
 
-            // Only the face comes from the game's own labels (the first sizeable one), never the size.
+            // The face comes from the game's own labels (the first sizeable one); only its best-fit shrink scales ours (TextSize).
             if (fontSource == null || fontSource.font == null)
             {
                 foreach (var label in source.GetComponentsInChildren<Text>(true))
@@ -245,12 +333,11 @@ namespace BattleOptions
                     if (label.gameObject.activeInHierarchy && !string.IsNullOrWhiteSpace(label.text)) break;
                 }
             }
-            SetFont(title, 1.28f);
-            SetFont(position, 0.93f);
-            SetFont(footer, 0.93f);
+            SetFont(title, 1.15f);
+            SetFont(position, 0.85f);
 
             var measure = rows[0];
-            SetFont(measure, 1.13f);
+            SetFont(measure, 1f);
             float width = viewport.rect.width;
             bool resized = viewHeight != viewport.rect.height;
             viewHeight = viewport.rect.height;
@@ -278,6 +365,7 @@ namespace BattleOptions
             }
             int index = Math.Clamp(anchor - firstEntry, 0, rowOffsets.Count - 1);
             scroll = followLatest ? ScrollLimit : Mathf.Clamp(rowOffsets[index] + inset, 0, ScrollLimit);
+            if (followLatest) selectedId = firstEntry + entries.Count - 1;
             drawnRevision = revision;
         }
 
@@ -298,7 +386,7 @@ namespace BattleOptions
                 if (slot == rows.Count) rows.Add(NewRow());
                 var row = rows[slot];
                 if (!row.gameObject.activeSelf) row.gameObject.SetActive(true);
-                SetFont(row, 1.13f);
+                SetFont(row, 1f);
                 var rt = row.rectTransform;
                 rt.anchoredPosition = new Vector2(0, top - rowOffsets[next]);
                 rt.sizeDelta = new Vector2(0, rowOffsets[next + 1] - rowOffsets[next]);
@@ -306,12 +394,57 @@ namespace BattleOptions
             }
             for (int slot = next - first; slot < rows.Count; slot++)
                 if (rows[slot].gameObject.activeSelf) rows[slot].gameObject.SetActive(false);
+            shownFirst = first;
+            shownNext = next;
+            // scrolled with the wheel, stick or scroll bar: the finger stays on a row that is shown
+            if (entries.Count > 0 && (Selected < first || Selected >= next))
+                selectedId = firstEntry + Math.Clamp(Selected, first, next - 1);
+            PlaceFinger(first, next);
             string range = entries.Count > 0
                 ? $"{first + 1}\u2013{next} of {entries.Count}" : "No entries";
             if (position.text != range) position.text = range;
             scrollbar.size = rowOffsets[^1] > 0 ? Mathf.Clamp(viewHeight / rowOffsets[^1], 0.08f, 1) : 1;
             scrollbar.SetValueWithoutNotify(shownThumb = ScrollLimit > 0 ? 1 - scroll / ScrollLimit : 0);
         }
+
+        // The game's own menu finger (Cursor.Genelate: the common cursor, the hand the battle menus use), left of the
+        // selected entry's first line, in the margin between the window's edge and the text.
+        static void PlaceFinger(int first, int next)
+        {
+            if (fingerAnchor == null)
+            {
+                fingerAnchor = new GameObject("Entry cursor") { layer = panel.layer }.AddComponent<RectTransform>();
+                fingerAnchor.SetParent(rect, false);
+                fingerAnchor.sizeDelta = Vector2.zero;
+            }
+            bool show = entries.Count > 0 && next > first;
+            if (fingerAnchor.gameObject.activeSelf != show) fingerAnchor.gameObject.SetActive(show);
+            if (!show) return;
+            if (finger == null)
+            {
+                finger = Last.UI.Cursor.Genelate(fingerAnchor.gameObject, false);
+                if (finger == null) return;
+                finger.SetParent(fingerAnchor.gameObject, true);
+                finger.SetFocus(false);
+            }
+            var row = rows[Selected - first].rectTransform;
+            float half = (finger.image?.rectTransform.rect.width ?? 0f) * 0.5f;
+            var line = new Vector3(viewport.rect.xMin - FingerGap - half,
+                viewport.rect.yMax + row.anchoredPosition.y - LineHeight * 0.5f, 0);
+            fingerAnchor.position = viewport.TransformPoint(line);
+            // the cursor's image isn't centred on its object: move it so the image's centre is on the line, then
+            // down by a fifth of its height (its lower part is shadow), where the game's own menus put the hand
+            var image = finger.image?.rectTransform;
+            if (image != null)
+            {
+                Vector3 shown = image.TransformPoint(image.rect.center), wanted = viewport.TransformPoint(line);
+                float drop = image.TransformVector(new Vector3(0, image.rect.height * FingerDrop, 0)).y;
+                fingerAnchor.position += new Vector3(wanted.x - shown.x, wanted.y - shown.y - drop, 0);
+            }
+        }
+
+        const float FingerGap = 6f;
+        const float FingerDrop = 0.2f;
 
         // Text sizes are fixed shares of the canvas the log is drawn on, never read from the game's labels: those
         // differ by game and by which battle window is up. 32 units on a 1080-unit canvas is the base.
@@ -323,6 +456,10 @@ namespace BattleOptions
             return Mathf.RoundToInt((height > 0 ? height : 1080f) * BaseShare);
         }
 
+        // The base, shrunk as much as the menu shrinks its own text, so the log's text never stands out bigger
+        // than the menu's in a pixel face.
+        static float TextSize() => BaseSize() * MenuShrink();
+
         static float CanvasHeight()
         {
             var canvas = panel != null ? panel.GetComponentInParent<Canvas>()?.rootCanvas : null;
@@ -332,7 +469,7 @@ namespace BattleOptions
         static void SetFont(Text label, float size)
         {
             if (fontSource == null) return;
-            int pixels = Math.Max(12, Mathf.RoundToInt(BaseSize() * size));
+            int pixels = Math.Max(12, Mathf.RoundToInt(TextSize() * size));
             if (label.font != fontSource.font) label.font = fontSource.font;
             if (label.fontStyle != fontSource.fontStyle) label.fontStyle = fontSource.fontStyle;
             if (label.material != fontSource.material) label.material = fontSource.material;
@@ -381,6 +518,34 @@ namespace BattleOptions
             image.fillCenter = true;
         }
 
+        static string DescribeCursorImages()
+        {
+            var parts = new List<string>();
+            foreach (var cursor in UnityEngine.Object.FindObjectsOfType<Last.UI.Cursor>())
+            {
+                if (cursor == null) continue;
+                parts.Add($"Cursor {Path(cursor.transform)} active {cursor.gameObject.activeInHierarchy} focus {cursor.IsFocus} " +
+                          $"sprite {cursor.image?.sprite?.name} color {cursor.image?.color} size {cursor.image?.rectTransform?.rect.size}");
+            }
+            foreach (var image in UnityEngine.Object.FindObjectsOfType<Image>())
+            {
+                var name = image?.sprite?.name ?? "";
+                if (image == null || !image.gameObject.activeInHierarchy ||
+                    name.IndexOf("cursor", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                parts.Add($"Image {Path(image.transform)} sprite {name} color {image.color} size {image.rectTransform.rect.size} " +
+                          $"scale {image.transform.lossyScale}");
+            }
+            return string.Join(" \\n ", parts);
+        }
+
+        static string Path(Transform t)
+        {
+            var names = new List<string>();
+            for (int i = 0; t != null && i < 6; i++, t = t.parent) names.Add(t.name);
+            names.Reverse();
+            return string.Join("/", names);
+        }
+
         internal static string Test(string action)
         {
             if (action == "toggle") Toggle();
@@ -388,9 +553,28 @@ namespace BattleOptions
             if (rows.Count > 0 && action == "newer") StepRows(3);
             if (action == "oldest") Seek(0);
             if (action == "newest") Seek(ScrollLimit);
+            if (action == "cursors") return DescribeCursorImages();
+            if (action == "commands") return DescribeCommands();
+            if (action == "fonts")
+            {
+                static string Of(Text t) => t == null ? "none" : $"'{(t.text.Length > 12 ? t.text.Substring(0, 12) : t.text)}' {t.font?.name} " +
+                    $"size {t.fontSize} fit {t.resizeTextForBestFit} {t.resizeTextMinSize}-{t.resizeTextMaxSize} shown {t.cachedTextGenerator?.fontSizeUsedForBestFit} " +
+                    $"scale {t.transform.lossyScale.y:F3} rect {t.rectTransform.rect.size}";
+                var menuLabels = new List<string>();
+                if (source != null)
+                    foreach (var label in source.GetComponentsInChildren<Text>())
+                        if (label != null && !string.IsNullOrWhiteSpace(label.text) && menuLabels.Count < 4) menuLabels.Add(Of(label));
+                return $"fonts: source {Of(fontSource)} | title {Of(title)} | row {Of(rows.Count > 0 ? rows[0] : null)} | menu {string.Join("; ", menuLabels)}";
+            }
+            if (action == "up") MoveFinger(-1);
+            if (action == "down") MoveFinger(1);
+            string fingerState = finger == null ? "none" : $"on {Selected + 1} focus {finger.IsFocus}";
+            int grey = 0;
+            foreach (var cursor in UnityEngine.Object.FindObjectsOfType<Last.UI.Cursor>())
+                if (cursor != null && cursor.gameObject.activeInHierarchy && cursor.IsFocus) grey++;
             return $"combat log: entries {entries.Count}; open {open}; drawn {panel != null && panel.activeInHierarchy}; " +
-                $"visible {position?.text}; offset {scroll:F1}/{ScrollLimit:F1}; thumb {shownThumb:F2}; style {Settings.InterfaceStyle.Value}; font {fontSource?.font?.name} " +
-                $"{(rows.Count > 0 ? rows[0].fontSize : 0)}/{title?.fontSize ?? 0}/{footer?.fontSize ?? 0} on canvas {CanvasHeight():0}; " +
+                $"visible {position?.text}; finger {fingerState}; greyed {greyed.Count}; grey cursors {grey}; offset {scroll:F1}/{ScrollLimit:F1}; thumb {shownThumb:F2}; style {Settings.InterfaceStyle.Value}; font {fontSource?.font?.name} " +
+                $"{(rows.Count > 0 ? rows[0].fontSize : 0)}/{title?.fontSize ?? 0} (base {BaseSize()}, menu shrink {MenuShrink():0.00}) on canvas {CanvasHeight():0}; " +
                 $"frame {(themedFrame != null ? "themed" : "default")}; latest {string.Join(" | ", entries.GetRange(Math.Max(0, entries.Count - 10), Math.Min(entries.Count, 10)).Select(e => e.Plain))}";
         }
     }
