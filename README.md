@@ -51,7 +51,7 @@ knocked out show the SNES's own poses; a knocked-out character lies down (0.4.91
 higher than the standing pose it alternates with, and no remaster shadow is drawn under the party in battle, as on
 the SNES. Story scenes on the map (surprise, laughing, arms raised, waving, kicking, lying down, looking down or
 aside) show the SNES's own poses too, from the SNES's frame table; before, those poses switched to the remaster's
-art in the middle of a scene (0.5.60). Townspeople keep the remaster's art in FF V.
+art in the middle of a scene (0.5.64). Townspeople keep the remaster's art in FF V.
 
 **Smooth walking** (a fix, always on, no Config row): the Pixel Remasters move the party a little more
 than a pixel a frame, so every few frames a step jumps two pixels and walking stutters. With the mod every
