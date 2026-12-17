@@ -93,6 +93,15 @@ namespace BattleOptions
         static readonly Dictionary<int, (Material Material, Shader Shader, Texture Source)> plained = new();
         static readonly List<Renderer> hiddenRenderers = new();     // of the PR's effect objects
         static readonly HashSet<int> hiddenEffects = new();
+        // The void around a room. The remaster's map camera clears to its own dark colour, and the cells around
+        // the room are tiles of mostly that colour (FF V: a shade on the top layer over the room's edge, or clear
+        // on the bottom layer); the SNES shows its backdrop colour there, which the table's pictures for those
+        // cells have. Each replacement texture keeps, for each PR main colour (-1: clear), the SNES main colour
+        // most of its cells show (in at least BackdropCells cells), and a camera that clears to one of those PR
+        // colours while it draws such a layer clears to the SNES's instead, so the void past the map's cells matches them (the user and a tester, 2026-12-17:
+        // lighter bars at the screen's sides outside FF V's ruins, light patches beside a Tule house).
+        static readonly Dictionary<int, Dictionary<int, Color32>> backdrops = new();   // by the texture's instance id
+        static readonly Dictionary<int, (Camera Camera, Color Own, Color Set)> recoloured = new();
         static Shader plain;
         static float dressAt, dressFrom;
         static int dressesDone;
@@ -239,6 +248,7 @@ namespace BattleOptions
                     dirty = false;
                     Apply();
                 }
+                if (applied) SyncBackdrop();
                 // The map's objects arrive a little after its tiles: Dress looks a few times after each apply, then
                 // stops. It searches the whole scene (FindObjectsOfType), which run on a timer while walking made the
                 // field hitch (the user, 2026-12-04: the camera jerks every few tiles). Verify reads only our layers:
@@ -254,6 +264,7 @@ namespace BattleOptions
                 {
                     dressAt = now + 1f;
                     Verify();
+                    SyncBackdrop();
                 }
                 RemakeStep();
                 bool redraw = Watch();
@@ -392,9 +403,96 @@ namespace BattleOptions
                 }
         }
 
+        // A slot's colour: 0xRRGGBB when every pixel is that colour and opaque (main: when most pixels are that
+        // colour, seen through or not; the PR's margin is a shade over the room's edge on its top layer, with a
+        // few border pixels of the room), -1 when all are clear, -2 otherwise.
+        // (The pixels stay the game's array: a Color32[] would be a copy of the whole texture each call.)
+        static int Flat(Il2CppStructArray<Color32> pixels, int width, int columns, int slot, bool main)
+        {
+            int x = slot % columns * TileSize, y = slot / columns * TileSize;
+            if (slot <= 0 || (y + TileSize) * width > pixels.Length) return -2;
+            var counts = new Dictionary<int, int>();
+            int clear = 0;
+            for (int row = 0; row < TileSize; row++)
+                for (int col = 0; col < TileSize; col++)
+                {
+                    var p = pixels[(y + row) * width + x + col];
+                    if (p.a == 0) { clear++; continue; }
+                    if (p.a != 255 && !main) continue;
+                    int rgb = p.r << 16 | p.g << 8 | p.b;
+                    counts.TryGetValue(rgb, out int n);
+                    counts[rgb] = n + 1;
+                }
+            const int All = TileSize * TileSize;
+            if (clear == All) return -1;
+            foreach (var (rgb, n) in counts)
+                if (main ? n * 2 > All : n == All) return rgb;
+            return -2;
+        }
+
+        // A camera that clears to the remaster's margin colour behind a layer drawn from a replacement texture
+        // clears to the SNES's backdrop instead (see backdrops); every other camera keeps or gets back its own.
+        const int VoidLevel = 48;       // no channel of the SNES's backdrop colour above this
+        const int BackdropCells = 4;    // cells that must agree on the colours (the camera's own colour is the test)
+        static void SyncBackdrop()
+        {
+            var shown = new List<(int Mask, Dictionary<int, Color32> Colours)>();
+            if (enabled)
+                foreach (var layer in layers.Values)
+                {
+                    if (layer == null) continue;
+                    var texture = layer.meshRenderer?.sharedMaterial?.mainTexture;
+                    if (texture != null && backdrops.TryGetValue(texture.GetInstanceID(), out var backdrop))
+                        shown.Add((1 << layer.gameObject.layer, backdrop));
+                }
+            var seen = new HashSet<int>();
+            foreach (var camera in Camera.allCameras)
+            {
+                if (camera == null || camera.clearFlags != CameraClearFlags.SolidColor) continue;
+                int id = camera.GetInstanceID();
+                // (a colour the game has set since is the camera's own now)
+                var own = recoloured.TryGetValue(id, out var was) && camera.backgroundColor == was.Set ? was.Own : camera.backgroundColor;
+                Color32 own32 = own;
+                int ownRgb = own32.r << 16 | own32.g << 8 | own32.b;
+                Color32? to = null;
+                foreach (var (mask, colours) in shown)
+                {
+                    if ((camera.cullingMask & mask) == 0) continue;
+                    if (colours.TryGetValue(ownRgb, out var colour) || (own.a > .99f && colours.TryGetValue(-1, out colour))) { to = colour; break; }
+                }
+                if (to is { } snes)
+                {
+                    seen.Add(id);
+                    var set = new Color(snes.r / 255f, snes.g / 255f, snes.b / 255f, own.a);
+                    recoloured[id] = (camera, own, set);
+                    camera.backgroundColor = set;
+                }
+            }
+            foreach (var id in new List<int>(recoloured.Keys))
+                if (!seen.Contains(id))
+                {
+                    var (camera, own, set) = recoloured[id];
+                    if (camera != null && camera.backgroundColor == set) camera.backgroundColor = own;
+                    recoloured.Remove(id);
+                }
+        }
+
+        // For the harness: the cameras on the SNES backdrop, their own colour and the SNES's.
+        static string Backdrops()
+        {
+            var pairs = new SortedSet<string>();
+            foreach (var (_, (camera, own, set)) in recoloured)
+            {
+                Color32 a = own, b = set;
+                pairs.Add($"{(camera == null ? "?" : camera.name)} {a.r},{a.g},{a.b} -> {b.r},{b.g},{b.b}");
+            }
+            return pairs.Count == 0 ? "" : $" ({string.Join("; ", pairs)})";
+        }
+
         static void Discard(Texture2D replacement)
         {
             motions.Remove(replacement);
+            if (replacement != null) backdrops.Remove(replacement.GetInstanceID());
             if (replacement != null)
             {
                 int id = replacement.GetInstanceID();
@@ -1131,6 +1229,11 @@ namespace BattleOptions
                         natives[slot] = native;
                     }
                 byte[] Native(int slot) => natives.TryGetValue(slot, out var native) ? native : null;
+                // The PR tiles the cells had, by their main colour (read before any slot is drawn over).
+                var fromColour = new Dictionary<int, int>();
+                foreach (var edits in patch.Cells.Values)
+                    for (int i = 1; i < edits.Length; i += 3)
+                        if (!fromColour.ContainsKey(edits[i])) fromColour[edits[i]] = Flat(pixels, patch.Width, columns, edits[i], true);
                 foreach (var picture in patch.Pictures)
                 {
                     var tile = SnesTileRom.Compose(picture.Kind == SnesTileRom.Blank ? null : LookFor(picture.Look), picture, Native);
@@ -1145,6 +1248,32 @@ namespace BattleOptions
                         }
                 }
                 result.SetPixels32(pixels);
+                {
+                    var toColour = new Dictionary<int, int>();
+                    var votes = new Dictionary<(int From, int To), int>();
+                    foreach (var (layerName, edits) in patch.Cells)
+                        for (int i = 1; i + 1 < edits.Length; i += 3)
+                        {
+                            int from = fromColour[edits[i]];
+                            // (a clear PR cell shows the camera only on the bottom layer)
+                            if (from == -2 || (from == -1 && layerName != LayerOrder[0])) continue;
+                            if (!toColour.TryGetValue(edits[i + 1], out int to))
+                                toColour[edits[i + 1]] = to = Flat(pixels, patch.Width, columns, edits[i + 1], true);
+                            // (the void is dark: a flat SNES field of grass under the remaster's black is a world map's)
+                            if (to < 0 || (to >> 16) > VoidLevel || (to >> 8 & 255) > VoidLevel || (to & 255) > VoidLevel) continue;
+                            votes.TryGetValue((from, to), out int n);
+                            votes[(from, to)] = n + 1;
+                        }
+                    var best = new Dictionary<int, (int To, int Cells)>();
+                    foreach (var (pair, n) in votes)
+                        if (n >= BackdropCells && (!best.TryGetValue(pair.From, out var held) || n > held.Cells)) best[pair.From] = (pair.To, n);
+                    if (best.Count > 0)
+                    {
+                        var colours = new Dictionary<int, Color32>();
+                        foreach (var (from, (to, _)) in best) colours[from] = new Color32((byte)(to >> 16), (byte)(to >> 8), (byte)to, 255);
+                        backdrops[result.GetInstanceID()] = colours;
+                    }
+                }
                 var motion = MakeMotion(patch, columns, Native);
                 result.Apply(false, false);         // kept readable: moving pictures and open doors are written into it later
                 if (motion != null) motions[result] = motion;
@@ -1342,6 +1471,7 @@ namespace BattleOptions
             DropStaleWater();
             foreach (var t in replacements.Values) Discard(t);
             replacements.Clear();
+            SyncBackdrop();
         }
 
         internal static string Harness(string[] args)
@@ -1380,6 +1510,7 @@ namespace BattleOptions
             return $"SNES tiles: {status}; enabled {enabled}; map {MapScripts.MapId}; {bindings.Count} materials replaced; " +
                    $"{redirected.Count} cells redirected ({still} the PR animates); {held.Count} held; {moving} moving pictures; " +
                    $"{hiddenEffects.Count} PR effects hidden; {plained.Count} layers without water highlights; " +
+                   $"{recoloured.Count} cameras on the SNES backdrop{Backdrops()}; " +
                    $"{(enabled && mismatched.Count > 0 ? "layout differs from the table's; " : "")}textures [{string.Join(", ", names)}]";
         }
 

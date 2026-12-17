@@ -108,6 +108,11 @@ layer above the party, including the lower landings of the Cultists' Tower (0.5.
 In FF VI, the party draws behind foreground cover throughout a step onto a lower level
 with SNES Tiles enabled (0.5.43).
 
+In FF V, SNES Tiles plays the original animated water, waterfalls and flowing water, and the world maps
+no longer show blocks of lighter water around the party. The dark around a room, a hidden passage's
+darkness, the dark between the Great Forest of Moore's trees and the screen's edges outside small rooms
+are the SNES's own dark, and Tule's roofs cover the party again (0.5.66).
+
 - The tiles are those of the US FF VI (Final Fantasy III) and of the Japanese FF IV and FF V.
   Versions 0.4.40 to 0.4.42 read them from a ROM you put in `BepInEx/BattleOptions/`. Since 0.4.45
   Extra Options never reads a ROM, for any option: a ROM file (and the old "PUT YOUR FF6 SNES ROM
