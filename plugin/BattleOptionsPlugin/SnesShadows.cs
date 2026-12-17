@@ -40,7 +40,8 @@ namespace BattleOptions
             battle = Array.IndexOf(BattleGames, Game.Current) >= 0;
             if (battle)
             {
-                bool init = Hooks.Patch(h, typeof(SpriteAnimBattle), "Init", typeof(SnesShadows), postfix: nameof(BattleInit));
+                bool init = Hooks.Patch(h, typeof(SpriteAnimBattle), "Init", typeof(SnesShadows), postfix: nameof(BattleInit),
+                    args: new[] { typeof(EntityMeshRenderer), typeof(EntityMeshRenderer), typeof(bool) });   // Init is overloaded
                 Kit.Info($"[shadows] SpriteAnimBattle.Init {(init ? "hooked" : "NOT hooked")}");
             }
             if (Game.Current != PrGame.FF6) return;
