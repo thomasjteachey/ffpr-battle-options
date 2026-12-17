@@ -93,7 +93,81 @@ namespace BattleOptions
                 postfix: nameof(LabelChanged));
             enableHook = Hooks.Patch(harmony, AccessTools.Method(typeof(Text), "OnEnable"), typeof(RetroMenuFonts),
                 postfix: nameof(LabelChanged));
-            Kit.Info($"[menu font] native hooks: font {fontHook}, text {textHook}, enable {enableHook}");
+            int breaks = 0;
+            foreach (var method in AccessTools.GetDeclaredMethods(typeof(Last.Management.MessageWindowUtility)))
+                if (method.Name == nameof(Last.Management.MessageWindowUtility.ConvertLineTextList) &&
+                    Hooks.Patch(harmony, method, typeof(RetroMenuFonts), prefix: nameof(LineBreaks_Prefix), postfix: nameof(LineBreaks_Postfix)))
+                    breaks++;
+            Kit.Info($"[menu font] native hooks: font {fontHook}, text {textHook}, enable {enableHook}, line breaks {breaks}");
+        }
+
+        // The game breaks a message into lines itself (MessageWindowUtility.ConvertLineTextList: a TextGenerator with a
+        // message window label's own settings, the label drawn without wrapping) and pages the lines. It measures with
+        // the label as it stands then, which isn't the face at the size it is drawn at: the game's font, or best fit
+        // growing to its largest size. Lines then broke too late and ran out of the window (a tester's FF V, 2026-12-17:
+        // "...save the" over the right edge) or too early. For the measure the label takes the face at the size its
+        // window's text is drawn at (FitTalk's), without best fit, and gets its own settings back after.
+        static Text measured;
+        static Font measuredFont;
+        static int measuredSize;
+        static bool measuredFit;
+        internal static int Measures;
+        internal static string LastMeasure = "";
+
+        public static void LineBreaks_Prefix(string message, Text targetText)
+        {
+            measured = null;
+            if (face == null || targetText == null || string.IsNullOrEmpty(message)) return;
+            try
+            {
+                if (!CanRender(message.IndexOf('<') >= 0 ? tags.Replace(message, "") : message)) return;
+                Text drawn = null;
+                try { drawn = targetText.GetComponentInParent<Last.Message.MessageWindowController>()?.view?.MessageText; }
+                catch (Exception) { drawn = null; }
+                if (drawn == null) drawn = targetText;
+                var (native, nativeSize) = NativeOf(drawn);
+                if (native == null) (native, nativeSize) = NativeOf(targetText);
+                if (native == null || nativeSize <= 0) return;
+                float ratio = WidthRatio(native);
+                int size = ratio < 1f ? Mathf.Max(1, Mathf.RoundToInt(nativeSize * ratio)) : nativeSize;
+                size = FitPage(drawn, native, nativeSize, size);
+                measured = targetText;
+                measuredFont = targetText.font;
+                measuredSize = targetText.fontSize;
+                measuredFit = targetText.resizeTextForBestFit;
+                if (targetText.font != face) SetFont(targetText, face);
+                targetText.fontSize = size;
+                targetText.resizeTextForBestFit = false;
+                Measures++;
+                LastMeasure = $"'{targetText.name}' measured in '{face.name}' at {size} (drawn '{drawn.name}', game's '{native.name}' {nativeSize}; " +
+                              $"label had '{measuredFont?.name}' {measuredSize}{(measuredFit ? " best fit" : "")})";
+            }
+            catch (Exception e) { Hooks.WarnOnce("menu font line breaks", e); LineBreaks_Postfix(); }
+        }
+
+        public static void LineBreaks_Postfix()
+        {
+            var text = measured;
+            measured = null;
+            if (text == null) return;
+            try
+            {
+                if (text.font != measuredFont) SetFont(text, measuredFont);
+                text.fontSize = measuredSize;
+                text.resizeTextForBestFit = measuredFit;
+            }
+            catch (Exception e) { Hooks.WarnOnce("menu font line breaks back", e); }
+        }
+
+        // a dialogue label's game font and size (before the face and FitTalk's size), or (null, 0) if unknown
+        static (Font Font, int Size) NativeOf(Text label)
+        {
+            if (originals.TryGetValue(label, out var style))
+            {
+                int size = label.fontSize;
+                return (style.Font, style.AppliedSize != 0 && size == style.AppliedSize ? style.OriginalSize : size);
+            }
+            return label.font == null || label.font == face ? (null, 0) : (label.font, label.fontSize);
         }
 
         internal static string Audit(int frames)
@@ -718,7 +792,7 @@ namespace BattleOptions
             }
             catch (Exception e) { parts.Add(e.GetType().Name); }
             var ratios = new List<string>();
-            foreach (var item in widthRatios) ratios.Add($"{item.Key?.name} {item.Value:0.00}");
+            foreach (var item in widthRatios) ratios.Add($"{(item.Key == null ? "(gone)" : item.Key.name)} {item.Value:0.00}");
             return $"from {talkFrom} of {screens.Count} (fits {talkCalls}, not face {talkNotFace}, no record {talkNoRecord}, frame {Time.frameCount}): {string.Join(", ", parts)}; ratios [{string.Join(", ", ratios)}]";
         }
 

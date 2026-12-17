@@ -81,6 +81,45 @@ namespace BattleOptions
 #endif
         }
 
+#if FF5_BUILD || FF6_BUILD
+        // "bo shop talk": the game's own action for the map's first shop keeper (a field object whose action is 8), as
+        // talking to it does; otherwise the map's objects and their actions
+        static string TalkToShop()
+        {
+            var fc = UnityEngine.Object.FindObjectOfType<global::FieldMap>()?.fieldController;
+            var ep = UnityEngine.Object.FindObjectOfType<global::MainGame>()?.eventProcedure;
+            if (shopTalked) return "shop keeper already asked";
+            if (fc?.entityList == null || ep == null) return "error: not on the field";
+            var seen = new List<string>();
+            foreach (var e in fc.entityList)
+            {
+                var p = e?.Property?.TryCast<Last.Map.PropertyEvent>();
+                if (p == null) continue;
+                seen.Add($"{p.ObjectId}:{p.ActionId}");
+                if (p.ActionId != 8) continue;
+                var act = ep.RequestEntityAction(e);
+                shopTalked = act != null;
+                return $"shop keeper {p.ObjectId} ({p.Name}): {(act == null ? "no action" : "action started")}";
+            }
+            return "no shop keeper here; objects " + string.Join(" ", seen);
+        }
+
+        static bool shopTalked;
+
+        // "bo shop goto <map>": the harness's warp, skipped once a shop keeper has been asked (a warp with a shop open
+        // hangs the next map load), so a batch can try one map after another
+        static string ShopGoto(int map)
+        {
+            if (shopTalked) return $"shop goto {map} skipped: a shop keeper was asked";
+            var ep = UnityEngine.Object.FindObjectOfType<global::MainGame>()?.eventProcedure;
+            if (ep == null) return "error: no event procedure";
+            var ld = new Last.Map.LoadData();
+            ld.NextMapData(map, 1, (Last.Map.ViewType)0);
+            ep.EventGotoMap(ld, false, false);
+            return $"shop goto {map}";
+        }
+#endif
+
 #if FF6_BUILD
         // bo encountertype: forces the encounter type of the battles that follow, through the kit's BattleOpening (headless
         // test runs only: a back attack can't be had on demand otherwise). Battle flag 27 still forces a side attack.
@@ -348,15 +387,53 @@ namespace BattleOptions
                     return $"auto-battle speed setting {Settings.AutoSpeed.Value}x, extra battle speed {Settings.BattleSpeed.Value}x, hook {PrKit.AutoBattleSpeed.Hooked}, auto {ui != null && ui.IsAuto()}, " +
                            $"game speed {option?.GetGameSpeed():0.##}, time scale {UnityEngine.Time.timeScale:0.##}, frames rescaled {PrKit.AutoBattleSpeed.Frames}";
                 }
-#if FF6_BUILD
+#if FF4_BUILD || FF5_BUILD || FF6_BUILD
+                if (args.Length == 2 && args[0] == "say" && args[1] == "close")
+                {
+                    var open = Last.Message.MessageWindowManager.Instance;
+                    if (open == null) return "no message manager";
+                    open.Close();
+                    return "message closed";
+                }
                 if (args.Length == 2 && args[0] == "say")
                 {
-                    // "bo say <message id>": a message window as a script opens one (story_mes ids, e.g. E0011_01_323_b_01;
-                    // FF VI's MessageWindowClient.Play signature)
+                    // "bo say <message id>": a message window as a script opens one (story_mes ids, e.g. E0011_01_323_b_01)
                     var client = Last.Management.MessageWindowClient.Instance();
                     if (client == null) return "no message client";
+#if FF6_BUILD
                     client.Play(args[1], default, default, true, default, false, default, 0f);
+#else
+                    client.Play(args[1], default, default, true, default, false);
+#endif
                     return $"message {args[1]} playing";
+                }
+                if (args.Length >= 1 && args[0] == "choice")
+                {
+                    // "bo choice [open]": the Yes/No window a script opens under its message (MessageSelectWindowManager), and
+                    // whether Typewriter Text holds it
+                    var select = Last.Message.MessageSelectWindowManager.Instance;
+                    if (select == null) return "no choice manager";
+                    if (args.Length > 1 && args[1] == "open") select.Play(0);
+                    var go = select.controller == null ? null : select.controller.gameObject;
+                    var group = go == null ? null : go.GetComponent<UnityEngine.CanvasGroup>();
+                    return $"choice open {select.IsOpen()}, shown {(go != null && go.activeInHierarchy)}, alpha {(group == null ? 1f : group.alpha):0.##}, " +
+                           $"typing {PrKit.Typewriter.Typing}, holding {PrKit.Typewriter.Holding}, held {PrKit.Typewriter.ChoicesHeld}";
+                }
+                if (args.Length >= 1 && args[0] == "shop")
+                {
+                    // "bo shop [<group id>]": open a shop as a script does (ShopUIManager.Open), or report the open one's windows
+#if FF5_BUILD || FF6_BUILD
+                    if (args.Length > 1 && args[1] == "talk") return TalkToShop();
+                    if (args.Length > 2 && args[1] == "goto" && int.TryParse(args[2], out int map)) return ShopGoto(map);
+                    if (args.Length > 1 && int.TryParse(args[1], out int group))
+                    {
+                        // as a script's shop SysCall does: OpenShopCommon every frame until the shop closes
+                        BattleWindowStyle.TestShopGroup = group;
+                        BattleWindowStyle.TestShopFirst = true;
+                        return $"shop {group} opening";
+                    }
+#endif
+                    return BattleWindowStyle.ShopStatus();
                 }
 #endif
                 if (args.Length == 1 && args[0] == "typewriter")
@@ -589,6 +666,18 @@ namespace BattleOptions
                         Settings.Set(Settings.Flashes, level);
                         return $"flashes set to {level}; {PrKit.FlashLimiter.Report()}";
                     }
+                    if (args[1] == "gamefont")
+                    {
+                        // the game's own Font Style (SystemConfig.FontType: 0 Modern; FF VI's Classic is 7), as its Config applies it
+                        var config = Last.Management.SystemConfig.Instance();
+                        if (config == null) return "error: no system config";
+                        if (int.TryParse(args[2], out int type))
+                        {
+                            config.FontType = (Last.Management.FontManager.FontType)type;
+                            Last.Management.FontManager.Instance?.UpdateFont((System.Action)(() => { }));
+                        }
+                        return $"game font {config.FontType} ({(int)config.FontType})";
+                    }
                     if (args[1] == "combatlog")
                     {
                         Settings.Set(Settings.CombatLog, args[2] == "on");
@@ -753,8 +842,18 @@ namespace BattleOptions
         // bo tree <file>: the open main menu's active UI objects (rects in canvas units, texts, window frames)
         static string Tree(string path)
         {
-            var root = BattleWindowStyle.MenuRoot();
-            if (root == null) return "error: no main menu open";
+            // the open menu; else the open shop and the message windows (field, battle, their choices)
+            var roots = new List<UnityEngine.GameObject>();
+            var menu = BattleWindowStyle.MenuRoot();
+            if (menu != null) roots.Add(menu);
+            else
+            {
+                var shop = BattleWindowStyle.ShopRoot();
+                if (shop != null) roots.Add(shop);
+                foreach (var talk in BattleWindowStyle.TalkRootsForTest())
+                    if (talk != null && talk.activeInHierarchy) roots.Add(talk);
+            }
+            if (roots.Count == 0) return "error: no main menu, shop or message window open";
             var sb = new System.Text.StringBuilder();
             void Walk(UnityEngine.Transform node, int depth)
             {
@@ -782,7 +881,7 @@ namespace BattleOptions
                 sb.AppendLine(line);
                 for (int i = 0; i < node.childCount; i++) Walk(node.GetChild(i), depth + 1);
             }
-            Walk(root.transform, 0);
+            foreach (var root in roots) Walk(root.transform, 0);
             System.IO.File.WriteAllText(path, sb.ToString());
             return $"tree written to {path} ({sb.Length} chars)";
         }
