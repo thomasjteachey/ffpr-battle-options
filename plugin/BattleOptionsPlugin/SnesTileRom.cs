@@ -226,7 +226,7 @@ namespace BattleOptions
                 else switch (table.Game)
                 {
                     case 4: at = tick => Ff4(table, rom, key[0], key[1], tick); break;
-                    case 5: at = tick => Ff5(rom, key[0], key[1], key[2], key[3], key[4]); break;
+                    case 5: at = tick => Ff5(rom, key[0], key[1], key[2], key[3], key[4], tick * Ff5TickFrames); break;
                     case 6:
                         var data = SnesMapBuild.Read(rom, key[0]);
                         // A map under another palette the game shows it in (an entrance event's tint, a scene's
@@ -251,7 +251,7 @@ namespace BattleOptions
             if (look == null || Crc(look) != table.LookCrcs[index]) return null;
             if (table.LookStepCrcs[index] != 0)
             {
-                try { Animate(table, index, look, at); }
+                try { Animate(table, index, look, at, table.Game == 5 && key.Length == 5 ? Ff5Ticks(rom, key) : TickCount(table, index)); }
                 catch (Exception e) when (e is IndexOutOfRangeException || e is ArgumentException || e is InvalidDataException) { }
             }
             return look;
@@ -264,11 +264,10 @@ namespace BattleOptions
         const int Ff4Steps = 4, Ff4StepFrames = 8, FlowPeriod = 32, FlowSteps = 16 * FlowPeriod / Ff4StepFrames;
         static int TickCount(Table table, int index) =>
             table.Game == 4 ? (table.SheetFlows[table.LookKeys[index][0]].Length > 0 ? FlowSteps : Ff4Steps) : table.Game == 6 ? 16 : 1;
-        static float TickLength(int game) => game == 4 ? Ff4StepFrames / 60f : 2 / 60f;
+        static float TickLength(int game) => game == 4 ? Ff4StepFrames / 60f : game == 5 ? Ff5TickFrames / 60f : 2 / 60f;
 
-        static void Animate(Table table, int index, Look look, Func<int, Look> at)
+        static void Animate(Table table, int index, Look look, Func<int, Look> at, int count)
         {
-            int count = TickCount(table, index);
             if (count < 2) return;
             var ticks = new Look[count];
             ticks[0] = look;
@@ -560,7 +559,7 @@ namespace BattleOptions
 
         // FFV: a tileset (256 tiles, compressed, pointers at 0F/0000), three character sheets of up to 256 4-bit
         // characters (pointers at 1C/2D84, data from 1C/2E24) and a palette (128 colours at 03/BB00 + 256 x number).
-        static Look Ff5(byte[] rom, int tileset, int first, int second, int third, int palette)
+        static Look Ff5(byte[] rom, int tileset, int first, int second, int third, int palette, int frame)
         {
             var forms = Ff5Unpack(rom, 0xF0000 + Word(rom, 0xF0000 + tileset * 2));
             if (forms.Length != 2048) throw new InvalidDataException("FFV tileset length");
@@ -573,10 +572,114 @@ namespace BattleOptions
                 for (int n = 0; n < count; n++) Character(rom, 0x1C2E24 + start + n * 32, 4, characters, (page * 256 + n) * 64);
                 page++;
             }
+            if (Ff5Animates(rom, tileset, first, second, third, palette))
+            {
+                var animated = Ff5Animated(rom, tileset, frame);
+                for (int n = 0; n < 32; n++) Character(animated, n * 32, 4, characters, (Ff5AnimatedFirst + n) * 64);
+            }
             var colours = new byte[128 * 4];
             for (int c = 0; c < 128; c++) Colour(rom, 0x3BB00 + palette * 256 + c * 2, colours, c * 4);
             return Assemble(256, (tile, corner) => Word(forms, (corner * 256 + tile) * 2), characters, colours);
         }
+
+        // FFV's animated characters (water, waterfalls, torches): 0x2E0-0x2FF, four for each of eight entries of the
+        // map's tileset. C0/9D9B holds 36 bytes a tileset: twelve flags, then twelve addresses (the last four are
+        // BG3's, not drawn here). Each entry's counter starts at 0 as the map loads; every video frame it adds 1-8
+        // (C0/9A8E, flags bits 2-4) and wraps at 0x20/0x40/0x80/0x100 (C0/9A8A, flags bits 0-1), and the entry shows
+        // frame counter >> 4: 0x80 bytes from DF/address + frame x 0x80. With flags bit 7 the frames are made from one
+        // picture at DF/9B00 + address, its rows turned in a wave (C0/9B01, Ff5Flowing). A map with property byte 4
+        // bit 7 set loads no animation (all of a look's maps or none). tools/snes_tile_atlases_45.py ff5_animated.
+        const int Ff5AnimatedFirst = 0x2E0, Ff5Animation = 0x9D9B, Ff5Bank = 0x1F0000, Ff5TickFrames = 2;
+
+        static bool Ff5Animates(byte[] rom, int tileset, int first, int second, int third, int palette)
+        {
+            for (int map = 5; map < 512; map++)
+            {
+                int at = 0xE9C00 + map * 26;
+                if (rom[at + 8] != tileset || rom[at + 22] != palette || (rom[at + 9] & 63) != first ||
+                    (Word(rom, at + 9) >> 6 & 63) != second || (Word(rom, at + 10) >> 4 & 63) != third) continue;
+                if ((rom[at + 4] & 0x80) == 0) return true;
+            }
+            return false;
+        }
+
+        static int Ff5EntryFrame(byte[] rom, int flags, int frame) =>
+            (frame * rom[0x9A8E + (flags >> 2 & 7)] & rom[0x9A8A + (flags & 3)]) >> 4;
+
+        static byte[] Ff5Animated(byte[] rom, int tileset, int frame)
+        {
+            var output = new byte[0x400];
+            for (int entry = 0; entry < 8; entry++)
+            {
+                int flags = rom[Ff5Animation + tileset * 36 + entry], address = Word(rom, Ff5Animation + tileset * 36 + 12 + 2 * entry);
+                int shown = Ff5EntryFrame(rom, flags, frame);
+                if ((flags & 0x80) != 0) Array.Copy(Ff5Flowing(rom, address)[shown & 15], 0, output, entry * 0x80, 0x80);
+                else
+                    for (int n = 0; n < 0x80; n++) output[entry * 0x80 + n] = rom[Ff5Bank + (address + shown * 0x80 + n & 0xFFFF)];
+            }
+            return output;
+        }
+
+        // C0/9B01: five copies of the picture (four characters: upper left, upper right, lower left, lower right) with
+        // each 16-pixel row turned 2 and 1 pixels left, not at all, 1 and 2 right; then sixteen frames, each row from
+        // the copy the wave tables (C0/9D1B upper half, C0/9D2B lower half) name, a step further each row and frame.
+        static byte[][] Ff5Flowing(byte[] rom, int address)
+        {
+            int start = Ff5Bank + (0x9B00 + address & 0xFFFF);
+            var shifted = new byte[0x280];
+            for (int k = 0; k < 5; k++)
+            {
+                int turn = k - 2;
+                for (int half = 0; half <= 0x40; half += 0x40)
+                    for (int y = 0; y < 0x20; y++)
+                    {
+                        int row = rom[start + half + y] << 8 | rom[start + half + 0x20 + y];
+                        row = turn >= 0 ? (row >> turn | row << 16 - turn) & 0xFFFF : (row << -turn | row >> 16 + turn) & 0xFFFF;
+                        shifted[k * 0x80 + half + y] = (byte)(row >> 8);
+                        shifted[k * 0x80 + half + 0x20 + y] = (byte)row;
+                    }
+            }
+            var frames = new byte[16][];
+            int phase = 0;
+            for (int f = 0; f < 16; f++)
+            {
+                var output = frames[f] = new byte[0x80];
+                for (int row = 0; row < 0x10; row += 2)
+                {
+                    for (int half = 0; half <= 0x40; half += 0x40)
+                    {
+                        int at = Word(rom, (half == 0 ? 0x9D1B : 0x9D2B) + phase) + row;
+                        for (int part = 0; part < 0x40; part += 0x10)
+                        {
+                            output[half + part + row] = shifted[at + half + part];
+                            output[half + part + row + 1] = shifted[at + half + part + 1];
+                        }
+                    }
+                    phase = phase + 2 & 0x1F;
+                }
+                phase = phase + 0x12 & 0x1F;
+            }
+            return frames;
+        }
+
+        // Ticks (Ff5TickFrames video frames each) until every entry the look's tiles use is back on its first frame.
+        static int Ff5Ticks(byte[] rom, int[] key)
+        {
+            if (!Ff5Animates(rom, key[0], key[1], key[2], key[3], key[4])) return 1;
+            var forms = Ff5Unpack(rom, 0xF0000 + Word(rom, 0xF0000 + key[0] * 2));
+            int cycle = 0;
+            for (int i = 0; i < 1024; i++)
+            {
+                int character = Word(forms, i * 2) & 0x3FF;
+                if (character < Ff5AnimatedFirst || character >= Ff5AnimatedFirst + 32) continue;
+                int flags = rom[Ff5Animation + key[0] * 36 + (character - Ff5AnimatedFirst) / 4];
+                int size = rom[0x9A8A + (flags & 3)] + 1, period = size / Gcd(rom[0x9A8E + (flags >> 2 & 7)], size);
+                cycle = cycle == 0 ? period : cycle / Gcd(cycle, period) * period;
+            }
+            return Math.Max(1, cycle / Ff5TickFrames);
+        }
+
+        static int Gcd(int a, int b) => b == 0 ? a : Gcd(b, a % b);
 
         // FFVI: the tiles of one SNES map (SnesMapBuild reads its graphics sets, two tilesets and palette). Its two
         // layers have a tileset each. Colours are 5 bits shifted up, as tools/snes_rooms.py Look has them.
@@ -805,23 +908,47 @@ namespace BattleOptions
             var ticks = new Look[count];
             ticks[0] = look;
             uint crc = 0;
+            int movingTiles = 0;
+            for (int layer = 0; layer < layers; layer++)
+                for (int tile = 0; tile < look.Tiles; tile++)
+                    if (moving[layer][tile]) movingTiles++;
+            // A tick that shows what an earlier one showed is that tick's look again: FFV's cycles run up to 64
+            // ticks with fewer different pictures, and each look is a whole copy of the tiles.
+            var shown = new List<(byte[] Packed, Look Look)>();
             for (int tick = 1; tick < count; tick++)
             {
-                var step = ticks[tick] = new Look { Tiles = look.Tiles, Low = new byte[2][], High = new byte[2][] };
-                for (int layer = 0; layer < layers; layer++)
+                var packed = Exactly(r, movingTiles * 2 * 256 * wide);
+                Look step = null;
+                foreach (var (other, earlier) in shown)
+                    if (((ReadOnlySpan<byte>)other).SequenceEqual(packed)) { step = earlier; break; }
+                if (step == null)
                 {
-                    step.Low[layer] = (byte[])look.Low[layer].Clone();
-                    step.High[layer] = (byte[])look.High[layer].Clone();
-                    for (int tile = 0; tile < look.Tiles; tile++)
+                    step = new Look { Tiles = look.Tiles, Low = new byte[2][], High = new byte[2][] };
+                    int at = 0;
+                    for (int layer = 0; layer < layers; layer++)
                     {
-                        if (!moving[layer][tile]) continue;
-                        Unpack(Exactly(r, 256 * wide), 256, wide, colours, step.Low[layer], tile * 1024);
-                        Unpack(Exactly(r, 256 * wide), 256, wide, colours, step.High[layer], tile * 1024);
-                        crc = Crc32(step.Low[layer], tile * 1024, 1024, crc);
-                        crc = Crc32(step.High[layer], tile * 1024, 1024, crc);
+                        step.Low[layer] = (byte[])look.Low[layer].Clone();
+                        step.High[layer] = (byte[])look.High[layer].Clone();
+                        for (int tile = 0; tile < look.Tiles; tile++)
+                        {
+                            if (!moving[layer][tile]) continue;
+                            Unpack(packed, at, 256, wide, colours, step.Low[layer], tile * 1024);
+                            at += 256 * wide;
+                            Unpack(packed, at, 256, wide, colours, step.High[layer], tile * 1024);
+                            at += 256 * wide;
+                        }
                     }
+                    if (layers == 1) { step.Low[1] = step.Low[0]; step.High[1] = step.High[0]; }
+                    shown.Add((packed, step));
                 }
-                if (layers == 1) { step.Low[1] = step.Low[0]; step.High[1] = step.High[0]; }
+                ticks[tick] = step;
+                for (int layer = 0; layer < layers; layer++)
+                    for (int tile = 0; tile < look.Tiles; tile++)
+                        if (moving[layer][tile])
+                        {
+                            crc = Crc32(step.Low[layer], tile * 1024, 1024, crc);
+                            crc = Crc32(step.High[layer], tile * 1024, 1024, crc);
+                        }
             }
             if (crc != table.LookStepCrcs[index]) return;
             look.Ticks = ticks;
@@ -836,11 +963,14 @@ namespace BattleOptions
             return bytes;
         }
 
-        static void Unpack(byte[] packed, int count, int wide, byte[] colours, byte[] pixels, int to)
+        static void Unpack(byte[] packed, int count, int wide, byte[] colours, byte[] pixels, int to) =>
+            Unpack(packed, 0, count, wide, colours, pixels, to);
+
+        static void Unpack(byte[] packed, int from, int count, int wide, byte[] colours, byte[] pixels, int to)
         {
             for (int i = 0; i < count; i++, to += 4)
             {
-                int c = (wide == 1 ? packed[i] : packed[2 * i] | packed[2 * i + 1] << 8) * 4;
+                int c = (wide == 1 ? packed[from + i] : packed[from + 2 * i] | packed[from + 2 * i + 1] << 8) * 4;
                 pixels[to] = colours[c];
                 pixels[to + 1] = colours[c + 1];
                 pixels[to + 2] = colours[c + 2];
