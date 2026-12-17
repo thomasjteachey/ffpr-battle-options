@@ -47,7 +47,11 @@ pose longer than the stride: each step is half standing, half stride, as on the 
 FF V's SNES party walks with the SNES's own poses in all four directions (0.4.57; before, the down and
 up walks showed side and back views). In battle and in the menus a Freelancer shows the SNES Freelancer and a Knight
 the SNES Knight (0.4.90; before, the two were swapped, so a new party looked like Knights). Casting, getting hit, victory and being
-knocked out show the SNES's own poses; a knocked-out character lies down (0.4.91).
+knocked out show the SNES's own poses; a knocked-out character lies down (0.4.91). The victory pose stands 1 pixel
+higher than the standing pose it alternates with, and no remaster shadow is drawn under the party in battle, as on
+the SNES. Story scenes on the map (surprise, laughing, arms raised, waving, kicking, lying down, looking down or
+aside) show the SNES's own poses too, from the SNES's frame table; before, those poses switched to the remaster's
+art in the middle of a scene (0.5.64). Townspeople keep the remaster's art in FF V.
 
 **Smooth walking** (a fix, always on, no Config row): the Pixel Remasters move the party a little more
 than a pixel a frame, so every few frames a step jumps two pixels and walking stutters. With the mod every
