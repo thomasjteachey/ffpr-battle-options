@@ -1,6 +1,6 @@
 {
   "url": "https://github.com/thomasjteachey/ffpr-kit.git",
   "path": "pr/plugin/PrKit",
-  "commit": "f59b5cc623dabbf860f63a4f8555a07988c98913",
-  "subject": "BackdropLayers: hide a battle background's animated layers under a mod's whole picture (#92)"
+  "commit": "42e8de811609ef71b69df9aa37fb19750b2e217b",
+  "subject": "Typewriter: a choice under a page waits for the last letter (#93)"
 }
