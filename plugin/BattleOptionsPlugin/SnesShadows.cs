@@ -29,7 +29,9 @@ namespace BattleOptions
         internal static bool On = true;                 // tests: "bo shadows off"
         static readonly PrGame[] BattleGames = { PrGame.FF5 };
         static bool battle;
-        // the party's battle shadows as their sprite animations were made, and the ones this hid
+        // the party members made for battles (BattleConstruction), their shadows once their sprites exist, and the
+        // shadow renderers this hid
+        static readonly List<BattleSpriteEntity> battlePlayers = new List<BattleSpriteEntity>();
         static readonly List<EntityMeshRenderer> battleShadows = new List<EntityMeshRenderer>();
         static readonly Dictionary<IntPtr, MeshRenderer> hiddenBattle = new Dictionary<IntPtr, MeshRenderer>();
         static readonly Dictionary<IntPtr, SpriteRenderer> hidden = new Dictionary<IntPtr, SpriteRenderer>();
@@ -40,9 +42,8 @@ namespace BattleOptions
             battle = Array.IndexOf(BattleGames, Game.Current) >= 0;
             if (battle)
             {
-                bool init = Hooks.Patch(h, typeof(SpriteAnimBattle), "Init", typeof(SnesShadows), postfix: nameof(BattleInit),
-                    args: new[] { typeof(EntityMeshRenderer), typeof(EntityMeshRenderer), typeof(bool) });   // Init is overloaded
-                Kit.Info($"[shadows] SpriteAnimBattle.Init {(init ? "hooked" : "NOT hooked")}");
+                bool made = BattleConstruction.ObservePlayer(h, BattlePlayerMade);
+                Kit.Info($"[shadows] battle party construction {(made ? "observed" : "NOT observed")}");
             }
             if (Game.Current != PrGame.FF6) return;
             bool show = Hooks.Patch(h, typeof(FieldShadowEntity), "Show", typeof(SnesShadows), postfix: nameof(Changed));
@@ -66,23 +67,34 @@ namespace BattleOptions
         static readonly int[] ScanAfter = { 2, 15, 45 };
         static int lastMap = int.MinValue, mapFrame, scansDone;
 
-        static void BattleInit(EntityMeshRenderer shadow)
+        static void BattlePlayerMade(BattleSpriteEntity entity)
         {
-            try
+            battlePlayers.RemoveAll(p => p == null || p.Pointer == IntPtr.Zero);
+            battleShadows.RemoveAll(s => s == null || s.Pointer == IntPtr.Zero);
+            if (entity != null) battlePlayers.Add(entity);
+        }
+
+        // a party member's shadow, once its sprite animation is set up
+        static void FindShadows()
+        {
+            for (int i = battlePlayers.Count - 1; i >= 0; i--)
             {
-                if (shadow == null) return;
-                battleShadows.RemoveAll(s => s == null || s.Pointer == IntPtr.Zero);
+                var p = battlePlayers[i];
+                if (p == null || p.Pointer == IntPtr.Zero) { battlePlayers.RemoveAt(i); continue; }
+                var shadow = p.TryCast<BattlePlayerEntity>()?.spriteAnimBattle?.shadow;
+                if (shadow == null) continue;
                 battleShadows.Add(shadow);
+                battlePlayers.RemoveAt(i);
             }
-            catch (Exception e) { Kit.Warn($"[shadows] battle: {e.Message}"); }
         }
 
         // every frame while a battle's sprites exist: the game turns a shadow back on (UseShadow) at times of its own
         static void UpdateBattle()
         {
-            if (battleShadows.Count == 0 && hiddenBattle.Count == 0) return;
+            if (battlePlayers.Count == 0 && battleShadows.Count == 0 && hiddenBattle.Count == 0) return;
             try
             {
+                if (battlePlayers.Count > 0) FindShadows();
                 if (!Wanted)
                 {
                     foreach (var r in hiddenBattle.Values)
@@ -101,7 +113,7 @@ namespace BattleOptions
                 }
                 if (hiddenBattle.Count > 32) hiddenBattle.Clear();   // the battles they belonged to are over
             }
-            catch (Exception e) { Kit.Warn($"[shadows] battle: {e.Message}"); battleShadows.Clear(); }
+            catch (Exception e) { Kit.Warn($"[shadows] battle: {e.Message}"); battleShadows.Clear(); battlePlayers.Clear(); }
         }
 
         public override void Update()
@@ -158,7 +170,7 @@ namespace BattleOptions
             var sb = new StringBuilder($"shadows: on {On} party sprites {SnesArt.PartyShown} hidden {hidden.Count}");
             if (battle)
             {
-                sb.Append($"; battle shadows {battleShadows.Count}, hidden {hiddenBattle.Count}");
+                sb.Append($"; battle shadows {battleShadows.Count} (waiting {battlePlayers.Count}), hidden {hiddenBattle.Count}");
                 foreach (var s in battleShadows)
                     if (s != null && s.Pointer != IntPtr.Zero)
                         sb.Append($"\n  battle {s.gameObject.name} renderer {(s.meshRenderer == null ? "-" : s.meshRenderer.enabled.ToString())}");
