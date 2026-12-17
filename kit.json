@@ -1,6 +1,6 @@
 {
   "url": "https://github.com/thomasjteachey/ffpr-kit.git",
   "path": "pr/plugin/PrKit",
-  "commit": "c1151936cb1ab334c08f84842bccb6ed9400a20b",
-  "subject": "BackdropLayers: hide a battle background's other layers under a mod's whole picture"
+  "commit": "42eff63ac6b96786739e38126cc11751705c6534",
+  "subject": "BackdropLayers: a kind with no lookup is noted as info"
 }
