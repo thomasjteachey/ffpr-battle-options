@@ -849,15 +849,48 @@ namespace BattleOptions
         // a frame behind each row, in the list's own content so it scrolls and clips with the row
         static void FrameRows(RectTransform content)
         {
+            float inset = RowClip(content);
             for (int i = content.childCount - 1; i >= 0; i--)
             {
                 var row = Rect(content.GetChild(i));
                 if (row == null || !row.gameObject.activeSelf || row.name.StartsWith("Battle Options", StringComparison.Ordinal)) continue;
                 Vector2 center = content.InverseTransformPoint(row.TransformPoint(row.rect.center));
-                var frame = AddFrame(content, center, row.rect.size + new Vector2(16f, -6f), row.name + " window", front: true);
+                var frame = AddFrame(content, center, row.rect.size + new Vector2(16f, -6f - 2f * inset), row.name + " window", front: true);
                 frame.SetSiblingIndex(row.GetSiblingIndex());
                 KeepTextsInside(row, frame);
             }
+        }
+
+        // The list's viewport is a little shorter than the rows it shows whole (FF V: three files, 12 px short at
+        // 1080p), and the game scrolls a file just inside it: the file at the top or the bottom edge is cut by that
+        // much, which the PR's thin row line hides and a window's rim doesn't (the bottom file's window lost its lower
+        // rim, a tester's report 2026-12-17). Each row's window comes in by the cut at both ends, so the files the
+        // viewport shows are whole windows wherever the list stands. 0: the rows fit, or the list shows part rows by design.
+        static float RowClip(RectTransform content)
+        {
+            var viewport = Rect(content.parent);
+            if (viewport == null) return 0f;
+            var tops = new List<float>();
+            float height = 0f;
+            for (int i = 0; i < content.childCount; i++)
+            {
+                var row = Rect(content.GetChild(i));
+                if (row == null || !row.gameObject.activeSelf || row.name.StartsWith("Battle Options", StringComparison.Ordinal)) continue;
+                tops.Add(viewport.InverseTransformPoint(row.TransformPoint(new Vector3(0f, row.rect.yMax))).y);
+                height = Mathf.Max(height, viewport.InverseTransformVector(row.TransformVector(new Vector3(0f, row.rect.height))).y);
+            }
+            if (tops.Count < 2 || height <= 0f) return 0f;
+            tops.Sort();
+            float pitch = tops[tops.Count - 1] - tops[tops.Count - 2];
+            float room = viewport.rect.height;
+            if (pitch <= 0f || room < height) return 0f;
+            int shown = Mathf.RoundToInt((room - height) / pitch) + 1;
+            float cut = (shown - 1) * pitch + height - room;
+            bool near = cut > 0f && cut < height / 6f;
+            float inset = near ? viewport.TransformVector(new Vector3(0f, cut + 2f)).y / Mathf.Max(1e-4f, content.TransformVector(Vector3.up).y) : 0f;
+            PrKit.Kit.Info($"[menu] save rows: viewport {room:0.#} px, rows {height:0.#} px every {pitch:0.#}, {shown} shown, cut {cut:0.#} px: " +
+                (near ? $"windows {inset:0.#} px in at each end" : "windows as the rows"));
+            return inset;
         }
 
         // The PR prints a save file's texts against the row's edges (its only border is a thin line), so under the
