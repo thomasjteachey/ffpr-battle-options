@@ -72,6 +72,10 @@ namespace BattleOptions
         // Cells where the tile an event plays (a door, a chest) is on another frame than the table's: every layer
         // keeps its own tile there.
         static readonly HashSet<int> held = new();
+        // The cells WatchWrites held, with the layer data and the time: a rebuild of that data the game spreads
+        // over a few frames looks like writes until the rebuild is seen, and those cells go back (Drop).
+        static readonly Dictionary<int, (IntPtr Data, float Time)> heldFrom = new();
+        const float RebuildWindow = 2f;
         // The redirected tiles an event plays: watched every frame for the game starting them (Watch).
         static readonly List<Redirected> played = new();
         static readonly List<DoorBacking> doorBackings = new();
@@ -212,6 +216,7 @@ namespace BattleOptions
                 mapId = nextMap;
                 mismatched.Clear();
                 held.Clear();
+                heldFrom.Clear();
                 looks.Clear();
                 dirty = true;
             }
@@ -590,8 +595,19 @@ namespace BattleOptions
                 if (redirectedMeshes[id] == data) redirectedMeshes.Remove(id);
             foreach (var key in new List<(SnesTileRom.Atlas, string)>(layerData.Keys))
                 if (layerData[key] == data) layerData.Remove(key);
+            // Cells held from this data just now were the rebuild under way, not an event's writes.
+            float now = Time.unscaledTime;
+            var released = new List<int>();
+            foreach (var (cell, from) in heldFrom)
+                if (from.Data == data && now - from.Time <= RebuildWindow) released.Add(cell);
+            foreach (int cell in released)
+            {
+                held.Remove(cell);
+                heldFrom.Remove(cell);
+            }
             dirty = true;
-            Kit.Info($"[snes tiles] map {mapId}: the game made a layer's tiles anew ({cells} redirects let go)");
+            Kit.Info($"[snes tiles] map {mapId}: the game made a layer's tiles anew ({cells} redirects let go" +
+                     (released.Count > 0 ? $", {released.Count} held cells back" : "") + ")");
         }
 
         static bool InUse(IntPtr data)
@@ -759,7 +775,7 @@ namespace BattleOptions
                 if (!drawn.TryGetValue(entry.Data, out bool inUse)) drawn[entry.Data] = inUse = InUse(entry.Data);
                 if (!inUse || remade.Contains(entry.Data)) continue;
                 var current = entry.Tiles[entry.Cell];
-                if (current?.Pointer != entry.Tile.Pointer && Remade(entry.Data))
+                if (Swapped(entry) && Remade(entry.Data))
                 {
                     remade.Add(entry.Data);
                     continue;
@@ -779,8 +795,13 @@ namespace BattleOptions
                 writes.Add(entry);
             }
             writeCheckIndex = end >= redirected.Count ? 0 : end;
+            float now = Time.unscaledTime;
             foreach (var entry in writes)
-                if (!remade.Contains(entry.Data)) changed |= held.Add(entry.Cell);
+                if (!remade.Contains(entry.Data) && held.Add(entry.Cell))
+                {
+                    heldFrom[entry.Cell] = (entry.Data, now);
+                    changed = true;
+                }
             foreach (var data in remade) Drop(data);
             if (remade.Count > 0) writeCheckIndex = 0;
             if (!changed) return remade.Count > 0;
@@ -795,8 +816,19 @@ namespace BattleOptions
             return true;
         }
 
-        // About thirty-two of the data's redirected cells: most holding another tile object than the one
-        // redirected says the game made the data anew; a script's write swaps one cell or a few.
+        // A redirected cell that no longer shows what was put there: another tile object, or the same object
+        // set back to a tile id that is neither the SNES one nor one of its scene frames.
+        static bool Swapped(Redirected entry)
+        {
+            var current = entry.Tiles[entry.Cell];
+            if (current?.Pointer != entry.Tile.Pointer) return true;
+            int id = current.TileId;
+            return id != entry.SnesId && (entry.SceneIds == null || Array.IndexOf(entry.SceneIds, id) < 0);
+        }
+
+        // About thirty-two of the data's redirected cells: most of them swapped says the game made the data
+        // anew (in place, or object by object); a script's write changes one cell or a few. A partial hold
+        // here left a band of map rows on the PR's art (the World of Ruin on the Deck, 2026-12-17).
         static bool Remade(IntPtr data)
         {
             int total = 0;
@@ -806,7 +838,7 @@ namespace BattleOptions
             {
                 if (entry.Data != data || n++ % step != 0) continue;
                 seen++;
-                if (entry.Tiles[entry.Cell]?.Pointer != entry.Tile.Pointer) swapped++;
+                if (Swapped(entry)) swapped++;
             }
             return swapped >= Math.Min(4, seen) && swapped * 2 > seen;
         }
