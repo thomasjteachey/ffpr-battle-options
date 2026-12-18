@@ -161,7 +161,7 @@ namespace BattleOptions
                 $"Original {GameFeatures.ArtSystem} tiles on field and world maps (the art comes with the mod). Config menu: {Words.SnesTilesName}.");
             SnesBackgroundMode = cfg.Bind("Settings", prefix + "BattleBackgroundMode",
                 LegacySnesBackgrounds?.Value == true ? BackgroundOn : BackgroundOff,
-                $"{Words.SnesBackgroundsName} mode: 0 Off, 1 On (show the full image), 3 the bundled background pack on the remaster's own layout (FF IV: SNES Widescreen; FF V: metalliguy's SNES Backgrounds).");
+                $"{Words.SnesBackgroundsName} mode: 0 Off, 1 On (show the full image), 3 the bundled background pack on the remaster's own layout (FF IV: SNES Extended; FF V: metalliguy's SNES Backgrounds).");
         }
 
         // Brave New World reads it from the AppDomain (the two mods share no code): BnwPlugin/EsperMenu.cs

@@ -34,7 +34,7 @@ namespace BattleOptions
 
         // A battle background pack drawn for the remaster's own layout (bg_pack/ beside the bundled SNES art: PNGs named
         // after the game's textures, and pack.json {"name": the choice's name, "credit": ..., "help": the row's help line,
-        // optional}): the SNES Battle Backgrounds row's third choice. FF IV ships SNES Widescreen (the SNES backgrounds
+        // optional}): the SNES Battle Backgrounds row's third choice. FF IV ships SNES Extended (the SNES backgrounds
         // widened by snes_bg_pack.py), FF V metalliguy's SNES Backgrounds.
         internal static bool PackOffered;
         internal static string PackName = "", PackCredit = "", PackHelp = "";
