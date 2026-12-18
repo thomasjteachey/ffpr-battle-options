@@ -894,15 +894,60 @@ namespace BattleOptions
         }
 
         // The PR prints a save file's texts against the row's edges (its only border is a thin line), so under the
-        // style's thicker rim they would touch it. The row's shown texts move in, clear of the rim (once per row).
+        // style's thicker rim they would touch it. The row's shown texts move in, clear of the rim.
         // (Objects are keyed by instance id: each lookup of a game object gives a new interop wrapper.)
-        static readonly HashSet<int> insetRows = new HashSet<int>();
+        sealed class FittedRow
+        {
+            public RectTransform Row, Frame;
+            public string Shape;
+            public readonly List<(RectTransform Target, Vector2 At)> Moved = new List<(RectTransform, Vector2)>();
+        }
+        static readonly Dictionary<int, FittedRow> fittedRows = new Dictionary<int, FittedRow>();
 
         static void KeepTextsInside(RectTransform row, RectTransform frame)
         {
             int id = row.GetInstanceID();
-            if (!insetRows.Add(id)) return;
-            undo.Add(() => insetRows.Remove(id));
+            if (fittedRows.ContainsKey(id)) return;
+            var fitted = fittedRows[id] = new FittedRow { Row = row, Frame = frame };
+            undo.Add(() => fittedRows.Remove(id));
+            FitTexts(fitted);
+        }
+
+        // Which texts a row shows, and which of them are blank: saving to an empty file hides its "Empty" and shows
+        // the date, location, time, leader and party, which the game left where its prefab put them. Those stood
+        // outside the press done for the empty file, so the File line sat on the date and the location stood above
+        // the window (the Deck, FF V, 2026-12-18). A row whose shown texts change is fitted again, from where the
+        // game put its texts.
+        static string RowShape(RectTransform row)
+        {
+            var shape = new System.Text.StringBuilder();
+            foreach (var text in row.GetComponentsInChildren<Text>(true))
+            {
+                if (text == null || !text.isActiveAndEnabled) continue;
+                shape.Append(text.GetInstanceID()).Append(string.IsNullOrWhiteSpace(text.text) ? '-' : '+');
+            }
+            return shape.ToString();
+        }
+
+        static void RefitRows()
+        {
+            foreach (var fitted in fittedRows.Values)
+            {
+                if (fitted.Row == null || fitted.Frame == null || !fitted.Row.gameObject.activeInHierarchy) continue;
+                if (RowShape(fitted.Row) == fitted.Shape) continue;
+                // back where the game put them (the undo list still holds each first move's starting place)
+                for (int i = fitted.Moved.Count - 1; i >= 0; i--)
+                    if (fitted.Moved[i].Target != null) fitted.Moved[i].Target.anchoredPosition = fitted.Moved[i].At;
+                fitted.Moved.Clear();
+                FitTexts(fitted, again: true);
+            }
+        }
+
+        static void FitTexts(FittedRow fitted, bool again = false)
+        {
+            var row = fitted.Row;
+            var frame = fitted.Frame;
+            fitted.Shape = RowShape(row);
             float clear = (InterfaceThemes.Active?.Frame.Thickness ?? 14) + 6f;
             var inside = frame.rect;
             var box = UnityEngine.Rect.MinMaxRect(inside.xMin + clear, inside.yMin + clear, inside.xMax - clear, inside.yMax - clear);
@@ -967,11 +1012,12 @@ namespace BattleOptions
                     Map(span.center.x, all.xMin, all.width, box.xMin, box.width) - span.center.x,
                     Map(span.center.y, all.yMin, all.height, box.yMin, box.height) - span.center.y);
                 if (shift.sqrMagnitude < .25f) continue;
+                fitted.Moved.Add((target, target.anchoredPosition));
                 Move(target, parent.InverseTransformVector(frame.TransformVector(shift)));
                 moved++;
             }
-            if (row.GetSiblingIndex() <= 1)
-                PrKit.Kit.Info($"[menu] save file texts kept inside the frame: {moved} moved, block {all.width:0}x{all.height:0} in {box.width:0}x{box.height:0} (top {topName} {all.yMax:0}, bottom {bottomName} {all.yMin:0}, left {all.xMin:0}, right {all.xMax:0})");
+            if (again || row.GetSiblingIndex() <= 1)
+                PrKit.Kit.Info($"[menu] save file texts {(again ? $"fitted again ({row.name}, its texts changed)" : "kept inside the frame")}: {moved} moved, block {all.width:0}x{all.height:0} in {box.width:0}x{box.height:0} (top {topName} {all.yMax:0}, bottom {bottomName} {all.yMin:0}, left {all.xMin:0}, right {all.xMax:0})");
         }
 
         static void BoxContent(RectTransform panel, RectTransform group)
