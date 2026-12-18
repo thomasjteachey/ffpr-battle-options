@@ -1,6 +1,6 @@
 {
   "url": "https://github.com/thomasjteachey/ffpr-kit.git",
   "path": "pr/plugin/PrKit",
-  "commit": "42e8de811609ef71b69df9aa37fb19750b2e217b",
-  "subject": "Typewriter: a choice under a page waits for the last letter (#93)"
+  "commit": "ca1f6e3d558970772a29f1ef772f17d9576278c4",
+  "subject": "Native story flags: a scene the mod cut stays cut in the remaster (#97)"
 }

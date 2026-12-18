@@ -447,8 +447,9 @@ namespace BattleOptions
         const float FingerDrop = 0.2f;
 
         // Text sizes are fixed shares of the canvas the log is drawn on, never read from the game's labels: those
-        // differ by game and by which battle window is up. 32 units on a 1080-unit canvas is the base.
-        const float BaseShare = 32f / 1080f;
+        // differ by game and by which battle window is up. 36 units on a 1080-unit canvas is the base (32 read a little
+        // small on the Deck next to the battle menu).
+        const float BaseShare = 36f / 1080f;
 
         static int BaseSize()
         {
