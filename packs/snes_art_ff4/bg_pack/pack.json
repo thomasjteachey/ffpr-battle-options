@@ -1,0 +1,7 @@
+{
+  "name": "SNES Widescreen",
+  "credit": "Extra Options",
+  "help": "the original SNES backgrounds at their own pixel size, widened to fill the remaster's screen; everyone stands where the remaster puts them.",
+  "source": "Drawn from the SNES game's battle backgrounds by the workshop's snes_bg_pack.py, after metalliguy's SNES Backgrounds for FINAL FANTASY V Pixel Remaster (https://www.nexusmods.com/finalfantasy5pixelremaster/mods/12).",
+  "notes": "PNGs named after the game's battle background textures, the same sizes (512x256; BG_FF4_24 472x232). BG_FF4_23 (a scripted scene) has none: it keeps the remaster's. BG_FF4_11, 20 and 24 use the SNES's alternate palette for their background."
+}

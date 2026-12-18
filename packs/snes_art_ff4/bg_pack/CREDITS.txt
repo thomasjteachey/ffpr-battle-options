@@ -1,0 +1,8 @@
+SNES Widescreen battle backgrounds (FF IV)
+
+The original SNES battle backgrounds of FINAL FANTASY IV, redrawn at their own pixel size to fill the remaster's
+widescreen picture: each scene is continued sideways and its ground downward, as metalliguy's SNES Backgrounds do for
+FINAL FANTASY V Pixel Remaster (metalliguyAU on Nexus Mods, https://www.nexusmods.com/finalfantasy5pixelremaster/mods/12),
+whose approach this follows.
+
+Extra Options shows them through SNES Battle Backgrounds > SNES Widescreen.

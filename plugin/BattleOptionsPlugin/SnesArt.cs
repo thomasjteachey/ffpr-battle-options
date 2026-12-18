@@ -33,10 +33,11 @@ namespace BattleOptions
         internal static string Dir => Path.Combine(Game.BepInExDir, "BattleOptions");
 
         // A battle background pack drawn for the remaster's own layout (bg_pack/ beside the bundled SNES art: PNGs named
-        // after the game's textures, and pack.json {"name": the choice's name, "credit": ...}): the SNES Battle Backgrounds
-        // row's third choice. FF V ships metalliguy's SNES Backgrounds.
+        // after the game's textures, and pack.json {"name": the choice's name, "credit": ..., "help": the row's help line,
+        // optional}): the SNES Battle Backgrounds row's third choice. FF IV ships SNES Widescreen (the SNES backgrounds
+        // widened by snes_bg_pack.py), FF V metalliguy's SNES Backgrounds.
         internal static bool PackOffered;
-        internal static string PackName = "", PackCredit = "";
+        internal static string PackName = "", PackCredit = "", PackHelp = "";
         internal static string PackFolder => folder == null ? null : Path.Combine(folder, "bg_pack");
 
         static void InspectPack()
@@ -52,6 +53,7 @@ namespace BattleOptions
                     using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(info));
                     if (doc.RootElement.TryGetProperty("name", out var name) && name.GetString() is string n && n.Length > 0) PackName = n;
                     if (doc.RootElement.TryGetProperty("credit", out var credit)) PackCredit = credit.GetString() ?? "";
+                    if (doc.RootElement.TryGetProperty("help", out var help)) PackHelp = help.GetString() ?? "";
                 }
                 PackOffered = true;
                 Kit.Info($"[snes art] background pack '{PackName}' ({PackCredit})");
