@@ -493,6 +493,8 @@ namespace BattleOptions
                     return "Config opened";
                 }
                 if (args.Length >= 2 && args[0] == "tree") return Tree(string.Join(" ", args, 1, args.Length - 1));
+                if (args.Length == 3 && args[0] == "saverow" && int.TryParse(args[1], out int saveRow) && int.TryParse(args[2], out int saveSlot))
+                    return FillSaveRow(saveRow, saveSlot);
                 if (args.Length >= 2 && args[0] == "click") return Click(string.Join(" ", args, 1, args.Length - 1));
                 if (args.Length >= 1 && args[0] == "overflow") return ClassicMenuLayout.OverflowReport();
                 if (args.Length >= 1 && args[0] == "newgame")
@@ -816,6 +818,27 @@ namespace BattleOptions
             return $"battle background {name}; texture {sprite.texture?.name}; ArtSwap override {ArtSwap.Serves(address)}; " +
                    $"sprite {sprite.rect.width}x{sprite.rect.height} ppu {sprite.pixelsPerUnit:0.##} pivot {sprite.pivot}; " +
                    $"renderer pos {t.position} local {t.localPosition} scale {t.lossyScale} bounds {renderer.bounds.min}-{renderer.bounds.max}; cameras [{string.Join(" | ", cameras)}]";
+        }
+
+        // bo saverow <row> <slot>: the open save list's row (0 = the first file) shows save slot <slot>, as the game shows
+        // a file it has just saved to (SaveContentController.SetData): an Empty file filled while the page is open,
+        // without writing a save (a test copy that can't save, the laptop's FF V, 2026-12-18)
+        static string FillSaveRow(int row, int slot)
+        {
+            var root = ClassicMenuLayout.CampRoot();
+            if (root == null) return "error: no main menu open";
+            var rows = root.GetComponentsInChildren<Last.UI.KeyInput.SaveContentController>(false);
+            if (rows == null || row < 0 || row >= rows.Length) return $"saverow: no row {row} ({rows?.Length ?? 0} shown)";
+            var mgr = SaveSlotManager.Instance();
+            if (mgr == null) return "error: no save manager";
+            // (the autosave and the quick save aren't in GetTargetSaveSlotData's list)
+            var data = mgr.AutoSlot?.Id == slot ? mgr.AutoSlot : mgr.SuspendedSlot?.Id == slot ? mgr.SuspendedSlot : mgr.GetTargetSaveSlotData(slot);
+            if (data == null) return $"saverow: no save in slot {slot}";
+            rows[row].SetData(data);
+            // (the list's Save then hides the row's Empty and shows its details)
+            rows[row].SetEmptyContent(false);
+            rows[row].SetAnyContent(true);
+            return $"saverow: row {row} ({rows[row].name}) shows slot {slot}";
         }
 
         // bo click <text>: a mouse click where that text is drawn in the open menu, through the EventSystem's raycast,

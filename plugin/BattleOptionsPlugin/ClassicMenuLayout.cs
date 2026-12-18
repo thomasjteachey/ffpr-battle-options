@@ -86,7 +86,7 @@ namespace BattleOptions
                         KeepPlaced();
                         SyncOverlays();
                         WatchWindows();
-                        if (Time.frameCount % 15 == 0) { Arrange(); StretchWindows(); }
+                        if (Time.frameCount % 15 == 0) { Arrange(); StretchWindows(); RefitRows(); }
                         return;
                     }
                 if (theme.Field.Roster && TryCamp(submenus.transform, "status_info(Clone)", "SNES Roster", theme.Field, Roster,
