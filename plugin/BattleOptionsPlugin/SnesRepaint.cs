@@ -108,7 +108,11 @@ namespace BattleOptions
         static int mapId = -1, framesSinceApply;
         static string status = "not loaded";
 
-        internal static bool Offered(string folder) => File.Exists(Path.Combine(folder, FileName));
+        // A zero-length file is the mode withdrawn: a release that drops the repaint for a game ships it empty, since
+        // players unzip over the old version and a file left out of the zip stays behind (0.5.73: FF IV, FF VI).
+        internal static bool Offered(string folder) => Present(Path.Combine(folder, FileName));
+
+        internal static bool Present(string path) => new FileInfo(path) is { Exists: true, Length: > 0 };
 
         internal static void Install(Harmony h)
         {
