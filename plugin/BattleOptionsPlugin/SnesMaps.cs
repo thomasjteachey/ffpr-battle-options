@@ -28,6 +28,10 @@ namespace BattleOptions
     // keeps its own tiles. World maps are maps like any other here; the tiles an event plays on them
     // are redrawn in their own slots (the table lists a picture for a PR tile's own slot).
     // Slot 0 is never drawn into: a cell with no tile draws from it, in every layer.
+    // SNES Tiles hybrid (0.5.71): with snes_repaint.bin beside the table, SnesRepaint paints every texture and this
+    // table lists only the cells where the repaint cannot match the SNES (workshop tools/snes_tile_hybrid.py). A
+    // texture SnesRepaint shows is known by the PR texture it was painted from, and the copy made here starts from
+    // the painted pixels.
     static class SnesMaps
     {
         const int TileSize = 16;
@@ -59,6 +63,7 @@ namespace BattleOptions
         static readonly Dictionary<int, MapLayerMesh> layers = new();
         static readonly Dictionary<int, Binding> bindings = new();
         static readonly Dictionary<(int Texture, SnesTileRom.Atlas Patch), Texture2D> replacements = new();
+        static readonly Dictionary<int, Texture> copies = new();      // a replacement's instance id -> its PR texture
         static readonly Dictionary<Texture2D, Motion> motions = new();
         static readonly Dictionary<(IntPtr Frames, int Id), Il2CppReferenceArray<TileMapTileAnimData>> stills = new();
         static readonly HashSet<SnesTileRom.Atlas> mismatched = new();     // this map's layout is not the table's
@@ -178,7 +183,7 @@ namespace BattleOptions
         {
             if (!enabled || __instance == null) return;
             var material = __instance.meshRenderer?.sharedMaterial;
-            var source = material?.mainTexture;
+            var source = SnesRepaint.SourceOf(material?.mainTexture);
             if (source == null) return;
             if (bindings.TryGetValue(material.GetInstanceID(), out var binding) &&
                 binding.LayerData == __instance.LayerData?.Pointer && binding.Replacement != null)
@@ -374,6 +379,7 @@ namespace BattleOptions
                     bindings.Remove(materialId);
                     plained.Remove(materialId);
                 }
+                source = SnesRepaint.SourceOf(source);      // (the PR texture behind the repaint's copy)
                 var patch = AtlasFor(source);
                 if (patch == null) continue;
                 var cacheKey = (source.GetInstanceID(), patch);
@@ -492,6 +498,8 @@ namespace BattleOptions
         static void Discard(Texture2D replacement)
         {
             motions.Remove(replacement);
+            SnesRepaint.Unfollow(replacement);
+            if (replacement != null) copies.Remove(replacement.GetInstanceID());
             if (replacement != null) backdrops.Remove(replacement.GetInstanceID());
             if (replacement != null)
             {
@@ -1185,7 +1193,10 @@ namespace BattleOptions
             try
             {
                 var original = source.TryCast<Texture2D>();
-                if (original != null && original.isReadable) result.SetPixels32(original.GetPixels32());
+                var repainted = SnesRepaint.Base(source);
+                if (repainted != null && repainted.width == patch.Width && repainted.height == patch.Height)
+                    result.SetPixels32(repainted.GetPixels32());
+                else if (original != null && original.isReadable) result.SetPixels32(original.GetPixels32());
                 else
                 {
                     var previous = RenderTexture.active;
@@ -1277,6 +1288,13 @@ namespace BattleOptions
                 var motion = MakeMotion(patch, columns, Native);
                 result.Apply(false, false);         // kept readable: moving pictures and open doors are written into it later
                 if (motion != null) motions[result] = motion;
+                copies[result.GetInstanceID()] = source;
+                if (repainted != null)
+                {
+                    var taken = new HashSet<int>();
+                    foreach (var picture in patch.Pictures) taken.Add(picture.Slot);
+                    SnesRepaint.Follow(result, source, taken);
+                }
                 return result;
             }
             catch
@@ -1473,6 +1491,13 @@ namespace BattleOptions
             replacements.Clear();
             SyncBackdrop();
         }
+
+        // A copy made here (SnesRepaint leaves the material showing it alone), and the PR texture it was made from.
+        internal static bool Owns(Texture texture) => texture != null && copies.ContainsKey(texture.GetInstanceID());
+        internal static Texture SourceOf(Texture texture) =>
+            texture != null && copies.TryGetValue(texture.GetInstanceID(), out var source) ? source : null;
+        internal static string Summary() =>
+            $"redirect: {status}; enabled {enabled}; {bindings.Count} materials, {redirected.Count} cells redirected";
 
         internal static string Harness(string[] args)
         {
