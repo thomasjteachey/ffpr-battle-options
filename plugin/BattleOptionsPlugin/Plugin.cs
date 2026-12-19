@@ -87,6 +87,9 @@ namespace BattleOptions
             Features.Add(new SnesWalkCycle());   // FF VI's SNES party sprites walk on the SNES's frame schedule
             Features.Add(new SnesShadows());     // SNES party sprites: no remaster shadow under them (FF VI map, FF V battle)
             Features.Add(new SnesArt());     // game-specific NES or SNES graphics pack
+#if FF6_BUILD
+            Features.Add(new PartyHome());   // a fix, not a setting: a fighter cured or revived away from their spot walks home
+#endif
             if (GameFeatures.HasCrtFilter) Features.Add(new PixelCrt());    // CRT Filter: one whole-pixel grid + scanlines
             Features.ApplyAll();
             RandomEncounterFrequency.Apply(harmony, () => Words.EncounterRates[Words.EncounterIndex(Settings.EncounterFrequency.Value)]);
