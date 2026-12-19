@@ -28,6 +28,10 @@ namespace BattleOptions
     // The PR draws its water's highlights with the room's lowest layer's own shader; in the rooms the file lists
     // (the SNES picture covers their water) that layer is drawn with the plain tile shader instead.
     // Slot 0 is never painted: a cell with no tile draws from it, in every layer.
+    // With snes_tiles.bin beside the file (SNES Tiles hybrid, 0.5.71) SnesMaps redirects the few cells of a room
+    // where one picture per slot cannot match the SNES (a shadow on the sand, a cliff's edges): it starts its copy
+    // of the texture from the painted one (Base), and the painted copy's moving pictures go on in its copy too
+    // (Follow), but in the slots it draws its own pictures into. A material showing SnesMaps' copy is left alone.
     static class SnesRepaint
     {
         internal const string FileName = "snes_repaint.bin";
@@ -96,6 +100,7 @@ namespace BattleOptions
         static readonly Dictionary<int, Painted> ours = new();          // by the painted copy's instance id
         static readonly Dictionary<int, Material> shown = new();        // materials showing a painted copy
         static readonly Dictionary<int, (Material Material, Shader Shader, Texture Texture)> plained = new();
+        static readonly Dictionary<Texture2D, Motion> followers = new();  // SnesMaps' copies, with our moving pictures
         static Shader plain;
         static Task<Data> loading;
         static Data data;
@@ -287,6 +292,11 @@ namespace BattleOptions
                 var material = layer.meshRenderer?.sharedMaterial;
                 var current = material?.mainTexture;
                 if (current == null) continue;
+                if (SnesMaps.Owns(current))
+                {
+                    shown[material.GetInstanceID()] = material;     // (its water, below)
+                    continue;
+                }
                 var source = ours.TryGetValue(current.GetInstanceID(), out var was) ? was.Source : current;
                 if (source == null) continue;
                 var paint = PaintedFor(source);
@@ -302,7 +312,8 @@ namespace BattleOptions
             }
             foreach (int id in dead) layers.Remove(id);
             foreach (var (id, material) in new List<KeyValuePair<int, Material>>(shown))
-                if (material == null || material.mainTexture == null || !ours.ContainsKey(material.mainTexture.GetInstanceID()))
+                if (material == null || material.mainTexture == null ||
+                    (!ours.ContainsKey(material.mainTexture.GetInstanceID()) && !SnesMaps.Owns(material.mainTexture)))
                     shown.Remove(id);
             // painted copies no layer shows any more go (a room's are painted again when it comes back)
             foreach (var (key, paint) in new List<KeyValuePair<(int, int), Painted>>(painted))
@@ -343,7 +354,8 @@ namespace BattleOptions
                 {
                     var now = water.Material.mainTexture;
                     bool same = now == water.Texture ||
-                                (now != null && water.Texture != null && ours.TryGetValue(water.Texture.GetInstanceID(), out var p) && p.Source == now);
+                                (now != null && water.Texture != null && ours.TryGetValue(water.Texture.GetInstanceID(), out var p) && p.Source == now) ||
+                                (now != null && water.Texture != null && SnesMaps.SourceOf(water.Texture) == now);
                     if (same) water.Material.shader = water.Shader;
                 }
                 plained.Remove(id);
@@ -534,6 +546,59 @@ namespace BattleOptions
                 if (motion == null || paint.Texture == null) continue;
                 Show(paint.Texture, motion, (int)(Time.time / motion.TickSeconds) % motion.Ticks);
             }
+            List<Texture2D> gone = null;
+            foreach (var (copy, motion) in followers)
+            {
+                if (copy == null) { (gone ??= new()).Add(copy); continue; }
+                Show(copy, motion, (int)(Time.time / motion.TickSeconds) % motion.Ticks);
+            }
+            if (gone != null) foreach (var copy in gone) followers.Remove(copy);
+        }
+
+        // The PR texture a painted copy was painted from (any other texture: itself).
+        internal static Texture SourceOf(Texture texture) =>
+            texture != null && ours.TryGetValue(texture.GetInstanceID(), out var paint) && paint.Source != null ? paint.Source : texture;
+
+        // This room's painted copy of a PR texture, for SnesMaps to start its own copy from; null when it has none.
+        internal static Texture2D Base(Texture source)
+        {
+            if (!enabled || data == null || source == null) return null;
+            try { return PaintedFor(source)?.Texture; }
+            catch (Exception e)
+            {
+                Kit.Warn($"[snes repaint] {source.name}: {e.GetType().Name}: {e.Message}");
+                return null;
+            }
+        }
+
+        // SnesMaps' copy of source, made from Base: our moving pictures are redrawn in it too, but in the slots it
+        // draws its own pictures into (taken).
+        internal static void Follow(Texture2D copy, Texture source, ICollection<int> taken)
+        {
+            if (copy == null || source == null || !chosen.TryGetValue(source.GetInstanceID(), out var choice) || choice.Entry == null) return;
+            if (!painted.TryGetValue((source.GetInstanceID(), RoomOf(choice.Entry)), out var paint) || paint.Motion == null) return;
+            var motion = paint.Motion;
+            int columns = source.width / TileSize;
+            var keep = new List<int>();
+            for (int k = 0; k < motion.X.Length; k++)
+                if (!taken.Contains(motion.Y[k] / TileSize * columns + motion.X[k] / TileSize)) keep.Add(k);
+            if (keep.Count == 0) return;
+            var mine = new Motion
+            {
+                Ticks = motion.Ticks, TickSeconds = motion.TickSeconds, X = new int[keep.Count], Y = new int[keep.Count],
+                Frames = new Il2CppStructArray<Color32>[keep.Count][], FrameOfTick = new byte[keep.Count][]
+            };
+            for (int i = 0; i < keep.Count; i++)
+            {
+                int k = keep[i];
+                (mine.X[i], mine.Y[i], mine.Frames[i], mine.FrameOfTick[i]) = (motion.X[k], motion.Y[k], motion.Frames[k], motion.FrameOfTick[k]);
+            }
+            followers[copy] = mine;
+        }
+
+        internal static void Unfollow(Texture2D copy)
+        {
+            if (copy != null) followers.Remove(copy);
         }
 
         static void Show(Texture2D texture, Motion motion, int tick)
@@ -564,6 +629,7 @@ namespace BattleOptions
             foreach (var paint in painted.Values)
                 if (paint.Texture != null) Object.Destroy(paint.Texture);
             painted.Clear();
+            followers.Clear();
             ours.Clear();
             chosen.Clear();
         }
@@ -607,7 +673,8 @@ namespace BattleOptions
                 if (paint.Motion != null) moving += paint.Motion.X.Length;
             }
             return $"SNES tiles (repaint): {status}; enabled {enabled}; map {MapScripts.MapId}; {shown.Count} materials repainted; " +
-                   $"{plained.Count} without water highlights; {moving} moving pictures; textures [{string.Join(", ", names)}]";
+                   $"{plained.Count} without water highlights; {moving} moving pictures; textures [{string.Join(", ", names)}]" +
+                   (SnesArt.TilesRedirected ? $"; {SnesMaps.Summary()}" : "");
         }
 
         // For the harness: every renderer in the scene that draws from a map texture (or a painted copy), with its shader.
