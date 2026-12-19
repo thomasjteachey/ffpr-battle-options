@@ -161,7 +161,7 @@ namespace BattleOptions
                 $"Original {GameFeatures.ArtSystem} tiles on field and world maps (the art comes with the mod). Config menu: {Words.SnesTilesName}.");
             SnesBackgroundMode = cfg.Bind("Settings", prefix + "BattleBackgroundMode",
                 LegacySnesBackgrounds?.Value == true ? BackgroundOn : BackgroundOff,
-                $"{Words.SnesBackgroundsName} mode: 0 Off, 1 On (show the full image), 3 the bundled background pack on the remaster's own layout (FF V: metalliguy's SNES Backgrounds).");
+                $"{Words.SnesBackgroundsName} mode: 0 Off, 1 On (show the full image), 3 the bundled background pack on the remaster's own layout (FF IV: SNES Extended; FF V: metalliguy's SNES Backgrounds).");
         }
 
         // Brave New World reads it from the AppDomain (the two mods share no code): BnwPlugin/EsperMenu.cs
@@ -269,7 +269,8 @@ namespace BattleOptions
         internal static string SnesEnemiesHelp => $"Show original {GameFeatures.ArtSystem} enemy sprites in battle.";
         internal static string SnesTilesHelp => $"Draw field and world maps with the original {GameFeatures.ArtSystem} tiles.";
         internal static string SnesBackgroundsHelp => SnesArt.PackOffered
-            ? $"{GameFeatures.ArtSystem}: the original battle background in its own frame. {SnesArt.PackName}: {SnesArt.PackCredit}'s {GameFeatures.ArtSystem} backgrounds redrawn to fill the remaster's screen, animated."
+            ? $"{GameFeatures.ArtSystem}: the original battle background in its own frame. {SnesArt.PackName}: " + (SnesArt.PackHelp.Length > 0 ? SnesArt.PackHelp :
+              $"{SnesArt.PackCredit}'s {GameFeatures.ArtSystem} backgrounds redrawn to fill the remaster's screen, animated.")
             : $"Show the full {GameFeatures.ArtSystem} battle background as supplied.";
         // the row's choices, in the menu's order (index 2 = mode 3, BackgroundPack)
         internal static string[] BackgroundChoices => SnesArt.PackOffered
