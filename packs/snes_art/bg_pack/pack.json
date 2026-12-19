@@ -1,0 +1,7 @@
+{
+  "name": "SNES Extended",
+  "credit": "Extra Options",
+  "help": "the original SNES backgrounds at their own pixel size and colours, extended with their own SNES pixels to fill the remaster's screen, laid out after the remaster's pictures; everyone stands where the remaster puts them.",
+  "source": "Drawn from the SNES game's battle backgrounds by the workshop's snes_bg_pack.py (snes_bg_synth.py), after metalliguy's SNES Backgrounds for FINAL FANTASY V Pixel Remaster (https://www.nexusmods.com/finalfantasy5pixelremaster/mods/12).",
+  "notes": "PNGs named after the game's battle background textures, the same sizes (512x256; BG_FF6_16 and 34 944x256; BG_FF6_56 to 59 472x232). BG_FF6_16_1 (the train roof drawn over the picture) is clear: the SNES picture has its own. No file, so the remaster's picture: BG_FF6_08, 14, 25, 28, 30, 32, 33 (and its 33_2, 33_3), 38, 42, 45, 49 (no clean extension), 47 (shader layers), 50, 60, 61 (no SNES picture)."
+}

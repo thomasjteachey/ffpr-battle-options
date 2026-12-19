@@ -1,0 +1,11 @@
+SNES Extended battle backgrounds (FF VI)
+
+The original SNES battle backgrounds of FINAL FANTASY VI, redrawn at their own pixel size and in their own colours to
+fill the remaster's widescreen picture: each SNES picture sits untouched in the middle and the rest is drawn one pixel
+at a time with that picture's own pixels, each the one whose surroundings best continue what is already there, laid
+out after the remaster's own picture (sky, trees, buildings and floor where the remaster has them). The idea follows
+metalliguy's SNES Backgrounds for FINAL FANTASY V Pixel Remaster (metalliguyAU on Nexus Mods,
+https://www.nexusmods.com/finalfantasy5pixelremaster/mods/12), which redraw FF V's SNES backgrounds by hand to fill the
+remaster's picture.
+
+Extra Options shows them through SNES Battle Backgrounds > SNES Extended.
