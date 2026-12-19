@@ -154,9 +154,10 @@ namespace BattleOptions
 
         // The row is offered when the table is installed with its tile art (both come with the mod;
         // no ROM is ever read).
+        // (an empty table is the mode withdrawn, as SnesRepaint.Present says: 0.5.73's FF IV and FF V)
         internal static bool Offered(string folder) =>
-            File.Exists(Path.Combine(folder, SnesTileRom.TableName)) &&
-            File.Exists(Path.Combine(folder, SnesTileRom.ArtName));
+            SnesRepaint.Present(Path.Combine(folder, SnesTileRom.TableName)) &&
+            SnesRepaint.Present(Path.Combine(folder, SnesTileRom.ArtName));
 
         internal static void Install(Harmony h)
         {
