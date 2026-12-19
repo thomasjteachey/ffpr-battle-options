@@ -373,6 +373,14 @@ namespace BattleOptions
                 if (args.Length >= 1 && args[0] == "addstatus") return EnemyInfo.AddStatus(args.Length > 1 && int.TryParse(args[1], out var sid) ? sid : 0);
                 if (args.Length == 3 && args[0] == "partycond" && int.TryParse(args[1], out var slot) && int.TryParse(args[2], out var ctype))
                     return PartyCondition(slot, ctype);
+                if (args.Length == 3 && args[0] == "row" && int.TryParse(args[1], out var rowSlot) && int.TryParse(args[2], out var row))
+                    return PartyRow(rowSlot, row);
+#if FF6_BUILD
+                if (args.Length == 2 && args[0] == "stepforward" && int.TryParse(args[1], out var stepSlot))
+                    return StepForward(stepSlot);
+                if (args.Length >= 1 && args[0] == "partyhome")
+                    return PartyHome.Test(args.Length > 1 ? args[1] : "");
+#endif
                 if (args.Length == 4 && args[0] == "popup" && args[1].StartsWith("e") && int.TryParse(args[1].Substring(1), out var ei)
                     && int.TryParse(args[2], out var pv))
                 {
@@ -786,6 +794,32 @@ namespace BattleOptions
         // test: bo partycond <slot> <ConditionType number>: a status on a party member through the battle's own
         // condition controller, so its condition function (pose, skin colours) runs as in play; a negative number
         // takes that status off.
+        // test: bo row <slot> <1 front | 2 back>: a party member's row in the saved party, as the Row menu sets it;
+        // send it outside battle (a battle places its fighters from this when it starts)
+        static string PartyRow(int slot, int row)
+        {
+            var corps = UserDataManager.Instance()?.corpsList;
+            if (corps == null || slot < 0 || slot >= corps.Count || corps[slot] == null) return $"error: no party slot {slot}";
+            corps[slot].Id = (Last.Defaine.User.CorpsId)row;
+            return $"row: party slot {slot} (character {corps[slot].CharacterId}) now row {(int)corps[slot].Id}";
+        }
+
+#if FF6_BUILD
+        // test: bo stepforward <slot>: a party member steps out to act (the animator's own FrontMoveSetting), so a
+        // status can catch them away from their spot
+        static string StepForward(int slot)
+        {
+            var bm = BattlePlugManager.Instance();
+            var players = bm?.GetPlayerUnits();
+            if (players == null || slot < 0 || slot >= players.Count) return $"error: no party slot {slot}";
+            var actor = bm.EventCommand.GetPlayerEntity(players[slot].ownedCharacterData.Id);
+            var animator = actor?.GetAnimator()?.TryCast<FF6BattlePlayerAnimatorBase>();
+            if (animator == null) return "error: no player animator";
+            animator.ChangeState(Last.Management.BattleAnimatorBase.SpriteEntityState.MoveFront);
+            return $"stepforward: slot {slot} state {animator.GetState()} from {actor.transform.localPosition.x:F2} to {animator.goalPos.x:F2}";
+        }
+#endif
+
         static string PartyCondition(int slot, int type)
         {
             var bm = BattlePlugManager.Instance();
