@@ -91,6 +91,15 @@ tile each cell of each Pixel Remaster field map and world map shows, and `snes_t
 it holds those tiles with their palettes and their animation, drawn once from the SNES games. The
 game keeps its room layouts, tile layers and scripted tiles (doors, chests).
 
+FF V repaints instead (0.5.69): `snes_repaint.bin` holds, for each of the Pixel Remaster's own map
+textures, the SNES picture each of its tiles shows, and SNES Tiles paints those pictures into a copy of
+the texture the game loaded. Nothing on the map moves: every cell, layer, door, chest, event and the
+remaster's own water stay the game's, so a map another mod has re-laid keeps its SNES look too. Each tile
+takes the SNES picture its cells show most often across every map that uses it, cut to the remaster's
+own outline (a coast's foam is the SNES's), and the SNES's animated tiles move at the SNES's pace. No
+Pixel Remaster pixel ships in the file. FF IV and FF VI keep the table above until their repaints are
+reviewed.
+
 In FF VI, the doors behind Owzer's paintings and the clock-operated passage in South Figaro keep
 their separate reveal and opening animations with SNES Tiles enabled (0.5.36).
 
