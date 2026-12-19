@@ -98,7 +98,12 @@ remaster's own water stay the game's, so a map another mod has re-laid keeps its
 takes the SNES picture its cells show most often across every map that uses it, cut to the remaster's
 own outline (a coast's foam is the SNES's), and the SNES's animated tiles move at the SNES's pace. No
 Pixel Remaster pixel ships in the file. Only rooms matched to their SNES map for sure vote, and a tile
-hidden under the layers drawn over it doesn't. The cell table above is no longer used.
+hidden under the layers drawn over it doesn't.
+
+From 0.5.71 the cell table works on top of the repaint (the hybrid). Where the remaster reuses one tile for
+what the SNES draws several ways (a shadow on the sand, a cliff's edge, a waterfall), one picture per tile
+cannot match the SNES, so `snes_tiles.bin` now lists only those cells: the ones where its SNES tile matches
+the SNES map and the repaint does not. Every other cell keeps the repainted tile.
 
 In FF VI, the doors behind Owzer's paintings and the clock-operated passage in South Figaro keep
 their separate reveal and opening animations with SNES Tiles enabled (0.5.36).

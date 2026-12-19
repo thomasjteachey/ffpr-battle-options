@@ -32,21 +32,26 @@ namespace BattleOptions
 
         internal static string Dir => Path.Combine(Game.BepInExDir, "BattleOptions");
 
-        // SNES Tiles: a repaint of the PR's own map textures (snes_repaint.bin) in FF IV, V and VI (0.5.70). The older
-        // cell-by-cell redirection (SnesMaps, snes_tiles.bin) is no longer offered.
-        internal static bool TilesRepainted;
+        // SNES Tiles: a repaint of the PR's own map textures (snes_repaint.bin) in FF IV, V and VI (0.5.70), and from
+        // 0.5.71 the cell-by-cell redirection (SnesMaps, snes_tiles.bin) on top of it for the few cells where one
+        // picture per slot cannot match the SNES (the hybrid: the user, 2026-12-19). The repaint goes first each frame:
+        // the redirect starts its copy of a texture from the painted one.
+        internal static bool TilesRepainted, TilesRedirected;
         static bool OfferTiles(string folder)
         {
             TilesRepainted = SnesRepaint.Offered(folder);
-            return TilesRepainted;
+            TilesRedirected = SnesMaps.Offered(folder);
+            return TilesRepainted || TilesRedirected;
         }
         static void InstallTiles(Harmony h)
         {
             if (TilesRepainted) SnesRepaint.Install(h);
+            if (TilesRedirected) SnesMaps.Install(h);
         }
         static void UpdateTiles(bool on, string folder)
         {
             if (TilesRepainted) SnesRepaint.Update(on, folder);
+            if (TilesRedirected) SnesMaps.Update(on, folder);
         }
 
         // A battle background pack drawn for the remaster's own layout (bg_pack/ beside the bundled SNES art: PNGs named
