@@ -326,7 +326,7 @@ namespace BattleOptions
                     if (!SnesArt.TilesOffered) return $"{GameFeatures.ArtSystem} tiles are unavailable in {Game.Describe()}";
                     if (args.Length > 1 && args[1] == "enable") Settings.Set(Settings.SnesTiles, true);
                     if (args.Length > 1 && args[1] == "disable") Settings.Set(Settings.SnesTiles, false);
-                    return SnesMaps.Harness(args);
+                    return SnesArt.TilesRepainted ? SnesRepaint.Harness(args) : SnesMaps.Harness(args);
                 }
                 if (args.Length >= 1 && args[0] is "snesbg" or "nesbg")
                 {
