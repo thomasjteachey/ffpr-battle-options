@@ -1,6 +1,6 @@
 {
   "url": "https://github.com/thomasjteachey/ffpr-kit.git",
   "path": "pr/plugin/PrKit",
-  "commit": "edff3b50b4ba8054d385624eb6b2653eac66aa12",
-  "subject": "Draw a valid formation on each forced stock encounter"
+  "commit": "cb9709d61445c083744f7bc7ed44db077ee6622e",
+  "subject": "Choose a valid formation before it is cached"
 }
