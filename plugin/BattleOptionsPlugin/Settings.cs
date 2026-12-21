@@ -52,7 +52,7 @@ namespace BattleOptions
             CombatLog = cfg.Bind("Settings", "CombatLog", false,
                 "Record actions, targets, damage, healing, MP costs and status changes. In battle, choose Combat Log on the Row page of the commands.");
             EncounterFrequency = cfg.Bind("Settings", "EncounterFrequency", 1f,
-                "Random encounter pacing: 0, 0.25, 0.5, 1 or 2. At 0, random battles are off.");
+                "Random encounter pacing: 0, 0.25, 0.5, 1, 2, 4 or 10. Use -1 for a battle on every eligible step.");
             EnemyHp = cfg.Bind("Settings", "EnemyHp", false,
                 "Each enemy's HP is shown under it. Config menu: Enemy HP.");
             EnemyMp = cfg.Bind("Settings", "EnemyMp", false,
@@ -225,9 +225,10 @@ namespace BattleOptions
         internal const string CombatLogName = "Combat Log";
         internal const string CombatLogHelp = "Record actions, targets, damage, healing, MP costs and status changes. In battle, choose it on the Row page of the commands.";
         internal const string EncounterFrequencyName = "Encounter Frequency";
-        internal const string EncounterFrequencyHelp = "Adjust the pace of random battles. At 0x, event battles still happen.";
-        internal static readonly string[] EncounterChoices = { "0x", "0.25x", "0.5x", "1x", "2x" };
-        internal static readonly float[] EncounterRates = { 0f, 0.25f, 0.5f, 1f, 2f };
+        internal const string EncounterFrequencyHelp = "Adjust random battles. Every Step starts a battle on each eligible step. Event battles are unaffected.";
+        internal const float EncounterEveryStep = -1f;
+        internal static readonly string[] EncounterChoices = { "0x", "0.25x", "0.5x", "1x", "2x", "4x", "10x", "Every Step" };
+        internal static readonly float[] EncounterRates = { 0f, 0.25f, 0.5f, 1f, 2f, 4f, 10f, EncounterEveryStep };
         internal static int EncounterIndex(float rate)
         {
             int index = Array.IndexOf(EncounterRates, rate);
