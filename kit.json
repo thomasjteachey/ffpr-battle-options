@@ -1,6 +1,6 @@
 {
   "url": "https://github.com/thomasjteachey/ffpr-kit.git",
   "path": "pr/plugin/PrKit",
-  "commit": "0ca85f487b5371a6a279c441f158667d428008ea",
-  "subject": "Support an encounter on every eligible step"
+  "commit": "edff3b50b4ba8054d385624eb6b2653eac66aa12",
+  "subject": "Draw a valid formation on each forced stock encounter"
 }
