@@ -43,6 +43,7 @@ namespace BattleOptions
             {
                 Pause = cfg.Bind("Settings", "PauseMode", false,
                     "Battle Mode: Pause. As Wait, and every ATB gauge, cast time and status timer (Regen, Poison, Stop...) also stops while a command is being chosen or an action plays out. " +
+                    "Time runs during escape attempts. " +
                     "Chosen in the game's Config menu (Battle Mode: Wait / Active / Pause).");
                 CastBars = cfg.Bind("Settings", "CastBars", true,
                     "A character's ATB gauge drains through the wait between a chosen command and its action. Config menu: Cast Bars.");
@@ -188,7 +189,7 @@ namespace BattleOptions
         internal const string PauseName = "Pause";
         internal const string CastBarsName = "Cast Bars";
         internal const string EnemyAtbName = "Enemy ATB";
-        internal const string PauseHelp = "Time stops while you choose a command and while actions play out: ATB gauges, cast times and status effects all wait.";
+        internal const string PauseHelp = "ATB gauges, cast times and status timers pause while you choose a command or an action plays out. Time runs while you try to escape.";
         internal const string CastBarsHelp = "Show the wait between a chosen command and its action on the character's ATB gauge.";
         internal const string EnemyAtbHelp = "Show each enemy's ATB gauge under it.";
         internal const string EnemyHpName = "Enemy HP";
