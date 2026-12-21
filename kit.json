@@ -1,6 +1,6 @@
 {
   "url": "https://github.com/thomasjteachey/ffpr-kit.git",
   "path": "pr/plugin/PrKit",
-  "commit": "cb9709d61445c083744f7bc7ed44db077ee6622e",
-  "subject": "Choose a valid formation before it is cached"
+  "commit": "27765ba1bc94f684b41f55de42b854ead0ab25b1",
+  "subject": "Train 20261221-1555 (#124)"
 }
