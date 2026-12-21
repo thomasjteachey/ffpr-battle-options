@@ -81,7 +81,8 @@ namespace BattleOptions
             up = Waiting() > 0;
             if (!up) up = ReadyBeforeMenu();
             else ReadyEnded(Time.unscaledTime);
-            held = Animating() || up;   // Animating first: it times every action, held or not
+            // The native escape request drives both the running animation and the escape countdown.
+            held = (Animating() || up) && Last.UI.BattleUIManager.Instance?.IsEscape() != true;
             WatchStall(held, Time.unscaledTime);
             return held;
         }

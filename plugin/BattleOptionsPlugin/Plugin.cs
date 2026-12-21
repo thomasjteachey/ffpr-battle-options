@@ -26,7 +26,7 @@ namespace BattleOptions
     public class Plugin : BasePlugin
     {
         public const string Guid = "prmod.battleoptions";
-        public const string Version = "0.5.68";
+        public const string Version = "0.5.74";
         internal static FeatureHost Features;
 
         public override void Load()
@@ -92,7 +92,10 @@ namespace BattleOptions
 #endif
             if (GameFeatures.HasCrtFilter) Features.Add(new PixelCrt());    // CRT Filter: one whole-pixel grid + scanlines
             Features.ApplyAll();
-            RandomEncounterFrequency.Apply(harmony, () => Words.EncounterRates[Words.EncounterIndex(Settings.EncounterFrequency.Value)]);
+            RandomEncounterFrequency.Apply(harmony,
+                () => Settings.EncounterFrequency.Value == Words.EncounterEveryStep
+                    ? 1f : Words.EncounterRates[Words.EncounterIndex(Settings.EncounterFrequency.Value)],
+                () => Settings.EncounterFrequency.Value == Words.EncounterEveryStep);
             // Reduce Flashes: the kit's flash limiter (PrKit/FlashLimiter.cs) at the setting's level
             PrKit.FlashLimiter.Current = () => Settings.Flashes?.Value ?? PrKit.FlashLimiter.Level.Off;
             PrKit.FlashLimiter.Apply(harmony, "[bo]");
