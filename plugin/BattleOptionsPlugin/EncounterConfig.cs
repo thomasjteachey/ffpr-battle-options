@@ -13,7 +13,10 @@ namespace BattleOptions
 {
     static class EncounterConfig
     {
-        sealed record Replacement(Row Row, int OriginalType, Func<bool> Enabled, Action<bool> SetEnabled);
+        sealed record Replacement(Row Row, Func<bool> Enabled, Action<bool> SetEnabled)
+        {
+            internal int HiddenIndex = -1;
+        }
         static readonly Dictionary<IntPtr, Replacement> replacements = new();
         static MethodInfo initialize;
         static MethodInfo setNative;
@@ -24,16 +27,18 @@ namespace BattleOptions
             setNative = AccessTools.Method(typeof(Menu), "SetEnableEncount", new[] { typeof(bool) });
         }
 
-        // Restore the original command type before other plugins add their rows.
+        // Put the switch back before other plugins check which rows already exist.
         internal static void Restore(Menu menu)
         {
-            if (replacements.Remove(menu.Pointer, out var replaced) && replaced.Row != null)
-                replaced.Row.commandsData.configCommandType = (ConfigCommandType)replaced.OriginalType;
+            if (!replacements.Remove(menu.Pointer, out var replaced) || replaced.Row == null ||
+                replaced.HiddenIndex < 0 || menu.commandList is not { } list) return;
+            if (!list.Contains(replaced.Row)) list.Insert(Math.Min(replaced.HiddenIndex, list.Count), replaced.Row);
+            replaced.Row.gameObject.SetActive(true);
         }
 
-        internal static bool Replace(Menu menu)
+        internal static void FindSwitch(Menu menu)
         {
-            if (!RandomEncounterFrequency.Available || menu.commandList == null) return false;
+            if (!RandomEncounterFrequency.Available || menu.commandList == null) return;
             var list = menu.commandList;
             bool main = false;
             for (int i = 0; i < list.Count; i++)
@@ -46,7 +51,7 @@ namespace BattleOptions
                     break;
                 }
             }
-            if (!main) return false;   // The Boosters submenu has its own per-save settings.
+            if (!main) return;   // The Boosters submenu has its own per-save settings.
 
             var toggles = RegisteredToggles();
             for (int i = 0; i < list.Count; i++)
@@ -55,18 +60,26 @@ namespace BattleOptions
                 int type = ConfigMenu.TypeOf(row);
                 Replacement replaced;
                 if (toggles.TryGetValue(type, out var toggle))
-                    replaced = new Replacement(row, type, toggle.Get, toggle.Set);
+                    replaced = new Replacement(row, toggle.Get, toggle.Set);
                 else if (type == (int)ConfigCommandType.EnableEncount && setNative != null)
-                    replaced = new Replacement(row, type,
+                    replaced = new Replacement(row,
                         () => UserDataManager.Instance()?.CheatSettingsData?.IsEnableEncount != false,
                         enabled => setNative.Invoke(menu, new object[] { enabled }));
                 else continue;
 
-                row.commandsData.configCommandType = (ConfigCommandType)ConfigMenu.EncounterFrequencyType;
                 replacements[menu.Pointer] = replaced;
-                return true;
+                return;
             }
-            return false;
+        }
+
+        internal static void HideSwitch(Menu menu)
+        {
+            if (!replacements.TryGetValue(menu.Pointer, out var replaced) || replaced.Row == null) return;
+            var list = menu.commandList;
+            replaced.HiddenIndex = list.IndexOf(replaced.Row);
+            if (replaced.HiddenIndex < 0) return;
+            list.RemoveAt(replaced.HiddenIndex);
+            replaced.Row.gameObject.SetActive(false);
         }
 
         static Dictionary<int, (Func<bool> Get, Action<bool> Set)> RegisteredToggles()
@@ -101,8 +114,9 @@ namespace BattleOptions
 
         internal static void Set(Menu menu, float rate)
         {
-            if (replacements.TryGetValue(menu.Pointer, out var replaced) && replaced.Enabled() != (rate > 0))
-                replaced.SetEnabled(rate > 0);
+            bool enabled = rate != 0f;
+            if (replacements.TryGetValue(menu.Pointer, out var replaced) && replaced.Enabled() != enabled)
+                replaced.SetEnabled(enabled);
             Settings.Set(Settings.EncounterFrequency, rate);
         }
     }

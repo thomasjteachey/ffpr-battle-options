@@ -400,7 +400,8 @@ namespace BattleOptions
                     if (args.Length > 1 && float.TryParse(args[1], System.Globalization.NumberStyles.Float,
                         System.Globalization.CultureInfo.InvariantCulture, out float rate))
                         Settings.Set(Settings.EncounterFrequency, Words.EncounterRates[Words.EncounterIndex(rate)]);
-                    return $"encounter frequency: offered {RandomEncounterFrequency.Available}; rate {RandomEncounterFrequency.Rate}x; counter {RandomEncounterFrequency.Counter}";
+                    string choice = Words.EncounterChoices[Words.EncounterIndex(Settings.EncounterFrequency.Value)];
+                    return $"encounter frequency: offered {RandomEncounterFrequency.Available}; rate {choice}; counter {RandomEncounterFrequency.Counter}";
                 }
                 if (args.Length == 1 && args[0] == "autospeed")
                 {

@@ -1,6 +1,6 @@
 {
   "url": "https://github.com/thomasjteachey/ffpr-kit.git",
   "path": "pr/plugin/PrKit",
-  "commit": "c5a760ed6823e193318012358d101fc6591d08bc",
-  "subject": "Room overlays: a BG3 layer the SNES draws over sprites covers the characters (#116)"
+  "commit": "0ca85f487b5371a6a279c441f158667d428008ea",
+  "subject": "Support an encounter on every eligible step"
 }

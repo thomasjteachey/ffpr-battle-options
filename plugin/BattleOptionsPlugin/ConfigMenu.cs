@@ -141,11 +141,7 @@ namespace BattleOptions
         public static void RestoreList_Prefix(Menu __instance)
         {
             if (!Hooks.IsA<Menu>(__instance)) return;
-            try
-            {
-                RestoreForInit(__instance);
-                EncounterConfig.Restore(__instance);
-            }
+            try { RestoreForInit(__instance); }
             catch (Exception e) { Hooks.WarnOnce("config.rows.restore", e); }
         }
 
@@ -154,13 +150,13 @@ namespace BattleOptions
             if (!Hooks.IsA<Menu>(__instance)) return;
             try
             {
-                bool encounterInMain = EncounterConfig.Replace(__instance);
-                if (PageOf(__instance) == null) AddRows(__instance, encounterInMain);
+                EncounterConfig.FindSwitch(__instance);
+                if (PageOf(__instance) == null) AddRows(__instance);
             }
             catch (Exception e) { Hooks.WarnOnce("config.rows", e); }
         }
 
-        static void AddRows(Menu menu, bool encounterInMain)
+        static void AddRows(Menu menu)
         {
             var list = menu.commandList;
             if (list == null || list.Count == 0) return;
@@ -171,7 +167,6 @@ namespace BattleOptions
             {
                 var r = list[i];
                 int t = TypeOf(r);
-                if (t == EncounterFrequencyType && encounterInMain) continue;
                 if (Ours(t) || t == ExtraOptionsType) return;                // this menu has them already
                 if (t == BattleMessage || GameFeatures.HasAtb && t >= BattleMode && t < BattleMessage)
                 {
@@ -193,7 +188,7 @@ namespace BattleOptions
             int sibling = list[0].transform.GetSiblingIndex() - 1, at = -1;
             var rows = new List<(int, string)> { (ExtraOptionsType, "ExtraOptions") };   // the page's row first
             foreach (var r in OurRows)
-                if (r.Offered() && !(encounterInMain && r.Type == EncounterFrequencyType)) rows.Add((r.Type, r.Type switch
+                if (r.Offered()) rows.Add((r.Type, r.Type switch
                 {
                     SnesBackgroundsType => Settings.SnesBackgroundMode.Definition.Key,
                     InterfaceStyleType => Settings.InterfaceStyle.Definition.Key,
@@ -268,8 +263,9 @@ namespace BattleOptions
         static void RestoreForInit(Menu menu)
         {
             var page = PageOf(menu);
+            if (page?.Open == true) Close(menu, page, select: false);
+            EncounterConfig.Restore(menu);
             if (page == null) return;
-            if (page.Open) Close(menu, page, select: false);
             var list = menu.commandList;
             if (list == null) return;
             int at = list.IndexOf(page.Entry);
@@ -292,12 +288,15 @@ namespace BattleOptions
                 var page = PageOf(__instance);
                 var list = __instance.commandList;
                 if (page == null || list == null) return;
+                bool hasEncounterFrequency = false;
                 foreach (var row in page.Rows)
                 {
                     if (row == null) continue;
+                    hasEncounterFrequency |= TypeOf(row) == EncounterFrequencyType;
                     list.Remove(row);
                     row.gameObject.SetActive(false);
                 }
+                if (hasEncounterFrequency) EncounterConfig.HideSwitch(__instance);
                 Renumber(list);
             }
             catch (Exception e) { Hooks.WarnOnce("config.page.init", e); }
