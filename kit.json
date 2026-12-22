@@ -1,6 +1,6 @@
 {
   "url": "https://github.com/thomasjteachey/ffpr-kit.git",
   "path": "pr/plugin/PrKit",
-  "commit": "30da5a9301d21761cb32db042c75430b44529235",
-  "subject": "Allow a battle mode to release shared battle-time holds (#125)"
+  "commit": "a5ce22dba773a1648a64606c39ddf41da63020fa",
+  "subject": "Add shared manual save slot operations"
 }
