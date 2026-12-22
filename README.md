@@ -29,7 +29,7 @@ The game asks before deleting a file or replacing an occupied destination.
 | **Free EL Respec** | Off / On | Brave New World only (the row shows only with it installed): on the esper screen's EL row ("Unspent EL"), press Shortcut (Q on a keyboard; the button that opens the magicite list) twice to refund every EL that character has spent, for free, and spend them again. EP, EL and banked SP stay; current HP/MP drop to the new maximums if needed. |
 | **SNES Party Sprites** | Off / On | Original SNES party battle and field sprites, plus portraits where available. |
 | **SNES Enemy Sprites** | Off / On | Original SNES enemy sprites where available. |
-| **SNES Tiles** | Off / On | FF VI: the original tiles on the field maps and world maps. FF V: metalliguy's SNES overworld. The art is bundled: no ROM needed ([see below](#snes-tiles)). FF IV: not offered for now. |
+| **SNES Tiles** | Off / On | FF VI: the original tiles on the field maps and world maps. FF V: metalliguy's SNES Overworld Tileset and the original SNES tiles in towns and dungeons ([see below](#snes-tiles)). No ROM needed. FF IV: not offered for now. |
 | **SNES Battle Backgrounds** | Off / On (FF IV: Off / SNES / SNES Extended; FF V: Off / SNES / Metalliguy SNES) | **SNES Extended** (FF IV): each SNES background at its own pixel size, untouched in the middle of the remaster's widescreen picture, with the rest built from that background's own SNES tiles (no seams, nothing repeated), on the remaster's own layout, in the colours the SNES gives each place (its alternate palettes included), the way metalliguy's FF V pack is drawn; the scripted scene BG_FF4_23 stays the remaster's. **Metalliguy SNES** (FF V): [metalliguy's SNES backgrounds](https://www.nexusmods.com/finalfantasy5pixelremaster/mods/12), redrawn to fill the remaster's widescreen picture, on the remaster's own layout and with its animations (water, waterfalls); everyone stands where the remaster puts them. The one background it has no picture for (BG_FF5_37) stays the remaster's. On / SNES draws the full SNES background as supplied. Battle participants move closer together. In FF IV, V and VI the picture is drawn whole at the sprites' own size, its bottom against the battle window as on the SNES, with black around it; with the CRT Filter on, battles use the largest whole scale that fits (3x on a Steam Deck), so every pixel is the same size. Monsters stand where the SNES puts them in front attacks, first strikes, back attacks, pincers and side attacks (FF VI), for the game's own parties and for a mod's that ship `snes_party_feet.json` in their Magicite folder. Scripted scenes without a faithful static match keep the Pixel Remaster art. A character cured of Petrify, or moved by the Row command, walks back to their own spot in this closer layout (0.5.20). |
 | **NES Party Sprites** | Off / On | FF I, II and III: the original NES party in battle and on the map, the townspeople and vehicles, and FF II's faces. Bundled art ([see below](#nes-graphics-for-ff-i-ii-and-iii)). |
 | **NES Enemy Sprites** | Off / On | FF I, II and III: the original NES monsters in battle and in the bestiary, on black as the NES showed them. Bundled art. |
@@ -106,12 +106,12 @@ Pixel Remaster pixel ships in the file. Only rooms matched to their SNES map for
 hidden under the layers drawn over it doesn't.
 
 0.5.71 and 0.5.72 ran the cell table on top of the repaint (the hybrid). It showed new faults on the Deck
-(Zozo's tiles cycling, false passages in the void, a scrambled wall), so from 0.5.73 each game has one mode:
+(Zozo's tiles cycling, false passages in the void, a scrambled wall). Current modes by game:
 
 - **FF VI**: the cell table alone, as up to 0.5.69 (`snes_tiles.bin`, no repaint).
-- **FF V**: metalliguy's SNES overworld (his FF5PR mod on Nexus), shipped with his textures: `snes_repaint.bin`
-  holds every tile his world-map textures change, painted over the textures the game loads, so the current
-  game's maps and events stay. 21 cells where his 2022 tilemaps differ keep the game's tiles.
+- **FF V**: Metalliguy's SNES Overworld Tileset supplies the world-map textures. The texture swap preserves their
+  original transparency, while Pixel Remaster supplies the map layouts, events and animation. Towns and dungeons
+  use the SNES cell table. [SNES Overworld Tileset](https://www.nexusmods.com/finalfantasy5pixelremaster/mods/15)
 - **FF IV**: off for now (no SNES Tiles row).
 
 In 0.5.74, the FF VI cell table restores foreground cover from the original game's sprite overlays, including the railing between cars on the Phantom Train.
