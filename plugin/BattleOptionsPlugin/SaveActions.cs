@@ -22,7 +22,16 @@ namespace BattleOptions
         static Font font;
         static Step step;
         static int source, destination, openedFrame;
-        static int Selected => window?.listController?.CurrentSlotData?.Id ?? 0;
+        static int Selected
+        {
+            get
+            {
+                var list = window?.listController;
+                int index = list?.selectCursor?.Index ?? -1;
+                var slots = list?.DataList;
+                return slots != null && index >= 0 && index < slots.Count ? slots[index]?.Id ?? 0 : 0;
+            }
+        }
         static bool OnSaveList => window != null && window.isActiveAndEnabled &&
             window.stateMachine?.Current == SaveWindowController.State.Select;
 
@@ -43,7 +52,8 @@ namespace BattleOptions
 
         public static void Updated(SaveWindowController __instance)
         {
-            if (__instance.stateMachine?.Current != SaveWindowController.State.Select) return;
+            if (!__instance.isActiveAndEnabled ||
+                __instance.stateMachine?.Current != SaveWindowController.State.Select) return;
             if (!ManualSaveSlots.CanEdit) return;
             if (window != __instance)
             {
