@@ -1,6 +1,6 @@
 {
   "url": "https://github.com/thomasjteachey/ffpr-kit.git",
   "path": "pr/plugin/PrKit",
-  "commit": "3f3ce58bddccf08df1a7c970bf68be7596f32156",
-  "subject": "Write copies in the local save format"
+  "commit": "afca4ce7a7d63af7fa4dc8d679a0180db29f9711",
+  "subject": "Detect occupied legacy save slots on disk"
 }

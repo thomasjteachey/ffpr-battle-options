@@ -25,6 +25,8 @@ namespace BattleOptions
         static Font font;
         static Step step;
         static int source, destination, openedFrame;
+        static int lastSelected = -1;
+        static bool selectedHasSave, overwriteDestination;
         static int Selected
         {
             get
@@ -67,15 +69,21 @@ namespace BattleOptions
                 copyButton = deleteButton = null;
                 window = __instance;
                 step = Step.Closed;
+                lastSelected = -1;
             }
             if (layer == null) Build();
             if (layer == null) return;
-            bool available = ManualSaveSlots.HasSave(Selected);
-            UpdatePrompts(available && step == Step.Closed);
+            int selected = Selected;
+            if (selected != lastSelected)
+            {
+                lastSelected = selected;
+                selectedHasSave = ManualSaveSlots.HasSave(selected);
+            }
+            UpdatePrompts(selectedHasSave && step == Step.Closed);
             if (step == Step.Closed)
             {
-                if (available && MenuKeys.Pressed(SaveKey.Left)) Begin(true);
-                else if (available && MenuKeys.Pressed(SaveKey.Right)) Begin(false);
+                if (selectedHasSave && MenuKeys.Pressed(SaveKey.Left)) Begin(true);
+                else if (selectedHasSave && MenuKeys.Pressed(SaveKey.Right)) Begin(false);
             }
             else if (Time.frameCount != openedFrame)
             {
@@ -94,6 +102,7 @@ namespace BattleOptions
             MenuKeys.UpdateModalRelease();
             if (layer == null || OnSaveList) return;
             if (step != Step.Closed) Close();
+            lastSelected = -1;
             status = "";
             if (copyButton != null) copyButton.gameObject.SetActive(false);
             if (deleteButton != null) deleteButton.gameObject.SetActive(false);
@@ -103,19 +112,29 @@ namespace BattleOptions
         {
             if (copyButton == null || deleteButton == null)
             {
-                var template = window.parentController?.keyHelpController?.GetTargetContent(0);
+                var template = window.parentController?.KeyHelp?.GetComponentInChildren<KeyIconController>();
                 if (template == null) return;
                 if (deleteButton == null)
                     deleteButton = AddPrompt(template, DeletePrompt, "Delete Save", SaveKey.Right, () => Begin(false));
                 if (copyButton == null)
                     copyButton = AddPrompt(template, CopyPrompt, "Copy Save", SaveKey.Left, () => Begin(true));
             }
-            foreach (var button in new[] { copyButton, deleteButton })
+            ShowPrompt(copyButton, "Copy Save", available);
+            ShowPrompt(deleteButton, "Delete Save", available);
+        }
+
+        static void ShowPrompt(Button button, string label, bool available)
+        {
+            if (button == null) return;
+            button.gameObject.SetActive(true);
+            button.interactable = available;
+            button.GetComponent<CanvasGroup>().alpha = available ? 1f : .45f;
+            // Key help can redraw its icons when the input device changes.
+            var text = button.GetComponent<KeyIconController>().view?.KeyText;
+            if (text != null && text.text != label)
             {
-                if (button == null) continue;
-                button.gameObject.SetActive(true);
-                button.interactable = available;
-                button.GetComponent<CanvasGroup>().alpha = available ? 1f : .45f;
+                text.text = label;
+                text.gameObject.SetActive(true);
             }
         }
 
@@ -178,7 +197,7 @@ namespace BattleOptions
             prompt.text = step switch
             {
                 Step.Destination => $"Copy File {source} to\nFile {destination} ({(ManualSaveSlots.HasSave(destination) ? "occupied" : "empty")})",
-                Step.ConfirmCopy => ManualSaveSlots.HasSave(destination)
+                Step.ConfirmCopy => overwriteDestination
                     ? $"Overwrite File {destination} with File {source}?"
                     : $"Copy File {source} to File {destination}?",
                 Step.Failed => status,
@@ -193,6 +212,7 @@ namespace BattleOptions
             if (step == Step.Failed) { Close(); return; }
             if (step == Step.Destination)
             {
+                overwriteDestination = ManualSaveSlots.HasSave(destination);
                 step = Step.ConfirmCopy;
                 openedFrame = Time.frameCount;
                 Present();
@@ -203,7 +223,7 @@ namespace BattleOptions
             try
             {
                 if (deleting) ManualSaveSlots.Delete(source);
-                else ManualSaveSlots.Copy(source, destination, overwrite: true);
+                else ManualSaveSlots.Copy(source, destination, overwriteDestination);
                 status = deleting ? $"File {source} deleted" : $"Copied to File {destination}";
                 Kit.Info($"[save actions] {status}");
             }
@@ -216,6 +236,7 @@ namespace BattleOptions
                 return;
             }
             Close();
+            lastSelected = -1;
             window.listController.UpdateView();
         }
 
