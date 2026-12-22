@@ -9,8 +9,9 @@ Extra Options was called **Battle Options** before 0.4.36. Its files keep their 
 (`BepInEx/plugins/BattleOptions`, `prmod.battleoptions.cfg`), so updating over an older install
 keeps your settings.
 
-On the in-game **Save** screen, highlight a manual file and choose **Copy Save** (Left) or
-**Delete Save** (Right). For a copy, use Left and Right to choose the destination, then confirm.
+On the in-game **Save** screen, highlight a manual file and use **Copy Save** (Left) or
+**Delete Save** (Right) in the control bar at the bottom. For a copy, use Left and Right to choose
+the destination, then confirm.
 The game asks before deleting a file or replacing an occupied destination.
 
 | Setting | Choices | What it does |

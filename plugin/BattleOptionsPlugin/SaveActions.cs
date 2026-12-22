@@ -12,13 +12,16 @@ namespace BattleOptions
 {
     sealed class SaveActions : Feature
     {
-        enum Step { Closed, Destination, ConfirmCopy, ConfirmDelete }
+        const string CopyPrompt = "MSG_EXTRA_OPTIONS_COPY_SAVE";
+        const string DeletePrompt = "MSG_EXTRA_OPTIONS_DELETE_SAVE";
+        enum Step { Closed, Destination, ConfirmCopy, ConfirmDelete, Failed }
 
         static SaveWindowController window;
         static RectTransform layer;
         static RectTransform veil;
-        static Button copyButton, deleteButton, previous, next, accept;
-        static Text prompt, acceptLabel, status;
+        static Button copyButton, deleteButton, previous, next, cancel, accept;
+        static Text prompt, acceptLabel;
+        static string status = "";
         static Font font;
         static Step step;
         static int source, destination, openedFrame;
@@ -46,7 +49,7 @@ namespace BattleOptions
         {
             Harness.Register("saveactions", _ =>
                 OnSaveList && layer != null
-                    ? $"save actions: selected {Selected}; {step}; {(step == Step.Closed ? status.text : prompt.text.Replace('\n', ' '))}"
+                    ? $"save actions: selected {Selected}; {step}; {(step == Step.Closed ? status : prompt.text.Replace('\n', ' '))}"
                     : "save actions: closed", "saveactions: inspect the field Save screen");
         }
 
@@ -58,15 +61,17 @@ namespace BattleOptions
             if (window != __instance)
             {
                 if (layer != null) UnityEngine.Object.Destroy(layer.gameObject);
+                if (copyButton != null) UnityEngine.Object.Destroy(copyButton.gameObject);
+                if (deleteButton != null) UnityEngine.Object.Destroy(deleteButton.gameObject);
                 layer = null;
+                copyButton = deleteButton = null;
                 window = __instance;
                 step = Step.Closed;
             }
             if (layer == null) Build();
             if (layer == null) return;
-            layer.gameObject.SetActive(true);
             bool available = ManualSaveSlots.HasSave(Selected);
-            copyButton.interactable = deleteButton.interactable = available && step == Step.Closed;
+            UpdatePrompts(available && step == Step.Closed);
             if (step == Step.Closed)
             {
                 if (available && MenuKeys.Pressed(SaveKey.Left)) Begin(true);
@@ -89,14 +94,54 @@ namespace BattleOptions
             MenuKeys.UpdateModalRelease();
             if (layer == null || OnSaveList) return;
             if (step != Step.Closed) Close();
-            status.text = "";
-            layer.gameObject.SetActive(false);
+            status = "";
+            if (copyButton != null) copyButton.gameObject.SetActive(false);
+            if (deleteButton != null) deleteButton.gameObject.SetActive(false);
+        }
+
+        static void UpdatePrompts(bool available)
+        {
+            if (copyButton == null || deleteButton == null)
+            {
+                var template = window.parentController?.keyHelpController?.GetTargetContent(0);
+                if (template == null) return;
+                if (deleteButton == null)
+                    deleteButton = AddPrompt(template, DeletePrompt, "Delete Save", SaveKey.Right, () => Begin(false));
+                if (copyButton == null)
+                    copyButton = AddPrompt(template, CopyPrompt, "Copy Save", SaveKey.Left, () => Begin(true));
+            }
+            foreach (var button in new[] { copyButton, deleteButton })
+            {
+                if (button == null) continue;
+                button.gameObject.SetActive(true);
+                button.interactable = available;
+                button.GetComponent<CanvasGroup>().alpha = available ? 1f : .45f;
+            }
+        }
+
+        static Button AddPrompt(KeyIconController template, string id, string label, SaveKey key, Action action)
+        {
+            if (!GameText.Set(id, label)) return null;
+            var icon = UnityEngine.Object.Instantiate(template, template.transform.parent, false);
+            icon.name = label + " key help";
+            icon.transform.SetAsFirstSibling();
+            icon.Initialize(false);
+            icon.SetIconData(KeyHelpIconManager.CreateIconData(id, false, new[] { key }));
+            var button = icon.gameObject.AddComponent<Button>();
+            var hitArea = icon.gameObject.AddComponent<Image>();
+            hitArea.color = Color.clear;
+            button.targetGraphic = hitArea;
+            button.transition = Selectable.Transition.None;
+            button.navigation = new Navigation { mode = Navigation.Mode.None };
+            button.onClick.AddListener((UnityAction)(() => action()));
+            icon.gameObject.AddComponent<CanvasGroup>();
+            return button;
         }
 
         static void Begin(bool copy)
         {
             if (step != Step.Closed || !OnSaveList || !ManualSaveSlots.HasSave(Selected)) return;
-            status.text = "";
+            status = "";
             source = destination = Selected;
             step = copy ? Step.Destination : Step.ConfirmDelete;
             openedFrame = Time.frameCount;
@@ -120,7 +165,15 @@ namespace BattleOptions
             bool choosing = step == Step.Destination;
             previous.gameObject.SetActive(choosing);
             next.gameObject.SetActive(choosing);
-            acceptLabel.text = choosing ? "Continue" : step == Step.ConfirmDelete ? "Delete" : "Copy";
+            cancel.gameObject.SetActive(step != Step.Failed);
+            acceptLabel.text = step switch
+            {
+                Step.Destination => "Continue",
+                Step.ConfirmDelete => "Delete",
+                Step.Failed => "OK",
+                _ => "Copy"
+            };
+            accept.GetComponent<RectTransform>().anchoredPosition = new Vector2(step == Step.Failed ? 0 : 120, -70);
             accept.image.color = step == Step.ConfirmDelete ? new Color(.52f, .17f, .20f) : new Color(.14f, .32f, .59f);
             prompt.text = step switch
             {
@@ -128,6 +181,7 @@ namespace BattleOptions
                 Step.ConfirmCopy => ManualSaveSlots.HasSave(destination)
                     ? $"Overwrite File {destination} with File {source}?"
                     : $"Copy File {source} to File {destination}?",
+                Step.Failed => status,
                 _ => $"Permanently delete File {source}?"
             };
             veil.gameObject.SetActive(true);
@@ -136,6 +190,7 @@ namespace BattleOptions
         static void Advance()
         {
             if (!OnSaveList || step == Step.Closed) return;
+            if (step == Step.Failed) { Close(); return; }
             if (step == Step.Destination)
             {
                 step = Step.ConfirmCopy;
@@ -149,13 +204,16 @@ namespace BattleOptions
             {
                 if (deleting) ManualSaveSlots.Delete(source);
                 else ManualSaveSlots.Copy(source, destination, overwrite: true);
-                status.text = deleting ? $"File {source} deleted" : $"Copied to File {destination}";
-                Kit.Info($"[save actions] {status.text}");
+                status = deleting ? $"File {source} deleted" : $"Copied to File {destination}";
+                Kit.Info($"[save actions] {status}");
             }
             catch (Exception e)
             {
-                status.text = deleting ? "Could not delete save" : "Could not copy save";
-                Kit.Warn($"[save actions] {status.text}: {e.Message}");
+                status = deleting ? "Could not delete save" : "Could not copy save";
+                Kit.Warn($"[save actions] {status}: {e.Message}");
+                step = Step.Failed;
+                Present();
+                return;
             }
             Close();
             window.listController.UpdateView();
@@ -182,11 +240,6 @@ namespace BattleOptions
             overlay.overrideSorting = true;
             overlay.sortingOrder = 31000;
             layer.gameObject.AddComponent<GraphicRaycaster>();
-            var top = new Vector2(.5f, 1);
-            copyButton = AddButton(layer, "←  Copy Save", top, new Vector2(-128, -30), new Vector2(235, 48), () => Begin(true));
-            deleteButton = AddButton(layer, "Delete Save  →", top, new Vector2(128, -30), new Vector2(235, 48), () => Begin(false));
-            status = Label(Rect(layer, "Save action result", top, new Vector2(445, -30), new Vector2(380, 48)), "", 25);
-
             var center = new Vector2(.5f, .5f);
             veil = Rect(layer, "Save action confirmation", center, Vector2.zero, Vector2.zero);
             veil.anchorMin = Vector2.zero;
@@ -199,7 +252,7 @@ namespace BattleOptions
             prompt = Label(Rect(dialog, "Save action prompt", center, new Vector2(0, 48), new Vector2(620, 125)), "", 34);
             previous = AddButton(dialog, "←", center, new Vector2(-315, 25), new Vector2(65, 56), () => Move(-1));
             next = AddButton(dialog, "→", center, new Vector2(315, 25), new Vector2(65, 56), () => Move(1));
-            AddButton(dialog, "Cancel", center, new Vector2(-120, -70), new Vector2(200, 56), Close);
+            cancel = AddButton(dialog, "Cancel", center, new Vector2(-120, -70), new Vector2(200, 56), Close);
             accept = AddButton(dialog, "Continue", center, new Vector2(120, -70), new Vector2(200, 56), Advance);
             acceptLabel = accept.GetComponentInChildren<Text>();
             veil.gameObject.SetActive(false);
