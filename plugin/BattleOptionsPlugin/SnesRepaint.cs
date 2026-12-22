@@ -17,7 +17,8 @@ namespace BattleOptions
     // cells, layers, doors, chests, events and water are the game's own; only the texture a layer draws from is a
     // painted copy. snes_repaint.bin (workshop tools/snes_tile_repaint.py: write_bin) lists, per PR texture, the
     // slots to paint: each a 16 x 16 overlay of SNES colours (alpha 255 paints the pixel, at the PR pixel's own
-    // alpha, or opaque where the PR's tile is see-through: a coast's foam; alpha 0 keeps the PR's pixel), and the
+    // alpha, or opaque where the PR's tile is see-through: a coast's foam; alpha 0 keeps the PR's pixel), or the
+    // replacement texture's RGBA pixels when the pack supplies them directly. It also contains the
     // frames of the SNES's own animation where its picture moves, redrawn at the SNES's pace. A room whose SNES
     // picture differs from what most rooms of its texture show (FF V's Wind Shrine shares its texture with purple
     // rooms) has its own slots on top, and gets a copy of its own. No PR pixel ships in the file, and a map another
@@ -46,6 +47,7 @@ namespace BattleOptions
             public int[] Maps;
             public long Offset;
             public int Length;
+            public bool ReplaceRgba;
             public Block Block;         // read the first time a layer shows the texture
         }
 
@@ -205,7 +207,7 @@ namespace BattleOptions
                 using var r = new BinaryReader(File.OpenRead(path), Encoding.UTF8);
                 if (Encoding.ASCII.GetString(r.ReadBytes(8)) != "SNESPNT\0") throw new InvalidDataException("not SNES Tiles repaint data");
                 int version = r.ReadByte();
-                if (version != 1) throw new InvalidDataException($"repaint data version {version}");
+                if (version is not (1 or 2)) throw new InvalidDataException($"repaint data version {version}");
                 result.Game = r.ReadByte();
                 if (result.Game != (int)Game.Current)
                 {
@@ -223,6 +225,7 @@ namespace BattleOptions
                     for (int m = 0; m < entry.Maps.Length; m++) entry.Maps[m] = r.ReadUInt16();
                     entry.Offset = r.ReadUInt32();
                     entry.Length = (int)r.ReadUInt32();
+                    entry.ReplaceRgba = version == 2;
                     if (!result.ByName.TryGetValue(entry.Name, out var list)) result.ByName[entry.Name] = list = new List<Entry>();
                     list.Add(entry);
                 }
@@ -498,7 +501,8 @@ namespace BattleOptions
                             var tile = new Il2CppStructArray<Color32>(TileSize * TileSize);
                             for (int row = 0; row < TileSize; row++)
                                 for (int col = 0; col < TileSize; col++)
-                                    tile[row * TileSize + col] = Over(pr, ((y + row) * width + x + col) * 4, record.Frames[f], (row * TileSize + col) * 4);
+                                    tile[row * TileSize + col] = PaintPixel(pr, ((y + row) * width + x + col) * 4,
+                                        record.Frames[f], (row * TileSize + col) * 4, entry.ReplaceRgba);
                             frames[f] = tile;
                         }
                         moving.Add((x, y, record.Order, frames));
@@ -508,7 +512,7 @@ namespace BattleOptions
                         for (int col = 0; col < TileSize; col++)
                         {
                             int at = ((y + row) * width + x + col) * 4;
-                            var c = Over(pr, at, first, (row * TileSize + col) * 4);
+                            var c = PaintPixel(pr, at, first, (row * TileSize + col) * 4, entry.ReplaceRgba);
                             pixels[at] = c.r; pixels[at + 1] = c.g; pixels[at + 2] = c.b; pixels[at + 3] = c.a;
                         }
                 }
@@ -534,9 +538,9 @@ namespace BattleOptions
             }
         }
 
-        // One overlay pixel over the PR's: its colour at the PR pixel's alpha, opaque where the PR's is clear.
-        static Color32 Over(byte[] pixels, int at, byte[] overlay, int o)
+        static Color32 PaintPixel(byte[] pixels, int at, byte[] overlay, int o, bool replaceRgba)
         {
+            if (replaceRgba) return new Color32(overlay[o], overlay[o + 1], overlay[o + 2], overlay[o + 3]);
             if (overlay[o + 3] == 0) return new Color32(pixels[at], pixels[at + 1], pixels[at + 2], pixels[at + 3]);
             byte alpha = pixels[at + 3] == 0 ? (byte)255 : pixels[at + 3];
             return new Color32(overlay[o], overlay[o + 1], overlay[o + 2], alpha);
