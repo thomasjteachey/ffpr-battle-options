@@ -109,6 +109,8 @@ hidden under the layers drawn over it doesn't.
   game's maps and events stay. 21 cells where his 2022 tilemaps differ keep the game's tiles.
 - **FF IV**: off for now (no SNES Tiles row).
 
+In 0.5.74, the FF VI cell table restores foreground cover from the original game's sprite overlays, including the railing between cars on the Phantom Train.
+
 A data file shipped empty withdraws its mode: players unzip over the old version, and a file left out of a
 zip would stay behind.
 
