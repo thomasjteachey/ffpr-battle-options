@@ -1,6 +1,6 @@
 {
   "url": "https://github.com/thomasjteachey/ffpr-kit.git",
   "path": "pr/plugin/PrKit",
-  "commit": "afca4ce7a7d63af7fa4dc8d679a0180db29f9711",
-  "subject": "Detect occupied legacy save slots on disk"
+  "commit": "42b143c7166132f15dd74720ad6afd4dc224ef7a",
+  "subject": "Train 20261222-0259 (#128)"
 }
