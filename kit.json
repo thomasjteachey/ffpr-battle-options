@@ -1,6 +1,6 @@
 {
   "url": "https://github.com/thomasjteachey/ffpr-kit.git",
   "path": "pr/plugin/PrKit",
-  "commit": "30da5a9301d21761cb32db042c75430b44529235",
-  "subject": "Allow a battle mode to release shared battle-time holds (#125)"
+  "commit": "42b143c7166132f15dd74720ad6afd4dc224ef7a",
+  "subject": "Train 20261222-0259 (#128)"
 }
