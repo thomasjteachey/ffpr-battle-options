@@ -37,6 +37,7 @@ namespace BattleOptions
 
         public override void Apply(Harmony h)
         {
+            BattleTimeHooks.RunWhile(RunDuringEscape);
             var hooks = BattleTimeHooks.Apply(h, Hold, Count, sharedProgress: true, chantPriority: Priority.Normal);
             Kit.Info($"[pause] {hooks.Gauges} ATB gauge calculations hooked, cast countdown {(hooks.Chants ? "hooked" : "NOT hooked")}, " +
                      $"status timers {(hooks.Conditions ? "hooked" : "NOT hooked")}");
@@ -67,6 +68,12 @@ namespace BattleOptions
         static float animatingSince = -1f;
         static bool gaveUp;
 
+        // This is the same escape request the game uses for the running animation and countdown.
+        static bool EscapeRequested() => Last.UI.BattleUIManager.Instance?.IsEscape() == true;
+
+        static bool RunDuringEscape() => Settings.Pause.Value && EscapeRequested() &&
+                                         SystemConfig.Instance()?.ATBBattleType == ATBBattleType.Wait;
+
         // time stops this frame (Pause chosen, the game in Wait, a turn up or an action playing); once a frame
         internal static bool Hold()
         {
@@ -81,8 +88,7 @@ namespace BattleOptions
             up = Waiting() > 0;
             if (!up) up = ReadyBeforeMenu();
             else ReadyEnded(Time.unscaledTime);
-            // The native escape request drives both the running animation and the escape countdown.
-            held = (Animating() || up) && Last.UI.BattleUIManager.Instance?.IsEscape() != true;
+            held = (Animating() || up) && !EscapeRequested();
             WatchStall(held, Time.unscaledTime);
             return held;
         }
