@@ -1,6 +1,6 @@
 {
   "url": "https://github.com/thomasjteachey/ffpr-kit.git",
   "path": "pr/plugin/PrKit",
-  "commit": "30da5a9301d21761cb32db042c75430b44529235",
-  "subject": "Allow a battle mode to release shared battle-time holds (#125)"
+  "commit": "afca4ce7a7d63af7fa4dc8d679a0180db29f9711",
+  "subject": "Detect occupied legacy save slots on disk"
 }

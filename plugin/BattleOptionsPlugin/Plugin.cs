@@ -76,6 +76,7 @@ namespace BattleOptions
             Features.Add(new EnemyAtb());
             Features.Add(new EnemyInfo());   // after EnemyAtb: its panel goes in that root
             Features.Add(new CombatLog());
+            Features.Add(new SaveActions());
             Features.Add(new EquipmentProgress());
             if (GameFeatures.HasEnemyGlow) Features.Add(new EnemyGlow());
 #if FF6_BUILD
@@ -125,6 +126,7 @@ namespace BattleOptions
                     harmony.Patch(savePath, postfix: new HarmonyMethod(typeof(ModSaves), nameof(ModSaves.GetSavePath_Postfix)));
                 }
                 TestCommands.Register();
+                SaveActions.RegisterTests();
             }
             Lap("hooks");
             AddComponent<BattleOptionsRunner>();

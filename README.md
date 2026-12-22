@@ -9,6 +9,11 @@ Extra Options was called **Battle Options** before 0.4.36. Its files keep their 
 (`BepInEx/plugins/BattleOptions`, `prmod.battleoptions.cfg`), so updating over an older install
 keeps your settings.
 
+On the in-game **Save** screen, highlight a manual file and use **Copy Save** (Left) or
+**Delete Save** (Right) in the control bar at the bottom. For a copy, use Left and Right to choose
+the destination, then confirm.
+The game asks before deleting a file or replacing an occupied destination.
+
 | Setting | Choices | What it does |
 |---|---|---|
 | **Battle Mode** | Wait / Active / **Pause** | Pause is Wait, and all of the battle's time also stops while you choose a command and while an action plays out: every ATB gauge (your party's and the enemies'), every chosen action's cast time and every status timer (Regen, Poison, Stop, Doom...). Time runs normally while you try to escape. If time stays stopped for 15 seconds, the BepInEx log says why (whose turn is waiting, what is playing, each gauge) every 30 seconds until it runs again (0.4.71). |
