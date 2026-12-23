@@ -26,7 +26,13 @@ namespace BattleOptions
         static Step step;
         static int source, destination, openedFrame;
         static int lastSelected = -1;
-        static bool selectedHasSave, overwriteDestination;
+        static bool selectedHasSave, overwriteDestination, promptsShown;
+        // Which dialog button Action presses. A delete or an overwrite opens on Cancel, so one stray
+        // Right followed by the usual "save here" press can't erase a file.
+        static bool acceptFocused;
+        static SaveWindowController failedWindow;
+        static bool TurnedOn => Settings.SaveActions?.Value != false;
+        static bool Destructive => step == Step.ConfirmDelete || (step == Step.ConfirmCopy && overwriteDestination);
         static int Selected
         {
             get
@@ -51,7 +57,7 @@ namespace BattleOptions
         {
             Harness.Register("saveactions", _ =>
                 OnSaveList && layer != null
-                    ? $"save actions: selected {Selected}; {step}; {(step == Step.Closed ? status : prompt.text.Replace('\n', ' '))}"
+                    ? $"save actions: selected {Selected}; {step}; {(step == Step.Closed ? status : prompt.text.Replace('\n', ' ') + "; on " + (acceptFocused ? acceptLabel.text : "Cancel"))}"
                     : "save actions: closed", "saveactions: inspect the field Save screen");
         }
 
@@ -59,41 +65,58 @@ namespace BattleOptions
         {
             if (!__instance.isActiveAndEnabled ||
                 __instance.stateMachine?.Current != SaveWindowController.State.Select) return;
-            if (!ManualSaveSlots.CanEdit) return;
-            if (window != __instance)
+            if (!TurnedOn || !ManualSaveSlots.CanEdit || __instance == failedWindow)
             {
-                if (layer != null) UnityEngine.Object.Destroy(layer.gameObject);
-                if (copyButton != null) UnityEngine.Object.Destroy(copyButton.gameObject);
-                if (deleteButton != null) UnityEngine.Object.Destroy(deleteButton.gameObject);
-                layer = null;
-                copyButton = deleteButton = null;
-                window = __instance;
-                step = Step.Closed;
-                lastSelected = -1;
+                Hide();
+                return;
             }
-            if (layer == null) Build();
-            if (layer == null) return;
-            int selected = Selected;
-            if (selected != lastSelected)
+            try
             {
-                lastSelected = selected;
-                selectedHasSave = ManualSaveSlots.HasSave(selected);
-            }
-            UpdatePrompts(selectedHasSave && step == Step.Closed);
-            if (step == Step.Closed)
-            {
-                if (selectedHasSave && MenuKeys.Pressed(SaveKey.Left)) Begin(true);
-                else if (selectedHasSave && MenuKeys.Pressed(SaveKey.Right)) Begin(false);
-            }
-            else if (Time.frameCount != openedFrame)
-            {
-                if (MenuKeys.Pressed(SaveKey.Cancel) || MenuKeys.Pressed(SaveKey.Menu)) Close();
-                else if (MenuKeys.Pressed(SaveKey.Action)) Advance();
-                else if (step == Step.Destination)
+                if (window != __instance)
                 {
-                    if (MenuKeys.Pressed(SaveKey.Left)) Move(-1);
-                    else if (MenuKeys.Pressed(SaveKey.Right)) Move(1);
+                    Discard();
+                    window = __instance;
                 }
+                if (layer == null) Build();
+                if (layer == null) return;
+                int selected = Selected;
+                if (selected != lastSelected)
+                {
+                    lastSelected = selected;
+                    selectedHasSave = ManualSaveSlots.HasSave(selected);
+                }
+                UpdatePrompts(selectedHasSave && step == Step.Closed);
+                if (step == Step.Closed)
+                {
+                    if (selectedHasSave && MenuKeys.Pressed(SaveKey.Left)) Begin(true);
+                    else if (selectedHasSave && MenuKeys.Pressed(SaveKey.Right)) Begin(false);
+                }
+                else if (Time.frameCount != openedFrame)
+                {
+                    if (MenuKeys.Pressed(SaveKey.Cancel) || MenuKeys.Pressed(SaveKey.Menu)) Close();
+                    else if (MenuKeys.Pressed(SaveKey.Action))
+                    {
+                        if (acceptFocused) Advance();
+                        else Close();
+                    }
+                    else if (step == Step.Destination)
+                    {
+                        if (MenuKeys.Pressed(SaveKey.Left)) Move(-1);
+                        else if (MenuKeys.Pressed(SaveKey.Right)) Move(1);
+                    }
+                    else if (step != Step.Failed && (MenuKeys.Pressed(SaveKey.Left) || MenuKeys.Pressed(SaveKey.Right)))
+                    {
+                        acceptFocused = MenuKeys.Pressed(SaveKey.Right);
+                        Present();
+                    }
+                }
+            }
+            catch (Exception e)
+            {
+                // Off for this Save screen: a half-built dialog would otherwise throw (and block input) every frame.
+                Hooks.WarnOnce("save actions", e);
+                Discard();
+                failedWindow = __instance;
             }
         }
 
@@ -101,11 +124,32 @@ namespace BattleOptions
         {
             MenuKeys.UpdateModalRelease();
             if (layer == null || OnSaveList) return;
-            if (step != Step.Closed) Close();
+            Hide();
             lastSelected = -1;
             status = "";
+        }
+
+        // The dialog closed and the control-bar prompts hidden (once, not every frame).
+        static void Hide()
+        {
+            if (step != Step.Closed) Close();
+            if (!promptsShown) return;
+            promptsShown = false;
             if (copyButton != null) copyButton.gameObject.SetActive(false);
             if (deleteButton != null) deleteButton.gameObject.SetActive(false);
+        }
+
+        // Everything built for the last Save screen goes, so the next one starts clean.
+        static void Discard()
+        {
+            if (step != Step.Closed) Close();
+            if (layer != null) UnityEngine.Object.Destroy(layer.gameObject);
+            if (copyButton != null) UnityEngine.Object.Destroy(copyButton.gameObject);
+            if (deleteButton != null) UnityEngine.Object.Destroy(deleteButton.gameObject);
+            layer = veil = null;
+            copyButton = deleteButton = null;
+            promptsShown = false;
+            lastSelected = -1;
         }
 
         static void UpdatePrompts(bool available)
@@ -121,6 +165,7 @@ namespace BattleOptions
             }
             ShowPrompt(copyButton, "Copy Save", available);
             ShowPrompt(deleteButton, "Delete Save", available);
+            promptsShown = true;
         }
 
         static void ShowPrompt(Button button, string label, bool available)
@@ -162,10 +207,16 @@ namespace BattleOptions
             if (step != Step.Closed || !OnSaveList || !ManualSaveSlots.HasSave(Selected)) return;
             status = "";
             source = destination = Selected;
-            step = copy ? Step.Destination : Step.ConfirmDelete;
-            openedFrame = Time.frameCount;
+            Enter(copy ? Step.Destination : Step.ConfirmDelete);
             if (copy) Move(1);
             else Present();
+        }
+
+        static void Enter(Step next)
+        {
+            step = next;
+            openedFrame = Time.frameCount;
+            acceptFocused = !Destructive;
         }
 
         static void Move(int direction)
@@ -193,7 +244,9 @@ namespace BattleOptions
                 _ => "Copy"
             };
             accept.GetComponent<RectTransform>().anchoredPosition = new Vector2(step == Step.Failed ? 0 : 120, -70);
-            accept.image.color = step == Step.ConfirmDelete ? new Color(.52f, .17f, .20f) : new Color(.14f, .32f, .59f);
+            var acceptColor = step == Step.ConfirmDelete ? new Color(.52f, .17f, .20f) : new Color(.14f, .32f, .59f);
+            accept.image.color = Focus(acceptColor, acceptFocused);
+            cancel.image.color = Focus(new Color(.14f, .32f, .59f), !acceptFocused);
             prompt.text = step switch
             {
                 Step.Destination => $"Copy File {source} to\nFile {destination} ({(ManualSaveSlots.HasSave(destination) ? "occupied" : "empty")})",
@@ -213,8 +266,7 @@ namespace BattleOptions
             if (step == Step.Destination)
             {
                 overwriteDestination = ManualSaveSlots.HasSave(destination);
-                step = Step.ConfirmCopy;
-                openedFrame = Time.frameCount;
+                Enter(Step.ConfirmCopy);
                 Present();
                 return;
             }
@@ -231,7 +283,7 @@ namespace BattleOptions
             {
                 status = deleting ? "Could not delete save" : "Could not copy save";
                 Kit.Warn($"[save actions] {status}: {e.Message}");
-                step = Step.Failed;
+                Enter(Step.Failed);
                 Present();
                 return;
             }
@@ -240,10 +292,13 @@ namespace BattleOptions
             window.listController.UpdateView();
         }
 
+        // The focused button at full colour, the other dimmed.
+        static Color Focus(Color color, bool focused) => focused ? color : Color.Lerp(color, Color.black, .55f);
+
         static void Close()
         {
             step = Step.Closed;
-            veil.gameObject.SetActive(false);
+            if (veil != null) veil.gameObject.SetActive(false);
             MenuKeys.ModalClosed();
         }
 
