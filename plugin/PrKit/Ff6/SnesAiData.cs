@@ -37,6 +37,9 @@ namespace PrKit.Ff6
         // SNES monster -> {its battle event (F7) -> the story_mes keys of the event's talk}: events with only
         // talk that the PR has no scene for, shown as the monster's battle lines (a mod's Kaiser, Ziegfried, Wrexsoul)
         public Dictionary<int, Dictionary<int, string[]>> EventLines = new Dictionary<int, Dictionary<int, string[]>>();
+        public HashSet<string> ConfirmLines = new HashSet<string>();
+        // SNES monster -> {attack -> a mask of formation slots removed by the attack's SNES effect}.
+        public Dictionary<int, Dictionary<int, int>> AttackExits = new Dictionary<int, Dictionary<int, int>>();
         // SNES monsters whose fight the PR's battle script ends (its scripted exit: the host leaves their
         // "end the battle" / "everyone dies like a boss" to it), and bosses that wait at 0 HP for good (their
         // script keeps fighting there: a mod's Vargas until Pummel), not the host's one-minute limit
@@ -52,6 +55,8 @@ namespace PrKit.Ff6
         // parties whose PR battle script hides a member the mod's formation shows from the start (Shiva by
         // NoSelect): the host lifts it in the battle's first seconds
         public HashSet<int> StartShows = new HashSet<int>();
+        // Formations preloaded by the porter keep their hidden members on the native AI scheduler.
+        public HashSet<int> PreloadedParties = new HashSet<int>();
         // SNES monsters in fights whose PR battle routine decides who is on screen (Chadarnook's switch, Air
         // Force's bays, the Stooges...): their scripts run, their own bring-ins and hides are the routine's
         public HashSet<int> PrEntrances = new HashSet<int>();
@@ -141,9 +146,18 @@ namespace PrKit.Ff6
                     Lines(el, p.Name, map);
                     d.EventLines[int.Parse(p.Name)] = map;
                 }
+            if (sai.TryGetProperty("confirm_lines", out var confirm))
+                foreach (var key in confirm.EnumerateArray()) d.ConfirmLines.Add(key.GetString());
+            if (sai.TryGetProperty("attack_exits", out var exits))
+                foreach (var p in exits.EnumerateObject())
+                {
+                    var map = new Dictionary<int, int>();
+                    Ints(exits, p.Name, map);
+                    d.AttackExits[int.Parse(p.Name)] = map;
+                }
             foreach (var (key, set) in new[] { ("pr_ends", d.PrEnds), ("zero_hp_wait", d.ZeroWait), ("start_shows", d.StartShows), ("pr_entrances", d.PrEntrances),
                                                ("formation_deaths", d.FormationDeaths), ("formation_final_only", d.FormationFinalOnly),
-                                               ("scripted_defeats", d.BossDeath) })
+                                               ("scripted_defeats", d.BossDeath), ("preloaded_parties", d.PreloadedParties) })
                 if (sai.TryGetProperty(key, out var arr) && arr.ValueKind == JsonValueKind.Array)
                     foreach (var x in arr.EnumerateArray()) set.Add(x.GetInt32());
             if (sai.TryGetProperty("zero_hp_player_moves", out var moves))
