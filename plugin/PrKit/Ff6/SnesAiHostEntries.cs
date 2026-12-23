@@ -426,13 +426,11 @@ namespace PrKit.Ff6
                         bool selfExit = false;
                         if (!morphing && !presenterRetreat && (f.Creating.Count > 0 || f.InFlightCell != 0) && !OthersShown(f, unit))
                             f.GoneOnArrival.Add((unit.UniqueId, mode == 1 || mode == 5));
-                        else if (presenterRetreat || s != self || morphing)
+                        else if (mode == 3 || presenterRetreat || s != self || morphing)
                         {
-                            // A temporarily hidden monster leaves the party's targets but keeps its PR AI
-                            // core: Escape ends that core, and the one re-entered when it is shown again took no turns
-                            // and never ran its death (2026-12-12: a returned part's death left it drawn while the rest
-                            // dissolved). Its turns out of sight are the host's idle ones; the battle still ends when
-                            // only hidden monsters are left (EndWithOnlyHidden)
+                            // F5 mode 3 is a temporary retreat, including when a monster hides itself.
+                            // Applying Escape here can leave a re-entered core with no scheduled turns.
+                            // Keep the unit untargetable while HiddenTurns runs its script until it returns.
                             ec.AddConditionEnemy(unit.UniqueId, NotTargetingCondition);
                             if (!presenterRetreat) f.HiddenKeepingCore.Add(unit.UniqueId);
                         }
@@ -707,13 +705,16 @@ namespace PrKit.Ff6
                 if (D.Scripts.TryGetValue(member[0], out var script))
                     morphForms |= SnesAi.MorphReveals(script, s);
             }
+            bool keepAi = D?.PreloadedParties.Contains(battleParty) == true;
             for (int s = 0; s < f.Members.Length; s++)
             {
                 var m = f.Members[s];
                 if (m == null || m[2] != 0 || m[3] != 1) continue;
                 var unit = UnitAt(f, s);
                 if (unit == null) continue;
-                if ((morphForms & (1 << s)) != 0)
+                // Escape detaches the native AI when an opening is set up. Re-entering the
+                // interpreter when shown can leave the unit without a scheduled turn.
+                if (keepAi || (morphForms & (1 << s)) != 0)
                     f.HiddenKeepingCore.Add(unit.UniqueId);
                 else
                     bm.EventCommand.AddConditionEnemy(unit.UniqueId, GoneCondition);
