@@ -22,7 +22,7 @@ namespace BattleOptions
         internal static ConfigEntry<PrKit.FlashLimiter.Level> Flashes;
         internal static ConfigEntry<float> AutoSpeed;
         internal static ConfigEntry<float> BattleSpeed, EncounterFrequency;
-        internal static ConfigEntry<bool> CombatLog;
+        internal static ConfigEntry<bool> CombatLog, SaveActions;
         internal static ConfigEntry<int> TypewriterSpeed;
         internal static ConfigEntry<bool> WindowColor;
         internal static ConfigEntry<int> WindowRed, WindowGreen, WindowBlue;
@@ -52,6 +52,8 @@ namespace BattleOptions
             }
             CombatLog = cfg.Bind("Settings", "CombatLog", false,
                 "Record actions, targets, damage, healing, MP costs and status changes. In battle, choose Combat Log on the Row page of the commands.");
+            SaveActions = cfg.Bind("Settings", "SaveActions", true,
+                "On the Save screen, Copy Save (Left) and Delete Save (Right) for the highlighted file. Config menu: Save File Actions.");
             EncounterFrequency = cfg.Bind("Settings", "EncounterFrequency", 1f,
                 "Random encounter pacing: 0, 0.25, 0.5, 1, 2, 4 or 10. Use -1 for a battle on every eligible step.");
             EnemyHp = cfg.Bind("Settings", "EnemyHp", false,
@@ -225,6 +227,8 @@ namespace BattleOptions
         internal const string BattleSpeedHelp = "Speeds up every battle: gauges, animations and effects together. Multiplies with Auto-Battle Speed.";
         internal const string CombatLogName = "Combat Log";
         internal const string CombatLogHelp = "Record actions, targets, damage, healing, MP costs and status changes. In battle, choose it on the Row page of the commands.";
+        internal const string SaveActionsName = "Save File Actions";
+        internal const string SaveActionsHelp = "On the Save screen, copy the highlighted file with Left or delete it with Right. Both ask first.";
         internal const string EncounterFrequencyName = "Encounter Frequency";
         internal const string EncounterFrequencyHelp = "Adjust random battles. Every Step starts a battle on each eligible step. Event battles are unaffected.";
         internal const float EncounterEveryStep = -1f;
