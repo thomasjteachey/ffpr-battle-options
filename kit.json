@@ -1,6 +1,6 @@
 {
   "url": "https://github.com/thomasjteachey/ffpr-kit.git",
   "path": "pr/plugin/PrKit",
-  "commit": "af0d786b8f9d033de92fea78ea10e736a01d0072",
-  "subject": "Train 20261223-1432 (#139)"
+  "commit": "38ce2dcc9d10682eb58e5ab31499ad0ff79d05b0",
+  "subject": "Place SNES BG3 overlays at FF VI's true screen origin (#140)"
 }
