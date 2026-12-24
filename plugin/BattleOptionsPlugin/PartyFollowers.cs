@@ -2,6 +2,8 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using HarmonyLib;
+using Last.Data.Master;
 using Last.Entity.Field;
 using Last.Management;
 using Last.Map;
@@ -43,6 +45,7 @@ namespace BattleOptions
             public IntPtr Asset;          // the art it wears
             public int Slot = -1;         // its party slot (-1: nobody)
             public string Key;            // the walk it plays, null while it stands
+            public Step Walking;          // the step it plays that walk for
             public Vector2 Facing;
             public int Layer = -1;
             public bool Shown;
@@ -211,6 +214,7 @@ namespace BattleOptions
                 f.Entity.SetAssetStructure(art);
                 f.Asset = art.Pointer;
                 f.Key = null;
+                f.Walking = null;
                 f.Facing = Vector2.zero;
                 f.Layer = -1;
             }
@@ -221,7 +225,7 @@ namespace BattleOptions
         {
             if (f.Slot < 0) { Show(f, false); return; }
             int k = steps.Count - 2 - index;
-            Vector3 at; Vector2 facing; int layer; string key = null;
+            Vector3 at; Vector2 facing; int layer; Step walking = null;
             if (k < 0)
             {
                 // still on the tile the trail began at: one of them stands there, once the leader has left it
@@ -236,7 +240,7 @@ namespace BattleOptions
                 at.x = Mathf.Round(at.x); at.y = Mathf.Round(at.y);
                 facing = s.Dir;
                 layer = t < 1f ? s.Layer : s.EndLayer;
-                if (t < 1f) key = s.Key;
+                if (t < 1f) walking = s;
                 if (Flat(at, leader) < 1f) { Show(f, false); return; }   // the leader turned back onto their tile
             }
             Show(f, true);
@@ -253,15 +257,17 @@ namespace BattleOptions
                 fc.AttachTransparentTexture(e);
             }
             e.transform.localPosition = at;
-            Animate(f, key, facing, t);
+            Animate(f, walking, facing, t);
             e.LateUpdateEntity();   // the place its shader reads (water, tree tops)
         }
 
-        static void Animate(Follower f, string key, Vector2 facing, float t)
+        static void Animate(Follower f, Step walking, Vector2 facing, float t)
         {
             var e = f.Entity;
+            var key = walking?.Key;
             if (key == null || !e.ContainsAnimationKey(key))
             {
+                f.Walking = null;
                 if (f.Key == null && f.Facing == facing) return;
                 f.Key = null;
                 f.Facing = facing;
@@ -269,10 +275,101 @@ namespace BattleOptions
             }
             else
             {
-                if (f.Key != key) { f.Key = key; f.Facing = facing; e.LookAt(facing, false); e.CueAnimation(key, -1f); }
-                e.SpriteAnimLastField?.UpdateLinkToMove(t);
+                var anim = e.SpriteAnimLastField;
+                if (f.Walking != walking)
+                {
+                    f.Walking = walking; f.Key = key; f.Facing = facing;
+                    e.LookAt(facing, false);
+                    // as the leader's own walk starts (FieldSpriteEntity.PlayMovingAnim). Not CueAnimation: it stops the
+                    // animation on its last frame, and UpdateLinkToMove leaves a stopped one alone (0.5.78's followers slid)
+                    anim?.PlayByPlayMode(key, 1f);
+                }
+                anim?.UpdateLinkToMove(t);
             }
             e.UpdateSprite(true);
+        }
+
+        // --- the poison flash ---------------------------------------------------------------------------------
+        // Each poisoned step the game flashes the leader, whoever is ill (ConditionDamage.ExcuteEffect: the leader's
+        // materials go to the one ShaderAnimation that tints them). With followers out, the flash goes on the ill
+        // themselves; one who is still inside the leader flashes the leader.
+
+        public override void Apply(Harmony h)
+        {
+            bool b = Hooks.Patch(h, typeof(ConditionDamage), nameof(ConditionDamage.Last_Map_IFootMonitor_ExcuteEffect), typeof(PartyFollowers),
+                nameof(Flash_Prefix), nameof(Flash_Postfix));
+            Kit.Info($"[followers] poison flash: ConditionDamage.ExcuteEffect {(b ? "hooked" : "NOT hooked")}");
+        }
+
+        static string flashed = "none";
+
+        // the last flash's colour comes off the ones it was on before the flash moves to others
+        public static void Flash_Prefix(ConditionDamage __instance)
+        {
+            if (!Wanted || count == 0) return;
+            try { __instance.animationController?.TryCast<Last.Map.Animation.ShaderAnimation>()?.ResetAnimation(); }
+            catch (Exception e) { Hooks.WarnOnce("party followers' poison flash", e); }
+        }
+
+        public static void Flash_Postfix(ConditionDamage __instance)
+        {
+            if (!Wanted || count == 0) return;
+            try
+            {
+                var flash = __instance.animationController?.TryCast<Last.Map.Animation.ShaderAnimation>();
+                var fc = FieldMaps.Controller;
+                var users = UserDataManager.Instance();
+                var party = users?.GetCorpsListClone();
+                var owned = users?.OwnedCharacterList;
+                if (flash?.animation == null || fc?.player == null || party == null || owned == null) return;
+                var on = new List<Material>();
+                var who = new StringBuilder();
+                bool leader = false;
+                for (int slot = 0; slot < party.Count; slot++)
+                {
+                    int id = party[slot]?.CharacterId ?? 0;
+                    if (id <= 0 || !IllOnFoot(owned, id)) continue;
+                    var f = followers.Find(x => x.Slot == slot && x.Shown && x.Entity != null);
+                    if (f == null && leader) continue;
+                    if (f == null) leader = true;
+                    who.Append(f != null ? $" slot {slot}" : $" leader (slot {slot})");
+                    if (f != null) Materials(f.Entity, on);
+                    else
+                    {
+                        var materials = fc.player.GetVisualInstanceMaterials();
+                        for (int i = 0; materials != null && i < materials.Length; i++) on.Add(materials[i]);
+                    }
+                }
+                if (on.Count == 0) return;   // nobody found: the game's own choice
+                flash.materials = on.ToArray();
+                flashed = who.ToString().Trim();
+            }
+            catch (Exception e) { Hooks.WarnOnce("party followers' poison flash", e); }
+        }
+
+        // the leader's list of what is tinted (GetVisualInstanceMaterials) is made when the map places a character, so a
+        // follower has none: its body and head, from the renderers that draw them
+        static void Materials(FieldNonPlayer e, List<Material> to)
+        {
+            var main = e.SpriteRenderer;
+            var parent = main != null ? main.transform.parent : null;
+            if (parent == null) { if (main != null) to.Add(main.material); return; }
+            foreach (var r in parent.GetComponentsInChildren<SpriteRenderer>(false))
+                if (r != null && r.sprite != null && r.gameObject.name.StartsWith("VisualInstance")) to.Add(r.material);
+        }
+
+        // a status that hurts with each step: the game's own test (ConditionDamage.CheckCondition), one with a field sound
+        static bool IllOnFoot(Il2CppSystem.Collections.Generic.List<Last.Data.User.OwnedCharacterData> owned, int id)
+        {
+            for (int i = 0; i < owned.Count; i++)
+            {
+                if (owned[i] == null || owned[i].Id != id) continue;
+                var list = owned[i].Parameter?.CurrentConditionList;
+                for (int c = 0; list != null && c < list.Count; c++)
+                    if (list[c] != null && list[c].FieldSeAssetId > 0) return true;
+                return false;
+            }
+            return false;
         }
 
         // the game rebuilds its list of visible characters now and then: rejoin it
@@ -328,6 +425,7 @@ namespace BattleOptions
             if (on == f.Shown && f.Entity.gameObject.activeSelf == on) return;
             f.Shown = on;
             f.Key = null;
+            f.Walking = null;
             f.Facing = Vector2.zero;
             if (on)
             {
@@ -428,13 +526,30 @@ namespace BattleOptions
             int shown = 0;
             foreach (var f in followers) if (f.Entity != null && f.Entity.gameObject.activeInHierarchy) shown++;
             var fc = FieldMaps.Controller;
-            sb.Append($"shown {shown} of {count} ({why}), steps {steps.Count}, made {madeCount}, resets {resets}, scripts {scripts} (last: {scriptWhy}), ");
+            sb.Append($"shown {shown} of {count} ({why}), steps {steps.Count}, made {madeCount}, resets {resets}, scripts {scripts} (last: {scriptWhy}), flashed {flashed}, ");
             sb.Append($"state {FieldMaps.MainGameState}, map {map}, view {(fc != null ? fc.MapViewType.ToString() : "-")}");
             var p = fc?.player;
             if (p != null) sb.Append($"\n leader {Look(p)} key {p.GetCurrentAnimKey()} move {(int)p.moveState}");
             foreach (var f in followers)
                 if (f.Entity != null) sb.Append($"\n {f.Entity.gameObject.name} slot {f.Slot} {(f.Entity.gameObject.activeInHierarchy ? "shown" : "hidden")} {Look(f.Entity)} key {f.Key ?? "stand"} now {(f.Asset != IntPtr.Zero ? f.Entity.GetCurrentAnimKey() : "-")}");
             return sb.ToString();
+        }
+
+        // a test's poison: the member in that party slot, or the next one filled
+        internal static string Poison(int slot)
+        {
+            var party = UserDataManager.Instance()?.GetCorpsListClone();
+            while (party != null && slot < party.Count && (party[slot]?.CharacterId ?? 0) <= 0) slot++;
+            if (party == null || slot >= party.Count) return "error: nobody there";
+            var all = MasterManager.Instance?.GetList<Condition>();
+            if (all == null) return "error: no conditions";
+            foreach (var c in all)
+            {
+                if (c.Value == null || c.Value.FieldSeAssetId <= 0) continue;
+                new OwnedCharacterClient().AddCondition(party[slot].CharacterId, c.Value.Id);
+                return $"slot {slot} (character {party[slot].CharacterId}) has condition {c.Value.Id}, type {c.Value.ConditionType}";
+            }
+            return "error: no condition hurts on foot";
         }
 
         // a test's way to a chat: the leader onto the tile below someone with something to say
@@ -479,6 +594,7 @@ namespace BattleOptions
         internal static void AfterLeader(Last.Entity.Field.FieldPlayer player) { }
         internal static string Describe() => "party followers: not in this game";
         internal static string Beside() => "party followers: not in this game";
+        internal static string Poison(int slot) => "party followers: not in this game";
     }
 }
 #endif
