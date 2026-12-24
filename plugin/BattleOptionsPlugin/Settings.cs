@@ -290,7 +290,10 @@ namespace BattleOptions
         internal const string WindowChannelHelp = "Mix the custom window colour, 0 to 31 as in the SNES games. Changing it turns Window Color to Custom.";
         internal static readonly string[] WindowColorChoices = { "Default", "Custom" };
         internal const string ExtraOptionsName = "Extra Options";
-        internal const string ExtraOptionsHelp = "Open the Extra Options mod's settings: battle displays, original art and interface styles.";
+        internal const string ExtraOptionsHelp = "Open the Extra Options mod's settings: battle, enemy info, exploration, graphics, and menus and text.";
+        // the page's submenus; each one's help line is the names of its rows (ConfigMenu.GroupHelp)
+        internal const string BattleGroupName = "Battle", EnemyGroupName = "Enemy Info", ExplorationGroupName = "Exploration",
+            GraphicsGroupName = "Graphics", MenusGroupName = "Menus and Text";
         internal static string SnesPartyHelp => GameFeatures.HasNesArt
             ? "Use the installed pack's party battle sprites, field character sprites and portraits where available."
             : $"Show original {GameFeatures.ArtSystem} party sprites in battle and on the field, plus portraits where available.";

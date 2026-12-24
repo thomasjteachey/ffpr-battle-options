@@ -22,8 +22,8 @@ namespace BattleOptions
     //    SystemConfig.ATBBattleType (Wait 0, Active 1). Pause is a third choice (2): the game keeps Wait
     //    (index 0, Wait) and Settings.Pause says the rest.
     //  * Cast Bars, Enemy ATB, Enemy HP, Enemy MP, Enemy Weaknesses, Enemy Steal/Drop and the art and style rows:
-    //    rows of our own on an Extra Options page, opened from one Extra Options row at the top of the list
-    //    (Cast Bars not in FF V; the page: "the Extra Options page" below), copies of an On/Off row
+    //    rows of our own under one Extra Options row at the top of the list, grouped in submenus by where they
+    //    apply (Group; "the Extra Options page" below; Cast Bars not in FF V), copies of an On/Off row
     //    (Memory cursor position or Continued auto mode) with types of our own; for a type it doesn't
     //    know, every one of the game's switches does nothing (decompiled), so the hooks below do it all.
     class ConfigMenu : Feature
@@ -49,6 +49,8 @@ namespace BattleOptions
         internal const int BattleSummaryType = 7131;
         internal const int PartyFollowersType = 7132;
         internal const int SmoothWalkingType = 7133;
+        // the Extra Options page's submenus (Groups): a row that opens one, GroupType + its Group
+        internal const int GroupType = 7180;
         // Window Color (WindowColor.cs): Default/Custom, then the custom colour's red, green and blue, 0-31
         internal const int WindowColorType = 7123, WindowRedType = 7124, WindowGreenType = 7125, WindowBlueType = 7126;
         internal const int FontStyleType = (int)ConfigCommandType.SwitchFont;
@@ -90,42 +92,89 @@ namespace BattleOptions
             catch (Exception) { return 0; }
         }
 
-        // Our rows, in menu order: type, boolean setting (null for the background mode), name, help, offered
-        static (int Type, Func<BepInEx.Configuration.ConfigEntry<bool>> Entry, string Name, string Help, Func<bool> Offered)[] OurRows = new (int, Func<BepInEx.Configuration.ConfigEntry<bool>>, string, string, Func<bool>)[]
+        // The Extra Options page's submenus, in menu order: where in the game a row's setting shows
+        enum Group { Battle, EnemyInfo, Exploration, Graphics, Menus }
+
+        static readonly (Group Group, string Key, string Name)[] Groups =
         {
-            (CastBarsType, () => Settings.CastBars, Words.CastBarsName, Words.CastBarsHelp, () => GameFeatures.HasCastBars),
-            (EnemyAtbType, () => Settings.EnemyAtb, Words.EnemyAtbName, Words.EnemyAtbHelp, () => GameFeatures.HasAtb),
-            (TurnOrderType, () => Settings.TurnOrder, Words.TurnOrderName, Words.TurnOrderHelp, () => TurnOrder.Offered),
-            (EnemyHpType, () => Settings.EnemyHp, Words.EnemyHpName, Words.EnemyHpHelp, () => true),
-            (EnemyMpType, () => Settings.EnemyMp, Words.EnemyMpName, Words.EnemyMpHelp, () => true),
-            (EnemyStatusType, () => Settings.EnemyStatus, Words.EnemyStatusName, Words.EnemyStatusHelp, () => true),
-            (EnemyGlowType, () => Settings.EnemyGlow, Words.EnemyGlowName,
-                Game.Current == PrGame.FF6 ? Words.EnemyGlowHelpFF6 : Words.EnemyGlowHelp, () => GameFeatures.HasEnemyGlow),
-            (EnemyElementsType, () => Settings.EnemyElements, Words.EnemyElementsName, Words.EnemyElementsHelp, () => EnemyInfo.ElementsOffered),
-            (EnemyItemsType, () => Settings.EnemyItems, Words.EnemyItemsName, Words.EnemyItemsHelp, () => GameFeatures.HasEnemyItems),
-            (CombatLogType, () => Settings.CombatLog, Words.CombatLogName, Words.CombatLogHelp, () => CombatLog.Available),
-            (BattleSummaryType, () => Settings.BattleSummary, Words.BattleSummaryName, Words.BattleSummaryHelp, () => BattleSummary.Offered),
-            (SaveActionsType, () => Settings.SaveActions, Words.SaveActionsName, Words.SaveActionsHelp, () => true),
-            (FreeRespecType, () => Settings.FreeRespec, Words.FreeRespecName, Words.FreeRespecHelp, () => BnwEspers),
-            (SnesPartyType, () => Settings.SnesParty, Words.SnesPartyName, Words.SnesPartyHelp, () => (GameFeatures.HasSnesArt || GameFeatures.HasNesArt) && SnesArt.PartyOffered),
-            (SnesEnemiesType, () => Settings.SnesEnemies, Words.SnesEnemiesName, Words.SnesEnemiesHelp, () => (GameFeatures.HasSnesArt || GameFeatures.HasNesArt) && SnesArt.EnemiesOffered),
-            (SnesTilesType, () => Settings.SnesTiles, Words.SnesTilesName, Words.SnesTilesHelp, () => (GameFeatures.HasSnesArt || GameFeatures.HasNesArt) && SnesArt.TilesOffered),
-            (SnesBackgroundsType, () => null, Words.SnesBackgroundsName, Words.SnesBackgroundsHelp, () => SnesArt.BackgroundsOffered),
-            (InterfaceStyleType, () => null, Words.InterfaceStyleName, Words.InterfaceStyleHelp, () => true),
-            (WindowColorType, () => null, Words.WindowColorName, Words.WindowColorHelp, () => true),
-            (WindowRedType, () => null, Words.WindowRedName, Words.WindowChannelHelp, () => true),
-            (WindowGreenType, () => null, Words.WindowGreenName, Words.WindowChannelHelp, () => true),
-            (WindowBlueType, () => null, Words.WindowBlueName, Words.WindowChannelHelp, () => true),
-            (CrtFilterType, () => Settings.CrtFilter, Words.CrtFilterName, Words.CrtFilterHelp, () => GameFeatures.HasCrtFilter),
-            (SmoothWalkingType, () => Settings.SmoothWalking, Words.SmoothWalkingName, Words.SmoothWalkingHelp, () => SmoothWalk.Hooked),
-            (PartyFollowersType, () => Settings.PartyFollowers, Words.PartyFollowersName, Words.PartyFollowersHelp, () => PartyFollowers.Offered),
-            (HighContrastMapType, () => Settings.HighContrastMap, Words.HighContrastMapName, Words.HighContrastMapHelp, () => PrKit.HighContrastMinimap.Hooked),
-            (EncounterFrequencyType, () => null, Words.EncounterFrequencyName, Words.EncounterFrequencyHelp, () => RandomEncounterFrequency.Available),
-            (FlashesType, () => null, Words.FlashesName, Words.FlashesHelp, () => true),
-            (BattleSpeedType, () => null, Words.BattleSpeedName, Words.BattleSpeedHelp, () => PrKit.AutoBattleSpeed.Hooked),
-            (AutoSpeedType, () => null, Words.AutoSpeedName, Words.AutoSpeedHelp, () => PrKit.AutoBattleSpeed.Hooked),
-            (TypewriterType, () => null, Words.TypewriterName, Words.TypewriterHelp, () => PrKit.Typewriter.Hooked),
+            (Group.Battle, "Battle", Words.BattleGroupName),
+            (Group.EnemyInfo, "EnemyInfo", Words.EnemyGroupName),
+            (Group.Exploration, "Exploration", Words.ExplorationGroupName),
+            (Group.Graphics, "Graphics", Words.GraphicsGroupName),
+            (Group.Menus, "Menus", Words.MenusGroupName),
         };
+
+        // Our rows, each submenu's in menu order: submenu, type, boolean setting (null for the background mode), name, help, offered
+        static (Group Group, int Type, Func<BepInEx.Configuration.ConfigEntry<bool>> Entry, string Name, string Help, Func<bool> Offered)[] OurRows = new (Group, int, Func<BepInEx.Configuration.ConfigEntry<bool>>, string, string, Func<bool>)[]
+        {
+            (Group.Battle, BattleSpeedType, () => null, Words.BattleSpeedName, Words.BattleSpeedHelp, () => PrKit.AutoBattleSpeed.Hooked),
+            (Group.Battle, AutoSpeedType, () => null, Words.AutoSpeedName, Words.AutoSpeedHelp, () => PrKit.AutoBattleSpeed.Hooked),
+            (Group.Battle, CastBarsType, () => Settings.CastBars, Words.CastBarsName, Words.CastBarsHelp, () => GameFeatures.HasCastBars),
+            (Group.Battle, TurnOrderType, () => Settings.TurnOrder, Words.TurnOrderName, Words.TurnOrderHelp, () => TurnOrder.Offered),
+            (Group.Battle, CombatLogType, () => Settings.CombatLog, Words.CombatLogName, Words.CombatLogHelp, () => CombatLog.Available),
+            (Group.Battle, BattleSummaryType, () => Settings.BattleSummary, Words.BattleSummaryName, Words.BattleSummaryHelp, () => BattleSummary.Offered),
+
+            (Group.EnemyInfo, EnemyHpType, () => Settings.EnemyHp, Words.EnemyHpName, Words.EnemyHpHelp, () => true),
+            (Group.EnemyInfo, EnemyMpType, () => Settings.EnemyMp, Words.EnemyMpName, Words.EnemyMpHelp, () => true),
+            (Group.EnemyInfo, EnemyAtbType, () => Settings.EnemyAtb, Words.EnemyAtbName, Words.EnemyAtbHelp, () => GameFeatures.HasAtb),
+            (Group.EnemyInfo, EnemyStatusType, () => Settings.EnemyStatus, Words.EnemyStatusName, Words.EnemyStatusHelp, () => true),
+            (Group.EnemyInfo, EnemyGlowType, () => Settings.EnemyGlow, Words.EnemyGlowName,
+                Game.Current == PrGame.FF6 ? Words.EnemyGlowHelpFF6 : Words.EnemyGlowHelp, () => GameFeatures.HasEnemyGlow),
+            (Group.EnemyInfo, EnemyElementsType, () => Settings.EnemyElements, Words.EnemyElementsName, Words.EnemyElementsHelp, () => EnemyInfo.ElementsOffered),
+            (Group.EnemyInfo, EnemyItemsType, () => Settings.EnemyItems, Words.EnemyItemsName, Words.EnemyItemsHelp, () => GameFeatures.HasEnemyItems),
+
+            (Group.Exploration, EncounterFrequencyType, () => null, Words.EncounterFrequencyName, Words.EncounterFrequencyHelp, () => RandomEncounterFrequency.Available),
+            (Group.Exploration, SmoothWalkingType, () => Settings.SmoothWalking, Words.SmoothWalkingName, Words.SmoothWalkingHelp, () => SmoothWalk.Hooked),
+            (Group.Exploration, PartyFollowersType, () => Settings.PartyFollowers, Words.PartyFollowersName, Words.PartyFollowersHelp, () => PartyFollowers.Offered),
+            (Group.Exploration, HighContrastMapType, () => Settings.HighContrastMap, Words.HighContrastMapName, Words.HighContrastMapHelp, () => PrKit.HighContrastMinimap.Hooked),
+
+            (Group.Graphics, SnesPartyType, () => Settings.SnesParty, Words.SnesPartyName, Words.SnesPartyHelp, () => (GameFeatures.HasSnesArt || GameFeatures.HasNesArt) && SnesArt.PartyOffered),
+            (Group.Graphics, SnesEnemiesType, () => Settings.SnesEnemies, Words.SnesEnemiesName, Words.SnesEnemiesHelp, () => (GameFeatures.HasSnesArt || GameFeatures.HasNesArt) && SnesArt.EnemiesOffered),
+            (Group.Graphics, SnesTilesType, () => Settings.SnesTiles, Words.SnesTilesName, Words.SnesTilesHelp, () => (GameFeatures.HasSnesArt || GameFeatures.HasNesArt) && SnesArt.TilesOffered),
+            (Group.Graphics, SnesBackgroundsType, () => null, Words.SnesBackgroundsName, Words.SnesBackgroundsHelp, () => SnesArt.BackgroundsOffered),
+            (Group.Graphics, CrtFilterType, () => Settings.CrtFilter, Words.CrtFilterName, Words.CrtFilterHelp, () => GameFeatures.HasCrtFilter),
+            (Group.Graphics, FlashesType, () => null, Words.FlashesName, Words.FlashesHelp, () => true),
+
+            (Group.Menus, InterfaceStyleType, () => null, Words.InterfaceStyleName, Words.InterfaceStyleHelp, () => true),
+            (Group.Menus, WindowColorType, () => null, Words.WindowColorName, Words.WindowColorHelp, () => true),
+            (Group.Menus, WindowRedType, () => null, Words.WindowRedName, Words.WindowChannelHelp, () => true),
+            (Group.Menus, WindowGreenType, () => null, Words.WindowGreenName, Words.WindowChannelHelp, () => true),
+            (Group.Menus, WindowBlueType, () => null, Words.WindowBlueName, Words.WindowChannelHelp, () => true),
+            (Group.Menus, TypewriterType, () => null, Words.TypewriterName, Words.TypewriterHelp, () => PrKit.Typewriter.Hooked),
+            (Group.Menus, SaveActionsType, () => Settings.SaveActions, Words.SaveActionsName, Words.SaveActionsHelp, () => true),
+            (Group.Menus, FreeRespecType, () => Settings.FreeRespec, Words.FreeRespecName, Words.FreeRespecHelp, () => BnwEspers),
+        };
+
+        static string KeyOf(int type) => type switch
+        {
+            SnesBackgroundsType => Settings.SnesBackgroundMode.Definition.Key,
+            InterfaceStyleType => Settings.InterfaceStyle.Definition.Key,
+            FlashesType => Settings.Flashes.Definition.Key,
+            AutoSpeedType => Settings.AutoSpeed.Definition.Key,
+            BattleSpeedType => Settings.BattleSpeed.Definition.Key,
+            EncounterFrequencyType => Settings.EncounterFrequency.Definition.Key,
+            TypewriterType => Settings.TypewriterSpeed.Definition.Key,
+            WindowColorType => Settings.WindowColor.Definition.Key,
+            WindowRedType or WindowGreenType or WindowBlueType => Channel(type).Definition.Key,
+            _ => OurRows[OurRow(type)].Entry().Definition.Key,
+        };
+
+        static int GroupOf(int type)
+        {
+            for (int i = 0; i < Groups.Length; i++) if (GroupType + (int)Groups[i].Group == type) return i;
+            return -1;
+        }
+
+        // a submenu row's help line: the rows this game has in it
+        static string GroupHelp(int type)
+        {
+            var group = Groups[GroupOf(type)].Group;
+            var names = new List<string>();
+            foreach (var r in OurRows)
+                if (r.Group == group && r.Type != WindowRedType && r.Type != WindowGreenType && r.Type != WindowBlueType && r.Offered())
+                    names.Add(r.Name);
+            return string.Join(", ", names) + ".";
+        }
 
         static bool Ours(int type) => OurRow(type) >= 0;
 
@@ -177,7 +226,7 @@ namespace BattleOptions
             {
                 var r = list[i];
                 int t = TypeOf(r);
-                if (Ours(t) || t == ExtraOptionsType) return;                // this menu has them already
+                if (Ours(t) || Opens(t)) return;                // this menu has them already
                 if (t == BattleMessage || GameFeatures.HasAtb && t >= BattleMode && t < BattleMessage)
                 {
                     anchor = r;
@@ -196,23 +245,23 @@ namespace BattleOptions
             // at the very top of the list (the user, 12-03), the page's rows behind it until InitList_Postfix takes them out
             var parent = list[0].transform.parent;
             int sibling = list[0].transform.GetSiblingIndex() - 1, at = -1;
-            var rows = new List<(int, string)> { (ExtraOptionsType, "ExtraOptions") };   // the page's row first
-            foreach (var r in OurRows)
-                if (r.Offered()) rows.Add((r.Type, r.Type switch
-                {
-                    SnesBackgroundsType => Settings.SnesBackgroundMode.Definition.Key,
-                    InterfaceStyleType => Settings.InterfaceStyle.Definition.Key,
-                    FlashesType => Settings.Flashes.Definition.Key,
-                    AutoSpeedType => Settings.AutoSpeed.Definition.Key,
-                    BattleSpeedType => Settings.BattleSpeed.Definition.Key,
-                    EncounterFrequencyType => Settings.EncounterFrequency.Definition.Key,
-                    TypewriterType => Settings.TypewriterSpeed.Definition.Key,
-                    WindowColorType => Settings.WindowColor.Definition.Key,
-                    WindowRedType or WindowGreenType or WindowBlueType => Channel(r.Type).Definition.Key,
-                    _ => r.Entry().Definition.Key,
-                }));
-            var page = new Page();
-            foreach (var (type, key) in rows)
+            // the page's row first, then each submenu's row, then the submenus' rows
+            var root = new Page { Name = Words.ExtraOptionsName };
+            var plan = new List<(int Type, string Key, Page In, Page Opens)> { (ExtraOptionsType, "ExtraOptions", null, root) };
+            var inside = new List<(int Type, string Key, Page In, Page Opens)>();
+            foreach (var (group, key, name) in Groups)
+            {
+                var submenu = new Page { Name = name, Parent = root };
+                int before = inside.Count;
+                foreach (var r in OurRows)
+                    if (r.Group == group && r.Offered()) inside.Add((r.Type, KeyOf(r.Type), submenu, null));
+                if (inside.Count == before) continue;   // nothing of it in this game
+                root.Submenus.Add(submenu);
+                plan.Add((GroupType + (int)group, key, root, submenu));
+            }
+            plan.AddRange(inside);
+            var made = new List<Row>();
+            foreach (var (type, key, on, opens) in plan)
             {
                 var go = UnityEngine.Object.Instantiate(source.gameObject, parent);
                 go.name = "BattleOptions." + key;
@@ -223,32 +272,36 @@ namespace BattleOptions
                 {
                     // its setting data isn't the copy's own: changing it would change the original row
                     UnityEngine.Object.Destroy(go);
-                    if (page.Entry != null) list.Remove(page.Entry);
-                    foreach (var made in page.Rows) list.Remove(made);
+                    foreach (var earlier in made) list.Remove(earlier);
                     Hooks.NoteOnce("config-shared-data", () => "[config] a row's setting data isn't part of the row: no rows added");
                     return;
                 }
                 data.configCommandType = (ConfigCommandType)type;
-                list.Insert(++at, row);   // in the list while the game sets the rows up; InitList_Postfix takes the page's out
-                if (type == ExtraOptionsType) page.Entry = row;
-                else page.Rows.Add(row);
+                list.Insert(++at, row);   // in the list while the game sets the rows up; InitList_Postfix takes the pages' out
+                made.Add(row);
+                if (opens != null) opens.Entry = row;
+                on?.Rows.Add(row);
                 RowsAdded++;
             }
-            pages[menu.Pointer] = page;
+            pages[menu.Pointer] = root;
             var src = TypeOf(source);
-            var names = string.Join(", ", rows.ConvertAll(r => r.Item2));
+            var names = string.Join(", ", plan.ConvertAll(r => r.Key));
             Hooks.NoteOnce("config-rows", () => $"[config] rows {names} added at the top (a copy of a type {src} row) under '{parent?.name}'");
         }
 
         // --- the Extra Options page ------------------------------------------------------------------
         // The main list keeps the game's rows (Font Style among them) under one Extra Options row of ours, first.
-        // Confirm on it swaps the list for the page's rows; Cancel swaps back, cursor on Extra Options.
+        // Confirm on it swaps the list for the page's rows, one per submenu, and Confirm on one of those for the
+        // submenu's; Cancel swaps back a level, cursor on the row that opened it.
         // The game walks commandList live (Cursor.SkipNextIndex counts it each press) and the kit hides
         // rows the same way (ConfigRows.HideRows: out of the list, object inactive).
 
         sealed class Page
         {
-            public Row Entry;
+            public string Name;
+            public Row Entry;      // the row that opens it, on the main list or on its Parent
+            public Page Parent;    // null: the Extra Options page itself
+            public readonly List<Page> Submenus = new List<Page>();
             public readonly List<Row> Rows = new List<Row>();
             public readonly List<Row> Main = new List<Row>();
             public readonly List<GameObject> Hidden = new List<GameObject>();
@@ -258,7 +311,26 @@ namespace BattleOptions
         static readonly Dictionary<IntPtr, Page> pages = new Dictionary<IntPtr, Page>();
         static Menu openMenu;
         static Page openPage;
-        static int closedFrame = -1;
+        static int closedFrame = -1, openedFrame = -1;
+
+        // a row that opens a page: Extra Options, or one of its submenus
+        static bool Opens(int type) => type == ExtraOptionsType || GroupOf(type) >= 0;
+
+        // the page a row opens, on this menu
+        static Page OpenedBy(Page root, Row row)
+        {
+            if (root == null || row == null) return null;
+            if (root.Entry != null && root.Entry.Pointer == row.Pointer) return root;
+            foreach (var submenu in root.Submenus)
+                if (submenu.Entry != null && submenu.Entry.Pointer == row.Pointer) return submenu;
+            return null;
+        }
+
+        static void CloseAll(Menu menu, Page root)
+        {
+            foreach (var submenu in root.Submenus) if (submenu.Open) Close(menu, submenu, select: false);
+            if (root.Open) Close(menu, root, select: false);
+        }
 
         static Page PageOf(Menu menu)
         {
@@ -273,19 +345,27 @@ namespace BattleOptions
         static void RestoreForInit(Menu menu)
         {
             var page = PageOf(menu);
-            if (page?.Open == true) Close(menu, page, select: false);
+            if (page != null) CloseAll(menu, page);
             EncounterConfig.Restore(menu);
             if (page == null) return;
             var list = menu.commandList;
             if (list == null) return;
             int at = list.IndexOf(page.Entry);
             if (at < 0) return;
-            foreach (var row in page.Rows)
+            foreach (var row in AllRows(page))
             {
                 if (row == null || list.Contains(row)) continue;
                 row.gameObject.SetActive(true);
                 list.Insert(++at, row);
             }
+        }
+
+        // the submenu rows, then every submenu's own
+        static IEnumerable<Row> AllRows(Page root)
+        {
+            foreach (var row in root.Rows) yield return row;
+            foreach (var submenu in root.Submenus)
+                foreach (var row in submenu.Rows) yield return row;
         }
 
         public static void InitList_Postfix(Menu __instance)
@@ -299,7 +379,7 @@ namespace BattleOptions
                 var list = __instance.commandList;
                 if (page == null || list == null) return;
                 bool hasEncounterFrequency = false;
-                foreach (var row in page.Rows)
+                foreach (var row in AllRows(page))
                 {
                     if (row == null) continue;
                     hasEncounterFrequency |= TypeOf(row) == EncounterFrequencyType;
@@ -381,11 +461,14 @@ namespace BattleOptions
             page.Open = true;
             openMenu = menu;
             openPage = page;
+            openedFrame = Time.frameCount;
             var scroll = menu.customScrollView?.ScrollRect;
             if (scroll != null) scroll.verticalNormalizedPosition = 1f;
             Select(menu, 0);
-            Kit.Info($"[config] Extra Options page open: {list.Count} rows");
+            Kit.Info($"[config] {Title(page)} page open: {list.Count} rows");
         }
+
+        static string Title(Page page) => page.Parent == null ? page.Name : page.Parent.Name + " > " + page.Name;
 
         static void Hide(Page page, GameObject go)
         {
@@ -400,7 +483,7 @@ namespace BattleOptions
             var list = menu.commandList;
             if (!page.Open) return;
             page.Open = false;
-            if (openPage == page) { openPage = null; openMenu = null; }
+            if (openPage == page) { openPage = page.Parent; if (openPage == null) openMenu = null; }
             foreach (var row in page.Rows) if (row != null) row.gameObject.SetActive(false);
             foreach (var go in page.Hidden) if (go != null) go.SetActive(true);
             page.Hidden.Clear();
@@ -409,7 +492,7 @@ namespace BattleOptions
             foreach (var row in page.Main) if (row != null) list.Add(row);
             Renumber(list);
             if (select) Select(menu, Math.Max(0, list.IndexOf(page.Entry)));
-            Kit.Info("[config] Extra Options page closed");
+            Kit.Info($"[config] {Title(page)} page closed");
         }
 
         static void Select(Menu menu, int index)
@@ -423,15 +506,16 @@ namespace BattleOptions
             menu.UpdateFocus();
         }
 
-        // Confirm (or a click) on the Extra Options row opens the page
+        // Confirm (or a click) on the Extra Options row or a submenu's row opens its page
         public static bool Action_Prefix(Menu __instance)
         {
             try
             {
                 int t = TypeOf(__instance.SelectedCommand);
                 Hooks.NoteOnce("config-action-" + t, () => $"[config] confirm on a type {t} row");
-                if (t != ExtraOptionsType) return true;
-                var page = PageOf(__instance);
+                if (!Opens(t)) return true;
+                if (openedFrame == Time.frameCount) return false;   // the press that opened this page: not its first row's
+                var page = OpenedBy(PageOf(__instance), __instance.SelectedCommand);
                 if (page == null) Kit.Info("[config] Extra Options row confirmed on a menu without its page");
                 if (page != null) Open(__instance, page);
                 return false;
@@ -439,7 +523,7 @@ namespace BattleOptions
             catch (Exception e) { Hooks.WarnOnce("config.page.open", e); return false; }
         }
 
-        // Cancel on the page closes the page, not the Config screen: the game never sees that press
+        // Cancel on a page closes that page, not the Config screen: the game never sees that press
         public static void KeyDown_Postfix(MenuKey __0, ref bool __result)
         {
             if (!__result || __0 == null) return;
@@ -447,7 +531,7 @@ namespace BattleOptions
             if (__0.Pointer != MenuKey.Cancel.Pointer) return;
             try
             {
-                if (openPage != null)
+                if (openPage != null && closedFrame != Time.frameCount)   // one level a press, however often it is read
                 {
                     // not on screen: the press isn't the page's (InitializeCommandList puts the main list back)
                     if (openMenu == null || !openMenu.gameObject.activeInHierarchy) return;
@@ -465,10 +549,10 @@ namespace BattleOptions
             try
             {
                 int t = TypeOf(__0);
-                if (t == ExtraOptionsType)
+                if (Opens(t))
                 {
                     // a row that opens a page, like the game's Keyboard Settings: its name only
-                    __0.SetNameText(Words.ExtraOptionsName);
+                    __0.SetNameText(t == ExtraOptionsType ? Words.ExtraOptionsName : Groups[GroupOf(t)].Name);
                     __0.SetArrowChangeText("");   // the copied row's value text, else the prefab's "New Text"
                     __0.SetEnableArrowSelectType(false);
                     __0.SetEnableSliderType(false);
@@ -818,6 +902,7 @@ namespace BattleOptions
                 if (t == SnesBackgroundsType) __result = Words.SnesBackgroundsHelp;   // names the pack, known only once SnesArt starts
                 else if (Ours(t)) __result = OurRows[OurRow(t)].Help;
                 else if (t == ExtraOptionsType) __result = Words.ExtraOptionsHelp;
+                else if (Opens(t)) __result = GroupHelp(t);
                 else if (t == FontStyleType && nativeFontCounts.TryGetValue(ModeRow(__instance, FontStyleType)?.Pointer ?? IntPtr.Zero, out int native)
                          && ModeRow(__instance, FontStyleType)?.targetIndex >= native) __result = Words.MenuFontHelp;
                 else if (GameFeatures.HasAtb && t == BattleMode && ModeRow(__instance)?.targetIndex == PauseChoice) __result = PauseText;
@@ -868,6 +953,44 @@ namespace BattleOptions
             return "error: no open Config menu with an Extra Options row";
         }
 
+        // The cursor on any row of ours by its name, setting key or type, its submenu opened on the way: a test
+        // needn't know where a row sits ("bo menu row Reduce Flashes")
+        internal static string CursorToRow(string wanted)
+        {
+            foreach (var menu in Resources.FindObjectsOfTypeAll<Menu>())
+            {
+                if (menu == null || !menu.gameObject.scene.IsValid() || !menu.gameObject.activeInHierarchy) continue;
+                var root = PageOf(menu);
+                if (root == null) continue;
+                foreach (var on in root.Submenus)
+                    foreach (var row in on.Rows)
+                    {
+                        int t = TypeOf(row), at = OurRow(t);
+                        if (at < 0 || !Is(wanted, t, OurRows[at].Name, KeyOf(t))) continue;
+                        CloseAll(menu, root);
+                        Open(menu, root);
+                        Open(menu, on);
+                        Select(menu, menu.commandList.IndexOf(row));
+                        return $"cursor on {Title(on)} > {OurRows[at].Name}";
+                    }
+                foreach (var row in root.Rows)
+                {
+                    int t = TypeOf(row), at = GroupOf(t);
+                    if (at < 0 || !Is(wanted, t, Groups[at].Name, Groups[at].Key)) continue;
+                    CloseAll(menu, root);
+                    Open(menu, root);
+                    Select(menu, menu.commandList.IndexOf(row));
+                    return $"cursor on {Title(root)} > {Groups[at].Name}";
+                }
+                return $"error: no row '{wanted}' offered here";
+            }
+            return "error: no open Config menu with an Extra Options row";
+        }
+
+        static bool Is(string wanted, int type, string name, string key)
+            => wanted == type.ToString() || string.Equals(wanted, name, StringComparison.OrdinalIgnoreCase)
+                                         || string.Equals(wanted, key, StringComparison.OrdinalIgnoreCase);
+
         // --- test (TestCommands: "bo menu") --------------------------------------------------------
 
         internal static string Describe()
@@ -884,7 +1007,8 @@ namespace BattleOptions
                 if (p == null) continue;
                 var sel = m.SelectedCommand;
                 lines.Add($"on screen '{m.name}': {m.commandList?.Count ?? 0} rows, cursor {m.selectCursor?.Index ?? -1} on type {TypeOf(sel)} " +
-                          $"'{sel?.NameText?.text}' = '{sel?.GetArrowChangeText()?.text}', Extra Options page {(p.Open ? "open" : "closed")}");
+                          $"'{sel?.NameText?.text}' = '{sel?.GetArrowChangeText()?.text}', Extra Options page {(p.Open ? "open" : "closed")}" +
+                          (openMenu != null && openMenu.Pointer == m.Pointer && openPage != null ? $", at {Title(openPage)}" : ""));
             }
             foreach (var m in menus)
             {
@@ -894,13 +1018,13 @@ namespace BattleOptions
                 if (list != null) for (int i = 0; i < list.Count; i++) types.Add(TypeOf(list[i]).ToString());
                 var page = PageOf(m);
                 lines.Add($"menu '{m.name}' active {m.gameObject.activeInHierarchy}: {list?.Count ?? 0} rows, types [{string.Join(" ", types)}], " +
-                          $"selected {TypeOf(m.SelectedCommand)} cursor {m.selectCursor?.Index ?? -1}, Extra Options page {(page == null ? "none" : page.Open ? $"open ({page.Rows.Count} rows)" : $"closed ({page.Rows.Count} rows)")}");
+                          $"selected {TypeOf(m.SelectedCommand)} cursor {m.selectCursor?.Index ?? -1}, Extra Options page {(page == null ? "none" : page.Open ? $"open ({page.Rows.Count} submenus)" : $"closed ({page.Rows.Count} submenus)")}");
                 if (list == null || GameFeatures.HasAtb && !types.Contains(BattleMode.ToString())) continue;
                 for (int i = 0; i < list.Count; i++)
                 {
                     var r = list[i];
                     int t = TypeOf(r);
-                    if (t > BattleMessage + 2 && !Ours(t) && t != FontStyleType && t != ExtraOptionsType) continue;
+                    if (t > BattleMessage + 2 && !Ours(t) && t != FontStyleType && !Opens(t)) continue;
                     var rt = r.GetComponent<RectTransform>();
                     var names = r.NameList;
                     lines.Add($"  [{i}] type {t} '{r.NameText?.text}' = '{r.GetArrowChangeText()?.text}' index {r.targetIndex} of " +

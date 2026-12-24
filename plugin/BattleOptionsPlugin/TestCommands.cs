@@ -19,6 +19,7 @@ namespace BattleOptions
     //   bo set <pause|cast|enemy> <on|off>   as the Config menu would (not written to the file)
     //   bo menu                the Config menu's battle rows and ours, if it's open
     //   bo menu entry          the open Config menu's cursor on its Extra Options row (press action opens the page)
+    //   bo menu row <name>     its cursor on that row of ours, its submenu opened (by the row's name, setting key or type)
     //   bo open                open the Config screen from the title (as its Config entry does)
     //   bo layout              where each enemy's gauge goes (a no-graphics run may never paint)
     //   bo enemies             each enemy's HP, KO, animator state and gauge; where the gauges sit
@@ -257,6 +258,7 @@ namespace BattleOptions
                 }
 #endif
                 if (args.Length == 2 && args[0] == "menu" && args[1] == "entry") return ConfigMenu.CursorToEntry();
+                if (args.Length >= 3 && args[0] == "menu" && args[1] == "row") return ConfigMenu.CursorToRow(string.Join(" ", args, 2, args.Length - 2));
                 if (args.Length >= 1 && args[0] == "menu") return ConfigMenu.Describe();
                 if (args.Length >= 2 && args[0] == "geartext" && int.TryParse(args[1], out int contentId))
                 {
@@ -624,6 +626,8 @@ namespace BattleOptions
                 if (args.Length >= 1 && args[0] == "order") return Order();
                 if (args.Length >= 1 && args[0] == "turnorder") return TurnOrder.Describe();
                 if (args.Length >= 1 && args[0] == "summary") return BattleSummary.Describe(args.Length >= 2 && args[1] == "labels");
+                if (args.Length == 3 && args[0] == "followers" && args[1] == "poison" && int.TryParse(args[2], out int ill)) return PartyFollowers.Poison(ill);
+                if (args.Length == 3 && args[0] == "followers" && args[1] == "leader" && int.TryParse(args[2], out int lead)) return PartyFollowers.Lead(lead);
                 if (args.Length >= 1 && args[0] == "followers") return args.Length > 1 && args[1] == "talk" ? PartyFollowers.Beside() : PartyFollowers.Describe();
                 if (args.Length == 3 && args[0] == "resolution" && TestRun.Headless &&
                     int.TryParse(args[1], out int width) && int.TryParse(args[2], out int height) &&
