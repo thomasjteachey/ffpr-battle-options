@@ -17,6 +17,7 @@ namespace BattleOptions
     //  * Enemy ATB: each enemy's ATB gauge under it (EnemyAtb.cs)
     //  * Turn Order: the party and the enemies down the right edge, in the order they are expected to act (TurnOrder.cs)
     //  * Battle Summary: each party member's damage, healing and damage taken beside the victory screen (BattleSummary.cs)
+    //  * Party Followers: the rest of the party walks behind the leader on the field (PartyFollowers.cs)
     //  * Enemy Status Glow: a pulsing outline on an enemy under Haste, Stop, Slow, Protect, Shell or Reflect (EnemyGlow.cs)
     //  * SNES Graphics (FF4/5/6): the original SNES sprites and monsters (SnesArt.cs)
     //  * a fix, not a setting: the field walk's stutter (SmoothWalk.cs: whole pixels a frame, the step
@@ -28,7 +29,7 @@ namespace BattleOptions
     public class Plugin : BasePlugin
     {
         public const string Guid = "prmod.battleoptions";
-        public const string Version = "0.5.77";
+        public const string Version = "0.5.78";
         internal static FeatureHost Features;
 
         public override void Load()
@@ -88,6 +89,7 @@ namespace BattleOptions
 #endif
             Features.Add(new BattleWindowStyle());
             Features.Add(new ClassicMenuInput());
+            if (PartyFollowers.Offered) Features.Add(new PartyFollowers());   // moved from SmoothWalk's hook on the leader
             Features.Add(new SmoothWalk());  // a fix, not a setting: the field walk's stutter
             Features.Add(new SnesWalkCycle());   // FF VI's SNES party sprites walk on the SNES's frame schedule
             Features.Add(new SnesShadows());     // SNES party sprites: no remaster shadow under them (FF VI map, FF V battle)

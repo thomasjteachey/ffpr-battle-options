@@ -1,0 +1,484 @@
+#if PRKIT_PORTS
+using System;
+using System.Collections.Generic;
+using System.Text;
+using Last.Entity.Field;
+using Last.Management;
+using Last.Map;
+using PrKit;
+using UnityEngine;
+
+namespace BattleOptions
+{
+    // Party Followers: the rest of the party walks behind the leader on the field, one tile apart.
+    //
+    // The followers are field characters of our own, made with the game's MapManager.CreateNonPlayer (what it
+    // makes its own cutscene copies of the party with). They are in none of the lists that scripts, collisions,
+    // talking or encounters read, so nothing in the game can meet one; the only list they join is the one that
+    // places every visible sprite (FieldController.locationUpdateTargetEntityList).
+    // The game's own copies (residentPartyEntityList, one per party slot) aren't used for this: every script,
+    // a chat or a chest too, takes and hides them (Integrator.InitializePlayerPuppetEntities). They are read for
+    // each member's current art (AssetStructure: jobs, toad, imp ... as the game keeps them).
+    //
+    // The trail is the leader's own steps. A step is a tile; while the leader is t of the way through step k,
+    // follower i is t of the way through step k - i, with that step's walk, so all of them move the same whole
+    // pixels each frame (SmoothWalk). After a warp or a new map there are no steps: the party stands on the
+    // leader's tile, hidden behind them, and files out as they walk.
+    class PartyFollowers : Feature
+    {
+        internal static bool Offered => Game.Current is PrGame.FF4 or PrGame.FF5 or PrGame.FF6;
+        internal static bool Wanted => Offered && Settings.PartyFollowers?.Value == true;
+
+        sealed class Step
+        {
+            public Vector3 From, To;
+            public int Layer, EndLayer;   // the leader's layer in the step and after it (stairs, bridges)
+            public string Key;            // the walk the leader played
+            public Vector2 Dir => new Vector2(Math.Sign(Mathf.Round(To.x - From.x)), Math.Sign(Mathf.Round(To.y - From.y)));
+        }
+
+        sealed class Follower
+        {
+            public FieldNonPlayer Entity;
+            public IntPtr Asset;          // the art it wears
+            public int Slot = -1;         // its party slot (-1: nobody)
+            public string Key;            // the walk it plays, null while it stands
+            public Vector2 Facing;
+            public int Layer = -1;
+            public bool Shown;
+#if FF6_BUILD
+            public BirdViewPuppet Puppet; // its place in the tilted world map's view
+            public bool Tilted;
+#endif
+        }
+
+        static readonly List<Step> steps = new List<Step>();
+        static readonly List<Follower> followers = new List<Follower>();
+        static Vector3 home;              // where the trail began: the party's place before its first step
+        static int homeLayer;
+        static Vector2 homeFacing;
+        static bool haveHome;
+        static Vector3 seenFrom, seenTo;
+        static IntPtr field;              // the FieldController the followers belong to
+        static int map = -1;
+        static float nextParty;
+        static int count;                 // followers with a party member
+        static string why = "not started";
+        static int madeCount, resets, scripts;
+
+        const float Tile = 16f;
+
+        // --- the leader's update (SmoothWalk has the hook: a second patch of that method is refused) ----------
+
+        internal static void AfterLeader(FieldPlayer player)
+        {
+            if (!Wanted) { if (followers.Count > 0) Drop("off"); return; }
+            try { Follow(player); }
+            catch (Exception e) { Hooks.WarnOnce("party followers", e); HideAll("error"); }
+        }
+
+        static void Follow(FieldPlayer player)
+        {
+            var fc = FieldMaps.Controller;
+            if (fc == null || player == null) return;
+            if (inScript) return;
+            if (!OnFoot(fc, player, out string not)) { Reset(not); return; }
+            if (!Ready(fc)) return;
+
+            var pos = player.transform.localPosition;
+            Track(player, pos);
+            if (Time.unscaledTime >= nextParty) { nextParty = Time.unscaledTime + 0.5f; Dress(fc); }
+            float t = Progress(player, pos);
+            for (int i = 0; i < followers.Count; i++) Place(fc, followers[i], i, t, pos);
+            why = "following";
+        }
+
+        // walking or dashing on their own feet, on a map seen from above
+        static bool OnFoot(FieldController fc, FieldPlayer player, out string not)
+        {
+            int state = (int)player.moveState;   // Walk 0, Dush 1; the rest ride, fly or slide
+            not = state != 0 && state != 1 ? $"move state {state}"
+#if !FF4_BUILD
+                : player.IsRiging ? "riding"   // FF IV has no riders' art: its chocobo is a move state
+#endif
+                : (int)fc.MapViewType == 1 ? "bird's-eye view"
+                : !player.gameObject.activeInHierarchy ? "leader hidden"
+                : null;
+            return not == null;
+        }
+
+        // the followers' field: made once per FieldController (its map objects' parent keeps them through map changes)
+        static bool Ready(FieldController fc)
+        {
+            if (fc.Pointer != field)
+            {
+                followers.Clear();   // the old ones went with their field
+                field = fc.Pointer;
+                map = -1;
+            }
+            int now = UserDataManager.Instance()?.CurrentMapId ?? 0;
+            if (now != map) { map = now; Reset("new map"); nextParty = 0f; }
+            var slots = fc.residentPartyEntityList;
+            if (slots == null || slots.Count < 2) { why = "no party slots"; return false; }
+            for (int i = followers.Count - 1; i >= 0; i--)
+                if (followers[i].Entity == null) followers.RemoveAt(i);   // destroyed by the game
+            while (followers.Count < slots.Count - 1)
+            {
+                var e = fc.mapManager?.CreateNonPlayer();
+                if (e == null) { why = "no character made"; return false; }
+                e.gameObject.name = $"PartyFollower{followers.Count + 1}";
+                e.SetResidentCharaZOffset();   // behind the leader on the same row, as the game's own copies
+                e.gameObject.SetActive(false);
+                followers.Add(new Follower { Entity = e });
+                madeCount++;
+            }
+            return true;
+        }
+
+        // --- the trail ----------------------------------------------------------------------------------------
+
+        static void Track(FieldPlayer player, Vector3 pos)
+        {
+            int layer = player.gameObject.layer;
+            if (!haveHome) SetHome(player, pos, layer);
+            if (player.moveTime > 0f && (player.startPos != seenFrom || player.destPos != seenTo))
+            {
+                Vector3 from = player.startPos, to = player.destPos;
+                seenFrom = from; seenTo = to;
+                var last = steps.Count > 0 ? steps[steps.Count - 1].To : home;
+                float length = Math.Max(Math.Abs(to.x - from.x), Math.Abs(to.y - from.y));
+                if (length < 1f) return;
+                if (Flat(from, last) > 1f || length > Tile * 1.5f)
+                {
+                    // moved without walking there (a warp inside the map), or a slide or jump
+                    steps.Clear();
+                    SetHome(player, from, layer);
+                    resets++;
+                }
+                steps.Add(new Step { From = from, To = to, Layer = layer, EndLayer = layer });
+                if (steps.Count > followers.Count + 2) { home = steps[0].To; homeLayer = steps[0].EndLayer; homeFacing = steps[0].Dir; steps.RemoveAt(0); }
+            }
+            if (steps.Count == 0)
+            {
+                if (player.moveTime <= 0f) SetHome(player, pos, layer);   // nobody is out yet: they stand where the leader does
+                return;
+            }
+            var s = steps[steps.Count - 1];
+            if (player.moveTime > 0f) s.Key = player.GetCurrentAnimKey() ?? s.Key;
+            else if (Flat(pos, s.To) > 1f) { steps.Clear(); SetHome(player, pos, layer); resets++; return; }   // put elsewhere while standing
+            s.EndLayer = layer;
+        }
+
+        static void SetHome(FieldPlayer player, Vector3 pos, int layer)
+        {
+            home = pos;
+            homeLayer = layer;
+            homeFacing = player.GetNormalizedDirectionVector();
+            haveHome = true;
+        }
+
+        static float Flat(Vector3 a, Vector3 b) => Math.Max(Math.Abs(a.x - b.x), Math.Abs(a.y - b.y));
+
+        // how far the leader is through the latest step, from where they are drawn (whole pixels)
+        static float Progress(FieldPlayer player, Vector3 pos)
+        {
+            if (steps.Count == 0 || player.moveTime <= 0f) return 1f;
+            var s = steps[steps.Count - 1];
+            float dx = s.To.x - s.From.x, dy = s.To.y - s.From.y;
+            float t = Math.Abs(dx) >= Math.Abs(dy) ? (pos.x - s.From.x) / dx : (pos.y - s.From.y) / dy;
+            return Math.Clamp(t, 0f, 1f);
+        }
+
+        // --- the followers ------------------------------------------------------------------------------------
+
+        // who walks: the party's members in their order, without the leader on the map
+        static void Dress(FieldController fc)
+        {
+            count = 0;
+            var party = UserDataManager.Instance()?.GetCorpsListClone();
+            var slots = fc.residentPartyEntityList;
+            if (party == null) return;
+            int leader = fc.GetPickupCharacterCorpsId();
+            for (int slot = 0; slot < party.Count && slot < slots.Count && count < followers.Count; slot++)
+            {
+                if (slot == leader || party[slot] == null || party[slot].CharacterId <= 0) continue;
+                var art = slots[slot]?.TryCast<FieldSpriteEntity>()?.AssetStructure;
+                if (art == null) continue;
+                var f = followers[count++];
+                f.Slot = slot;
+                if (f.Asset == art.Pointer) continue;
+                f.Entity.ClearSprite();
+                f.Entity.SetAssetStructure(art);
+                f.Asset = art.Pointer;
+                f.Key = null;
+                f.Facing = Vector2.zero;
+                f.Layer = -1;
+            }
+            for (int i = count; i < followers.Count; i++) followers[i].Slot = -1;
+        }
+
+        static void Place(FieldController fc, Follower f, int index, float t, Vector3 leader)
+        {
+            if (f.Slot < 0) { Show(f, false); return; }
+            int k = steps.Count - 2 - index;
+            Vector3 at; Vector2 facing; int layer; string key = null;
+            if (k < 0)
+            {
+                // still on the tile the trail began at: one of them stands there, once the leader has left it
+                bool first = index == 0 || k == -1;
+                at = home; facing = homeFacing; layer = homeLayer;
+                if (!first || Flat(at, leader) < 1f) { Show(f, false); return; }
+            }
+            else
+            {
+                var s = steps[k];
+                at = Vector3.Lerp(s.From, s.To, t);
+                at.x = Mathf.Round(at.x); at.y = Mathf.Round(at.y);
+                facing = s.Dir;
+                layer = t < 1f ? s.Layer : s.EndLayer;
+                if (t < 1f) key = s.Key;
+                if (Flat(at, leader) < 1f) { Show(f, false); return; }   // the leader turned back onto their tile
+            }
+            Show(f, true);
+            var e = f.Entity;
+            List(fc, e);
+#if FF6_BUILD
+            Tilt(fc, f);
+#endif
+            if (f.Layer != layer)
+            {
+                f.Layer = layer;
+                e.gameObject.layer = layer;
+                fc.ApplyMainViewCustomPropertiesToEntity(e);
+                fc.AttachTransparentTexture(e);
+            }
+            e.transform.localPosition = at;
+            Animate(f, key, facing, t);
+            e.LateUpdateEntity();   // the place its shader reads (water, tree tops)
+        }
+
+        static void Animate(Follower f, string key, Vector2 facing, float t)
+        {
+            var e = f.Entity;
+            if (key == null || !e.ContainsAnimationKey(key))
+            {
+                if (f.Key == null && f.Facing == facing) return;
+                f.Key = null;
+                f.Facing = facing;
+                e.LookAt(facing, true);
+            }
+            else
+            {
+                if (f.Key != key) { f.Key = key; f.Facing = facing; e.LookAt(facing, false); e.CueAnimation(key, -1f); }
+                e.SpriteAnimLastField?.UpdateLinkToMove(t);
+            }
+            e.UpdateSprite(true);
+        }
+
+        // the game rebuilds its list of visible characters now and then: rejoin it
+        static void List(FieldController fc, FieldNonPlayer e)
+        {
+            var list = fc.locationUpdateTargetEntityList;
+            if (list == null) return;
+            for (int i = list.Count - 1; i >= 0; i--)
+                if (list[i]?.Pointer == e.Pointer) return;
+            list.Add(e);
+        }
+
+#if FF6_BUILD
+        // FF VI's world map is seen at a tilt on foot too: that view places, turns and sizes only the characters in
+        // its own list, each through a BirdViewPuppet (made as the game makes the ones of its own party copies)
+        static void Tilt(FieldController fc, Follower f)
+        {
+            if (!fc.IsBirdView)
+            {
+                if (f.Tilted) { f.Tilted = false; f.Puppet?.SetupNormalView(); }   // upright and full size again
+                return;
+            }
+            var view = fc.birdViewController;
+            if (view == null) return;
+            if (f.Puppet == null || f.Puppet.positionAnchor == null)
+            {
+                // CreateResidentBirdviewEntity's own two steps (its `ref List` can't be called from here)
+                f.Puppet = fc.mapManager.CreateBirdviewEntityData(fc.mapManager.rootObjectTransform, null, f.Entity, false);
+                if (f.Puppet == null) return;
+                f.Puppet.Initialize(true, 0f);
+            }
+            f.Tilted = true;
+            var all = view.puppetList;
+            for (int i = 0; all != null && i < all.Count; i++)
+                if (all[i]?.Pointer == f.Puppet.Pointer) return;
+            var add = new Il2CppSystem.Collections.Generic.List<BirdViewPuppet>();
+            add.Add(f.Puppet);
+            view.AddPuppet(add, false);
+        }
+
+        static void Untilt(Follower f)
+        {
+            if (f.Puppet == null) return;
+            FieldMaps.Controller?.birdViewController?.puppetList?.Remove(f.Puppet);
+            f.Puppet.Dispose();   // with its anchors and the follower itself
+            f.Puppet = null;
+        }
+#endif
+
+        static void Show(Follower f, bool on)
+        {
+            if (f.Entity == null) return;
+            if (on == f.Shown && f.Entity.gameObject.activeSelf == on) return;
+            f.Shown = on;
+            f.Key = null;
+            f.Facing = Vector2.zero;
+            if (on)
+            {
+                f.Entity.Show(0f);
+                // never in the leader's way, never someone to talk to
+                f.Entity.SetCollisionEnabled(false);
+                var box = f.Entity.BoxCollider2D;
+                if (box != null) box.enabled = false;
+            }
+            else f.Entity.gameObject.SetActive(false);
+        }
+
+        static void HideAll(string reason)
+        {
+            why = reason;
+            foreach (var f in followers) Show(f, false);
+        }
+
+        // no trail: they file out from the leader's tile again
+        static void Reset(string reason)
+        {
+            HideAll(reason);
+            steps.Clear();
+            haveHome = false;
+        }
+
+        static void Drop(string reason)
+        {
+            Reset(reason);
+            var list = FieldMaps.Controller?.locationUpdateTargetEntityList;
+            foreach (var f in followers)
+            {
+                if (f.Entity == null) continue;
+                if (list != null && FieldMaps.Controller.Pointer == field) list.Remove(f.Entity);
+#if FF6_BUILD
+                Untilt(f);
+                if (f.Entity == null) continue;
+#endif
+                UnityEngine.Object.Destroy(f.Entity.gameObject);
+            }
+            followers.Clear();
+            field = IntPtr.Zero;
+        }
+
+        // --- scripts ------------------------------------------------------------------------------------------
+        // Any dialogue or event puts the party back inside the leader (the user, 2026-12-24): scripts bring party
+        // members out and move them through the game's own copies, so there must never be a second one standing
+        // about. They file out again from the leader once control is back and the leader walks.
+
+        static bool inScript;
+        static string scriptWhy = "none";
+
+        public override void Update()
+        {
+            if (!Wanted) { if (followers.Count > 0) Drop("off"); return; }
+            try { WatchScripts(); }
+            catch (Exception e) { Hooks.WarnOnce("party followers' scripts", e); }
+        }
+
+        static void WatchScripts()
+        {
+            string now = ScriptRunning();
+            if (now == null) { inScript = false; return; }
+            if (inScript) return;
+            inScript = true;
+            scripts++;
+            scriptWhy = now;
+            Reset(now);
+        }
+
+        // null: the player has the controls, or is in a menu, or a battle was met on the way (the trail waits)
+        static string ScriptRunning()
+        {
+            var state = FieldMaps.MainGameState;
+            switch (state)
+            {
+                case SubSceneManagerMainGame.State.Player:
+                    var core = Last.Interpreter.Integrator.Instance;
+                    return core != null && MapScripts.MainCoreAlive(core) ? "script" : null;
+                case SubSceneManagerMainGame.State.Menu:
+                case SubSceneManagerMainGame.State.GpsMenu:
+                case SubSceneManagerMainGame.State.ExpandMinimap:
+                case SubSceneManagerMainGame.State.FieldHelp:
+                case SubSceneManagerMainGame.State.MenuLibraryUi:
+                case SubSceneManagerMainGame.State.MenuLibraryInfo:
+                case SubSceneManagerMainGame.State.Battle:
+                    return null;
+                default:
+                    return state?.ToString() ?? "no field";
+            }
+        }
+
+        // --- test ---------------------------------------------------------------------------------------------
+
+        internal static string Describe()
+        {
+            var sb = new StringBuilder($"followers {(Wanted ? "on" : "off")}: ");
+            int shown = 0;
+            foreach (var f in followers) if (f.Entity != null && f.Entity.gameObject.activeInHierarchy) shown++;
+            var fc = FieldMaps.Controller;
+            sb.Append($"shown {shown} of {count} ({why}), steps {steps.Count}, made {madeCount}, resets {resets}, scripts {scripts} (last: {scriptWhy}), ");
+            sb.Append($"state {FieldMaps.MainGameState}, map {map}, view {(fc != null ? fc.MapViewType.ToString() : "-")}");
+            var p = fc?.player;
+            if (p != null) sb.Append($"\n leader {Look(p)} key {p.GetCurrentAnimKey()} move {(int)p.moveState}");
+            foreach (var f in followers)
+                if (f.Entity != null) sb.Append($"\n {f.Entity.gameObject.name} slot {f.Slot} {(f.Entity.gameObject.activeInHierarchy ? "shown" : "hidden")} {Look(f.Entity)} key {f.Key ?? "stand"} now {(f.Asset != IntPtr.Zero ? f.Entity.GetCurrentAnimKey() : "-")}");
+            return sb.ToString();
+        }
+
+        // a test's way to a chat: the leader onto the tile below someone with something to say
+        internal static string Beside()
+        {
+            var fc = FieldMaps.Controller;
+            var player = fc?.player;
+            if (player == null || FieldMaps.MainGameState != SubSceneManagerMainGame.State.Player) return "error: needs the idle field";
+            foreach (var e in fc.entityList)
+            {
+                var npc = e?.TryCast<FieldNonPlayer>();
+                var who = npc?.Property?.TryCast<PropertyNpc>();
+                if (who == null || who.ScriptId <= 0 || !npc.gameObject.activeInHierarchy) continue;
+                var at = npc.transform.position;
+                if (skipBeside-- > 0) continue;
+                player.transform.position = new Vector3(at.x, at.y - Tile, player.transform.position.z);
+                skipBeside = ++besideCount;
+                return $"beside {npc.gameObject.name}, script {who.ScriptId}, at {at.x:0.#},{at.y:0.#}";
+            }
+            skipBeside = besideCount = 0;
+            return "error: nobody to talk to";
+        }
+        static int skipBeside, besideCount;   // each call takes the next one
+
+        static string Look(FieldSpriteEntity e)
+        {
+            var at = e.transform.localPosition;
+            var v = e.VisualParent != null ? e.VisualParent.position : Vector3.zero;
+            var sr = e.SpriteRenderer;
+            return $"at {at.x:0.#},{at.y:0.#},{at.z:0.#} drawn {v.x:0.#},{v.y:0.#},{v.z:0.##} layer {e.gameObject.layer} " +
+                   $"sprite {(sr != null && sr.sprite != null ? sr.sprite.name + "/" + sr.sprite.texture?.name : "none")} alpha {(sr != null ? sr.color.a : 0f):0.##}";
+        }
+    }
+}
+#else
+namespace BattleOptions
+{
+    // FF I-III: not offered (their party followers would need their own check in game)
+    class PartyFollowers : PrKit.Feature
+    {
+        internal static bool Offered => false;
+        internal static void AfterLeader(Last.Entity.Field.FieldPlayer player) { }
+        internal static string Describe() => "party followers: not in this game";
+        internal static string Beside() => "party followers: not in this game";
+    }
+}
+#endif

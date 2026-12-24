@@ -28,6 +28,7 @@ namespace BattleOptions
         internal static ConfigEntry<int> WindowRed, WindowGreen, WindowBlue;
         internal static ConfigEntry<bool> CrtFilter, CrtGridOnly, CrtFill, CrtMatchField;
         internal static ConfigEntry<bool> HighContrastMap;
+        internal static ConfigEntry<bool> PartyFollowers;
         internal static ConfigEntry<float> CrtScanlines, CrtMask, CrtSharpness, CrtBrightness, CrtLines;
         internal static ConfigEntry<int> CrtMenuPixels;
         // 3: a background pack on the remaster's layout (SnesArt.PackOffered). Not 2: a saved 2 (the former Cropped
@@ -99,6 +100,9 @@ namespace BattleOptions
             RetroMenuFont = cfg.Bind("Settings", "MenuFont", MenuFont.Current,
                 "Current uses the game's own font (Modern or Classic in its Config). The others are fonts from the original releases.");
             BindCrt(cfg);
+            if (BattleOptions.PartyFollowers.Offered)
+                PartyFollowers = cfg.Bind("Settings", "PartyFollowers", false,
+                    "On the field, the rest of the party walks behind the leader. Any dialogue or event, a vehicle and the airship put them back inside the leader. Config menu: Party Followers.");
             HighContrastMap = cfg.Bind("Settings", "HighContrastMap", false,
                 "The world map's minimap drawn opaque in stronger colours (darker water, brighter land), with a larger party marker. Config menu: High Contrast Map.");
             Flashes = cfg.Bind("Settings", "ReduceFlashes", PrKit.FlashLimiter.Level.Off,
@@ -223,6 +227,8 @@ namespace BattleOptions
         internal static string SnesBackgroundsName => $"{GameFeatures.ArtSystem} Battle Backgrounds";
         internal const string InterfaceStyleName = "Interface Style";
         internal const string CrtFilterName = "Display";
+        internal const string PartyFollowersName = "Party Followers";
+        internal const string PartyFollowersHelp = "The rest of the party walks behind the leader on the field. They step back inside the leader for dialogue and events.";
         internal const string HighContrastMapName = "High Contrast Map";
         internal const string HighContrastMapHelp = "Draw the world map's minimap solid in stronger colours, with a larger marker for the party.";
         internal const string FlashesName = "Reduce Flashes";
