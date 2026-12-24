@@ -478,7 +478,10 @@ namespace BattleOptions
             label.fontSize = pixels;
         }
 
-        static void PanelFrame()
+        static void PanelFrame() => PanelFrame(source, themedFrame, backing, back, frame);
+
+        // A panel of ours in the frame of the game's windows under source (the interface style's when one is on)
+        internal static void PanelFrame(GameObject source, Sprite themedFrame, Image backing, Image back, Image frame)
         {
             backing.enabled = themedFrame == null;
             if (themedFrame != null)

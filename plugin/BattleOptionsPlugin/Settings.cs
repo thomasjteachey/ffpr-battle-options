@@ -22,7 +22,7 @@ namespace BattleOptions
         internal static ConfigEntry<PrKit.FlashLimiter.Level> Flashes;
         internal static ConfigEntry<float> AutoSpeed;
         internal static ConfigEntry<float> BattleSpeed, EncounterFrequency;
-        internal static ConfigEntry<bool> CombatLog, SaveActions;
+        internal static ConfigEntry<bool> CombatLog, BattleSummary, SaveActions;
         internal static ConfigEntry<int> TypewriterSpeed;
         internal static ConfigEntry<bool> WindowColor;
         internal static ConfigEntry<int> WindowRed, WindowGreen, WindowBlue;
@@ -54,6 +54,8 @@ namespace BattleOptions
             }
             CombatLog = cfg.Bind("Settings", "CombatLog", false,
                 "Record actions, targets, damage, healing, MP costs and status changes. In battle, choose Combat Log on the Row page of the commands.");
+            BattleSummary = cfg.Bind("Settings", "BattleSummary", false,
+                "With the victory screen, a window with one line per party member: damage dealt, HP healed, damage taken and the biggest single hit in that battle. Config menu: Battle Summary.");
             SaveActions = cfg.Bind("Settings", "SaveActions", true,
                 "On the Save screen, Copy Save (Left) and Delete Save (Right) for the highlighted file. Config menu: Save File Actions.");
             EncounterFrequency = cfg.Bind("Settings", "EncounterFrequency", 1f,
@@ -198,6 +200,9 @@ namespace BattleOptions
         internal const string EnemyAtbHelp = "Show each enemy's ATB gauge under it.";
         internal const string TurnOrderName = "Turn Order";
         internal const string TurnOrderHelp = "Show the party and the enemies down the right edge of the battle in the order they are expected to act.";
+        internal const string BattleSummaryName = "Battle Summary";
+        internal const string BattleSummaryHelp = "Show each party member's damage dealt, healing, damage taken and biggest hit with the victory screen.";
+        internal const string BattleSummaryDealt = "Damage", BattleSummaryHealed = "Healing", BattleSummaryTaken = "Taken", BattleSummaryTop = "Top Hit";
         internal const string EnemyHpName = "Enemy HP";
         internal const string EnemyMpName = "Enemy MP";
         internal const string EnemyStatusName = "Enemy Status";
