@@ -8,7 +8,8 @@ using UnityEngine;
 
 namespace BattleOptions
 {
-    // Smooth walking: a fix, always on, not a setting (the user, 2026-11-29). The Pixel Remasters'
+    // Smooth walking: a fix, on by default; Config menu: Smooth Walking (off for players whose other mod sets the
+    // walking speed, GitHub issue 192). The Pixel Remasters'
     // field walk stutters (a player: "the pixel remaster games all still have a stuttering issue
     // because the characters walk too fast"). Decompiled (FieldEntity/FieldSpriteEntity.UpdateEntity,
     // FieldPlayer.MoveTo/GetMoveSpeed/UpdateMovingSetPosition; the same members in FF IV, V and VI):
@@ -20,6 +21,8 @@ namespace BattleOptions
     //    the tile is lost, so every tile takes a whole number of frames more than it should.
     //  * the game caps itself at 60 fps (SceneBoot.Start: Application.targetFrameRate) with vsync off
     //    (its quality level), so frames reach a 60 Hz screen unevenly.
+    //  * FF IV only: the frame that takes the timer past half the step stops it at exactly half
+    //    (FieldEntity.UpdateEntity), so what the timer held past that point is lost once a tile.
     // The fix, for the player's own steps (walk, dash, ship, chocobo at the speed GetMoveSpeed gives;
     // scripted moves at other speeds are left alone so cutscene timing doesn't change):
     //  * a step's time is set so the player moves an even number of pixels a frame: the nearest of
@@ -29,12 +32,14 @@ namespace BattleOptions
     //  * the step's timer counts whole frames (deltaTime rounded to frames, so a dropped frame
     //    still counts) instead of the frame's measured time, which wobbles by a millisecond or two
     //    and flips the rounding;
+    //  * the step's time is kept here (own), not read back from the game's timer: read back in FF IV after the stop
+    //    at half, the step ended a hair short on about every other tile and the party stood still for a frame;
     //  * the time past one tile carries into the next step;
     //  * vsync on when the screen's refresh rate is a multiple of 60 Hz and the game has its usual
     //    60 fps cap (still 60 fps: vSyncCount = refresh / 60). Not in a headless test run.
     class SmoothWalk : Feature
     {
-        internal static bool On = true;   // tests only ("bo walkfix off"); players always have it
+        internal static bool On => Settings.SmoothWalking?.Value ?? true;   // Config menu: Smooth Walking; tests: "bo walkfix off"
 
         // the step under way (one player)
         static IntPtr mine;              // the FieldPlayer whose step is ours
@@ -42,6 +47,8 @@ namespace BattleOptions
         static Vector3 seenStart, seenDest;
         static float pending = -1f;      // time past the last finished tile, for the next step
         static int pendingFrame;
+        static float own;                // our step's time; the game's timer is set from it every frame
+        static bool halfStop;            // this game stops a step's timer at half the step (seen in FF IV)
         const float Phase = 0.1f;        // the step timer's fraction of a frame (frames)
         internal static int Steps, Shaped, Carried, Idle, UpdateCalls;   // counts (test)
         internal static string LastShape = "";
@@ -55,7 +62,7 @@ namespace BattleOptions
             var update = AccessTools.DeclaredMethod(typeof(FieldPlayer), "UpdateEntity");
             bool b = update != null && Hooks.Patch(h, update, typeof(SmoothWalk), nameof(Update_Prefix), nameof(Update_Postfix));
             Hooked = b;
-            Kit.Info($"[walk] smooth walking: FieldPlayer.UpdateEntity {(b ? "hooked" : "NOT hooked")}");
+            Kit.Info($"[walk] smooth walking {(On ? "on" : "off")}: FieldPlayer.UpdateEntity {(b ? "hooked" : "NOT hooked")}");
             try { diag = System.IO.File.Exists(System.IO.Path.Combine(Game.BepInExDir, "battleoptions_walklog")); }
             catch (Exception) { }
             if (diag) Kit.Info("[walkdiag] on (BepInEx/battleoptions_walklog): odd walking frames are logged");
@@ -224,7 +231,9 @@ namespace BattleOptions
             Steps++;
             mine = IntPtr.Zero;
             int state = (int)p.moveState;   // Walk 0, Dush 1, AirShip 2, Ship 3, LowFlying 4, Chocobo 5, Gimmick 6, Unique 7
-            if (state != 0 && state != 1 && state != 3 && state != 5) return;
+            // FF IV's airships (4.44 px a frame) and low flyer (1.33) step tile by tile as the party does
+            bool flies = Game.Current == PrGame.FF4 && (state == 2 || state == 4);
+            if (state != 0 && state != 1 && state != 3 && state != 5 && !flies) return;
             if (p.moveTimer > 1e-4f) return;   // already under way (not one we saw begin)
             float speed = p.GetMoveSpeed();
             bool diagonal;
@@ -272,7 +281,7 @@ namespace BattleOptions
                 Carried++;
             }
             pending = -1f;
-            p.moveTimer = start;
+            p.moveTimer = own = start;
             LastShape = $"state {state}{(diagonal ? " diagonal" : "")}, {d:0.##} px in {t:0.####} s = {v:0.###} px/frame at {fps:0.#} fps" +
                         (shaped != t ? $" -> {bestP}/{bestQ} px/frame, {shaped:0.####} s" : " (kept)") + $", timer from {start:0.#####}";
         }
@@ -290,6 +299,7 @@ namespace BattleOptions
                 UpdateCalls++;
                 if (logLeft > 0) Sample(__instance);   // before this frame's move: the last frame's
                 if (diag) Diag(__instance);
+                if (TestRun.Headless) lastPlayer = __instance;
                 if (!On) return;
                 float dt = Time.deltaTime;
                 if (dt <= 0f) return;
@@ -312,9 +322,17 @@ namespace BattleOptions
                         t = __instance.moveTime;
                     }
                     if (__instance.Pointer != mine || __instance.pauseMoving) return;
-                    float timer = __instance.moveTimer;
-                    __instance.moveTimer = timer + quantum - dt;   // the game adds dt: a whole number of frames
-                    float after = timer + quantum;
+                    float timer = __instance.moveTimer, half = t * 0.5f;
+                    if (Math.Abs(timer - own) > 1e-4f)
+                    {
+                        if (own > half && Math.Abs(timer - half) < 1e-5f) halfStop = true;   // the game's stop: our time stands
+                        else own = timer;   // set by something else
+                    }
+                    float after = own + quantum, from = after - dt;   // the game adds dt: a whole number of frames
+                    // past half, a frame a little long would start below it and be stopped there a second time
+                    if (halfStop && own >= half && from < half) from = half;
+                    __instance.moveTimer = from;
+                    own = after;
                     if (after >= t) { pending = after - t; pendingFrame = Time.frameCount; }
                 }
                 else if (pending >= 0f)
@@ -343,6 +361,11 @@ namespace BattleOptions
         {
             try
             {
+                if (!On)
+                {
+                    if (vsyncOurs) { QualitySettings.vSyncCount = 0; vsyncOurs = false; }
+                    return;
+                }
                 if (TestRun.Headless || Time.unscaledTime < nextCheck) return;
                 nextCheck = Time.unscaledTime + 2f;
                 int r = Screen.currentResolution.refreshRate;
@@ -372,6 +395,16 @@ namespace BattleOptions
         // every enabled camera, by name (the field draws through several: main, tile map, render texture);
         // the background scrolls with them, not with the player's sprite
         static readonly List<string> camNames = new List<string>();
+
+        // headless tests: the player's steps at a vehicle's speed without one (MoveTo sets the speed from moveState)
+        static FieldPlayer lastPlayer;
+        internal static string TestMoveState(int state)
+        {
+            if (!TestRun.Headless) return "error: headless runs only";
+            if (lastPlayer == null) return "error: no field player yet";
+            lastPlayer.ChangeMoveState((FieldPlayerConstants.MoveState)state, true);
+            return $"move state {(int)lastPlayer.moveState}";
+        }
 
         internal static string StartLog(int frames)
         {
@@ -454,7 +487,7 @@ namespace BattleOptions
             var sb = new StringBuilder();
             sb.Append($"fix {(On ? "on" : "off")}, {log.Count} frames{(logLeft > 0 ? $" ({logLeft} to go)" : "")}, ");
             sb.Append($"fps cap {Application.targetFrameRate}, vsync {QualitySettings.vSyncCount}, screen {Screen.currentResolution.refreshRate} Hz, ");
-            sb.Append($"steps {Steps} shaped {Shaped} carried {Carried} idle {Idle}, player updates hooked {UpdateCalls}; last: {LastShape}\n");
+            sb.Append($"steps {Steps} shaped {Shaped} carried {Carried} idle {Idle}, stop at half {(halfStop ? "seen" : "not seen")}, player updates hooked {UpdateCalls}; last: {LastShape}\n");
             // per-frame steps (px, the longer axis) and how often each comes
             var hist = new SortedDictionary<string, int>();
             var seq = new StringBuilder();

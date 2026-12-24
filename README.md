@@ -53,6 +53,7 @@ The Extra Options page has five submenus: Battle, Enemy Info, Exploration, Graph
 | Setting | Choices | What it does |
 |---|---|---|
 | **Encounter Frequency** | 0x / 0.25x / 0.5x / 1x / 2x / 4x / 10x / Every Step | 0x disables random battles, and Every Step starts a random battle on each eligible step. The setting reflects the main Config's Encounters switch if it was already off, including in Brave New World. |
+| **Smooth Walking** | On / Off | On by default. The party moves the same number of pixels every frame on the field, so walking doesn't stutter (more below). Off: the game's own movement, for playing with another mod that sets the walking speed. |
 | **Party Followers** | Off / On | FF IV, V and VI: the rest of the party walks behind the leader on the field, one tile apart, in party order. They walk the exact path you walked. A poisoned member flashes green themselves, instead of the leader flashing for them. Any dialogue, chest, shop or event puts them back inside the leader, so a scene's own party members never appear twice, and so do vehicles and riding; they file out again as you walk on. Nobody can bump into them, and they change nothing else on the map. |
 | **Missables** | Off / On | All six games: a list of what can still be missed for good, on the main menu under the Shortcut button. It names the place, the floor, the chests' and hidden items' contents, the enemies missing from your Bestiary, and how to get a missable item, ability or fight. It never tells the story: nothing about why or when a place closes, and only places that are open to you now, or already gone, are listed. Places about to close are at the top, and a short notice on the field tells you when something is added there. FF I has nothing to miss, and says so. ([how it works](#missables)) |
 | **New Game+** | Off / On (on by default) | All six games: once you have a file saved after the ending, New Game on the title asks whether to start a plain new game or a New Game+ from one of those files. Carried over: gil, items and equipment (not key items), and each character's level, stats, abilities, magic, job levels and weapon skills, given back when that character joins. The story, key items, espers and jobs start over. ([details](#new-game-1)) |
@@ -99,12 +100,13 @@ the SNES. Story scenes on the map (surprise, laughing, arms raised, waving, kick
 aside) show the SNES's own poses too, from the SNES's frame table; before, those poses switched to the remaster's
 art in the middle of a scene (0.5.64). Townspeople keep the remaster's art in FF V.
 
-**Smooth walking** (a fix, always on, no Config row): the Pixel Remasters move the party a little more
+**Smooth Walking** (on by default): the Pixel Remasters move the party a little more
 than a pixel a frame, so every few frames a step jumps two pixels and walking stutters. With the mod every
-field frame moves a whole number of pixels: walking 1 px a frame (the SNES's speed, about 10% slower than
-the unmodded PR), dashing 2, ships and the chocobo evenly too; the time left at the end of a tile carries
-into the next; on 60/120 Hz screens the game waits for the refresh (still 60 fps). Scripted moves keep
-their timing.
+field frame moves a whole number of pixels: walking 1 px a frame (the SNES's speed, slower than the
+unmodded PR), dashing and ships 2, the chocobo evenly too, and in FF IV the airships 4; the time left at the end
+of a tile carries into the next; on 60/120 Hz screens the game waits for the refresh (still 60 fps). Scripted
+moves keep their timing. Turn it off in the Config menu to use another mod that sets the walking speed: Extra
+Options then leaves the walking speed and vsync alone.
 
 **Equipment progress** (always on, no Config row; FF V and VI): the Chicken Knife's and Brave Blade's
 descriptions show their current attack and how many escapes or wins are left to full power; the Cursed
