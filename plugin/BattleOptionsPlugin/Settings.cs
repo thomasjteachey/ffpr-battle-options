@@ -29,6 +29,7 @@ namespace BattleOptions
         internal static ConfigEntry<bool> CrtFilter, CrtGridOnly, CrtFill, CrtMatchField;
         internal static ConfigEntry<bool> HighContrastMap;
         internal static ConfigEntry<bool> PartyFollowers;
+        internal static ConfigEntry<bool> Missables, NewGamePlus;
         internal static ConfigEntry<float> CrtScanlines, CrtMask, CrtSharpness, CrtBrightness, CrtLines;
         internal static ConfigEntry<int> CrtMenuPixels;
         // 3: a background pack on the remaster's layout (SnesArt.PackOffered). Not 2: a saved 2 (the former Cropped
@@ -103,6 +104,10 @@ namespace BattleOptions
             if (BattleOptions.PartyFollowers.Offered)
                 PartyFollowers = cfg.Bind("Settings", "PartyFollowers", false,
                     "On the field, the rest of the party walks behind the leader. Any dialogue or event, a vehicle and the airship put them back inside the leader. Config menu: Party Followers.");
+            Missables = cfg.Bind("Settings", "Missables", false,
+                "A list on the main menu (Shortcut) of what can still be missed: chests, hidden items, enemies, allies and events the story closes for good. It never names anything still ahead. Config menu: Missables.");
+            NewGamePlus = cfg.Bind("Settings", "NewGamePlus", true,
+                "With a finished file in the save list, New Game on the title asks whether to start over with that file's levels, abilities, items and gil. Config menu: New Game+.");
             HighContrastMap = cfg.Bind("Settings", "HighContrastMap", false,
                 "The world map's minimap drawn opaque in stronger colours (darker water, brighter land), with a larger party marker. Config menu: High Contrast Map.");
             Flashes = cfg.Bind("Settings", "ReduceFlashes", PrKit.FlashLimiter.Level.Off,
@@ -229,6 +234,37 @@ namespace BattleOptions
         internal const string CrtFilterName = "Display";
         internal const string PartyFollowersName = "Party Followers";
         internal const string PartyFollowersHelp = "The rest of the party walks behind the leader on the field. They step back inside the leader for dialogue and events.";
+        internal const string MissablesName = "Missables";
+        internal const string MissablesHelp = "Lists what can still be missed: where and what, with no story spoilers. Shortcut on the main menu opens it; the field warns you before things close.";
+        internal const string MissablesTitle = "Missables";
+        internal const string MissablesClosing = "Closing soon";
+        internal const string MissablesOpen = "Can still be missed";
+        internal const string MissablesGone = "Out of reach";
+        internal const string MissablesNothing = "Nothing can be missed right now.";
+        internal const string MissablesNever = "Nothing in this game can be missed for good.";
+        internal const string MissableNowhere = "Somewhere";
+        internal const string MissableUnnamed = "an item";
+        internal const string MissableGil = "Gil";
+        internal const string MissableMoreHint = "Confirm: read on    Cancel: close";
+        internal const string MissableBackHint = "Cancel: close";
+        internal const string MissableNotice = "{0} things will soon be out of reach. See Missables on the main menu.";
+        internal const string MissableNoticeOne = "Something will soon be out of reach. See Missables on the main menu.";
+        internal static string MissableKind(string kind) => kind switch
+        {
+            "item" => "An item", "ally" => "An ally", "ability" => "An ability", "enemy" => "An enemy", _ => "An event",
+        };
+        internal const string NewGamePlusName = "New Game+";
+        internal const string NewGamePlusHelp = "After you finish the game, New Game on the title offers to start over with that file's levels, abilities, items and gil.";
+        internal const string NewGamePlain = "New Game";
+        internal const string NewGamePlainHelp = "Start from the beginning with nothing carried over.";
+        internal const string NewGameCancel = "Cancel";
+        internal static string NewGamePlusCarries => "Levels, stats, abilities, items and gil carry over. Characters get theirs back when they join. " +
+            (Game.Current switch
+            {
+                PrGame.FF6 => "The story, key items and espers start fresh.",
+                PrGame.FF3 or PrGame.FF5 => "The story and key items start fresh; jobs return with the crystals, at the levels they had.",
+                _ => "The story and key items start fresh.",
+            });
         internal const string HighContrastMapName = "High Contrast Map";
         internal const string HighContrastMapHelp = "Draw the world map's minimap solid in stronger colours, with a larger marker for the party.";
         internal const string FlashesName = "Reduce Flashes";

@@ -1,0 +1,26 @@
+{
+ "game": "ff3",
+ "places": [
+  { "area": 25, "name": "Castle Hein", "opens": "S1:54", "soon": "S1:56", "closes": "S1:59", "chests": [116, 117, 118, 119, 120, 121, 122, 123, 124, 125, 126], "maps": "all",
+    "why": "sc_e_0060_1 to sc_e_0060_4 carry the party from the last fight to the Living Woods (sc_e_0061), and S1:59 is set there. No world layer has an entrance to maps 194 to 205; the only way in is sc_e_0055 (S1:54). S1:56 = sc_e_0057, out of the first room, with only the climb left." },
+  { "area": 27, "name": "Wrecked Ship", "opens": "S1:62", "soon": "S1:64", "closes": "S1:66", "chests": "all", "maps": "none",
+    "why": "sc_e_0067_3 sets S1:66 after the Cave of Tides. The surface is Map_10040 from then on, and the ship's entrance is only on Map_10020. S1:62 = sc_e_0063, the airship that can leave the continent. S1:64 = sc_e_0065, with only that cave left." },
+  { "area": 52, "name": "Doga's Grotto", "opens": "S1:84", "soon": "S1:85", "closes": "S1:87 & !S4:199", "chests": [299, 300, 301, 302, 303, 304], "maps": "all",
+    "why": "The way in is sc_e_0085 in layer ev_e_0085 of sc_Map_20261_1, gone once sc_e_0086_2 sets S1:86. sc_e_0327 sets S1:87 at the end. sc_Map_30241_1 sets S4:199 inside, and sc_Map_10040 resets it when the party is back on the world map with S1:87. S1:84 = sc_e_0084_1. S1:85 = sc_e_0085_1, on entering." }
+ ],
+ "enemies_always": [],
+ "events": [
+  { "id": "living-woods-visit", "kind": "scene", "area": 26, "opens": "S1:44 & !S1:54", "soon": "S1:53", "closes": "S1:54 & !S1:60 & S4:149", "done": "S4:149",
+    "how": "Walk into the Living Woods before you next go to Tokkul. The game's record of visited places counts it. There is nothing to pick up.",
+    "why": "sc_Map_20170 sets S4:149 on entering. World layer ev_e_0182 has the entrance only from S1:44 to S1:60. sc_e_0055 sets S1:54 in Tokkul, and the way back out (sc_e_0060_4) lands on sc_e_0061 without the map's own script, then sc_e_0061_1 resets S4:149. S1:53 = sc_e_0054, which opens sc_e_0055." },
+  { "id": "castle-hein-mini", "kind": "ability", "area": 25, "opens": "S1:54", "soon": "S1:56", "closes": "S1:59", "done": "T2:182",
+    "how": "Talk to the wounded man in the first room of Castle Hein, where you arrive. He gives you another Mini spell.",
+    "why": "sc_e_0056 gives content 283 and sets T2:182 (the area's hidden item 438). Castle Hein closes at S1:59 (sc_e_0061), see its place." },
+  { "id": "saronia-dragon-mail", "kind": "item", "area": 36, "opens": "S1:74", "soon": "S1:74", "closes": "S1:75", "done": "T2:179",
+    "how": "Talk to the townspeople outdoors in Southwestern Saronia while Alus is with you. One of them gives you a Dragon Mail.",
+    "why": "sc_e_0224 (Map_20220) gives content 183 and sets T2:179 only with S1:74 on (sc_e_0075_1) and S1:75 off; sc_e_0076_2 in Castle Saronia sets S1:75." },
+  { "id": "saronia-wind-spear", "kind": "item", "area": 36, "opens": "S1:74", "soon": "S1:74", "closes": "S1:75", "done": "T2:180",
+    "how": "Talk to the townspeople outdoors in Southwestern Saronia while Alus is with you. One of them gives you a Wind Spear.",
+    "why": "sc_e_0243 (Map_20220) gives content 123 and sets T2:180 only with S1:74 on (sc_e_0075_1) and S1:75 off; sc_e_0076_2 in Castle Saronia sets S1:75." }
+ ]
+}

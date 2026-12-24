@@ -50,6 +50,8 @@ namespace BattleOptions
         internal const int PartyFollowersType = 7132;
         // the Extra Options page's submenus (Groups): a row that opens one, GroupType + its Group
         internal const int GroupType = 7180;
+        internal const int MissablesType = 7133;
+        internal const int NewGamePlusType = 7134;
         // Window Color (WindowColor.cs): Default/Custom, then the custom colour's red, green and blue, 0-31
         internal const int WindowColorType = 7123, WindowRedType = 7124, WindowGreenType = 7125, WindowBlueType = 7126;
         internal const int FontStyleType = (int)ConfigCommandType.SwitchFont;
@@ -124,6 +126,8 @@ namespace BattleOptions
 
             (Group.Exploration, EncounterFrequencyType, () => null, Words.EncounterFrequencyName, Words.EncounterFrequencyHelp, () => RandomEncounterFrequency.Available),
             (Group.Exploration, PartyFollowersType, () => Settings.PartyFollowers, Words.PartyFollowersName, Words.PartyFollowersHelp, () => PartyFollowers.Offered),
+            (Group.Exploration, MissablesType, () => Settings.Missables, Words.MissablesName, Words.MissablesHelp, () => Missables.Offered),
+            (Group.Exploration, NewGamePlusType, () => Settings.NewGamePlus, Words.NewGamePlusName, Words.NewGamePlusHelp, () => !GameFeatures.OtherGame),
             (Group.Exploration, HighContrastMapType, () => Settings.HighContrastMap, Words.HighContrastMapName, Words.HighContrastMapHelp, () => PrKit.HighContrastMinimap.Hooked),
 
             (Group.Graphics, SnesPartyType, () => Settings.SnesParty, Words.SnesPartyName, Words.SnesPartyHelp, () => (GameFeatures.HasSnesArt || GameFeatures.HasNesArt) && SnesArt.PartyOffered),

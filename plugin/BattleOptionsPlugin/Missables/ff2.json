@@ -1,0 +1,18 @@
+{
+ "game": "ff2",
+ "versions": [],
+ "places": [
+  {"area": 1, "opens": "S1:40", "soon": "S1:66", "closes": "S1:72", "chests": [], "hidden": [], "enemies": [11, 31, 40, 42, 45, 52, 54]},
+  {"area": 2, "opens": "S1:0", "soon": "S1:66", "closes": "S1:72", "chests": [[1, 3, 16]], "hidden": [], "enemies": []},
+  {"area": 24, "opens": "S1:32", "soon": "S1:34", "closes": "S1:35", "chests": [[97, 164, 1], [98, 169, 26], [99, 169, 16], [100, 169, 97], [101, 169, 144], [102, 169, 77], [103, 172, 67], [104, 172, 51], [105, 172, 114], [106, 172, 106]], "hidden": [], "enemies": [42]},
+  {"area": 26, "opens": "S1:63", "soon": "S1:65", "closes": "S1:66", "chests": [[146, 228, 139], [147, 228, 118], [148, 229, 150], [149, 230, 80], [150, 230, 108]], "hidden": [], "enemies": []},
+  {"area": 28, "opens": "S1:73", "soon": "S1:74", "closes": "S1:75", "chests": [[175, 268, 53], [176, 269, 92], [177, 270, 147], [178, 270, 116], [179, 271, 83], [180, 271, 129], [181, 272, 28]], "hidden": [], "enemies": [71]},
+  {"area": 29, "opens": "S1:76", "soon": "S1:78", "closes": "S1:79", "chests": [[182, 282, 136], [183, 282, 30], [184, 283, 102], [185, 283, 38], [186, 283, 25], [187, 284, 71], [188, 285, 42], [189, 285, 34], [190, 277, 84], [191, 278, 46], [192, 278, 28], [193, 286, 62], [194, 286, 59], [195, 286, 61], [196, 281, 24], [197, 281, 24], [198, 281, 24]], "hidden": [], "enemies": [22, 71, 91, 94, 106]}
+ ],
+ "events": [
+  {"id": "gatrea-visit", "kind": "scene", "area": 3, "opens": "S1:0&!S1:72", "soon": "S1:66", "closes": "S1:72&S4:134", "done": "S4:134", "how": "Walk into Gatrea once. The game's record of visited places counts it. There is nothing to pick up."},
+  {"id": "poft-visit", "kind": "scene", "area": 5, "opens": "S1:16&!S1:72", "soon": "S1:66", "closes": "S1:72&S4:138", "done": "S4:138", "how": "Walk into Poft once. The game's record of visited places counts it."},
+  {"id": "rebel-camp-visit", "kind": "scene", "area": 33, "opens": "S1:50&!S1:52", "soon": "S1:51", "closes": "S1:52&S4:143", "done": "S4:143", "how": "Walk into the Rebel Camp on the world map before you finish your business in Castle Fynn. One step inside is enough; there is nothing to pick up."},
+  {"id": "paul-storeroom", "kind": "item", "area": 9, "opens": "S1:72", "soon": "S1:73", "closes": "S1:75&!S1:88", "done": "S1:88", "how": "Learn \"Cyclone\" from Hilda or Gordon in Castle Fynn, then ask Paul about it in his house in Fynn. His storeroom opens, with 8 chests."}
+ ]
+}

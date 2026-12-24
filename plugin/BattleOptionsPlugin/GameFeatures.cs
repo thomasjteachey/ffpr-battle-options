@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using PrKit;
 
 namespace BattleOptions
@@ -17,5 +19,9 @@ namespace BattleOptions
         // Display (PixelCrt.cs: Modern / Pixel Perfect / CRT): every game draws its field, world map and battles
         // through the same render targets and composite (Last.Camera), so it's offered wherever the mod runs
         internal static bool HasCrtFilter => Supported;
+        // A mod with its own save list is installed (a randomizer, a hack's port): its story, chests or start aren't the
+        // plain game's. Every such mod publishes its save tag as it loads (PrKit/ModSaves.cs), so ask after loading.
+        internal static bool OtherGame =>
+            AppDomain.CurrentDomain.GetData(BugReport.SaveTagsKey) is List<string> tags && tags.Count > 0;
     }
 }
