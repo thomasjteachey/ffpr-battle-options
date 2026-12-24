@@ -1,0 +1,21 @@
+{
+ "game": "ff4",
+ "versions": [[72, 229], [71, 258], [65, 249], [101, 230], [88, 250], [99, 259, 260, 261, 262, 263], [79, 238], [95, 239], [136, 268, 269, 270], [133, 242], [146, 254], [137, 253], [151, 271, 272, 273], [138, 255], [111, 256]],
+ "places": [
+  {"area": 36, "opens": "S1:39", "soon": "S1:40", "closes": "S1:43", "chests": [[184, 202, 278], [185, 203, 139], [186, 206, 166], [187, 206, 170], [188, 206, 269], [189, 206, 233]], "hidden": [], "enemies": [72, 123, 68, 69, 113, 78, 71, 118, 121, 89]},
+  {"area": 45, "opens": "S1:46&(!S1:49|S1:55)", "soon": "S1:58", "closes": "S1:61", "chests": [[209, 210, 23], [210, 210, 3], [211, 210, 5], [212, 211, 246], [213, 212, 140], [214, 213, 151], [215, 214, 167], [216, 214, 3], [217, 214, 9], [218, 215, 199], [219, 215, 38], [220, 217, 234], [221, 219, 280], [222, 220, 39], [223, 220, 3], [224, 223, 6]], "hidden": [], "enemies": [71, 101, 104, 88, 136]},
+  {"area": 38, "opens": "S1:46&(!S1:49|S1:55)", "soon": "S1:58", "closes": "S1:61", "chests": [[253, 225, 3], [254, 222, 3]], "hidden": [], "enemies": []},
+  {"area": 38, "opens": "S1:51|S1:99", "soon": "S1:53", "closes": "S1:54", "chests": [[247, 234, 20], [248, 234, 52], [249, 235, 172], [250, 236, 45], [251, 238, 176], [252, 239, 1]], "hidden": [], "enemies": [99, 79, 63]},
+  {"area": 38, "opens": "S1:54", "soon": "S1:54", "closes": "S1:55", "chests": [], "hidden": [], "enemies": [99, 79, 95, 63, 133]},
+  {"area": 60, "opens": "S1:66", "soon": "S1:67", "closes": "S1:68", "chests": [[341, 245, 222], [342, 245, 3], [343, 245, 5], [344, 245, 30], [345, 245, 213], [346, 246, 28], [347, 246, 29], [348, 247, 7]], "hidden": [], "enemies": [105, 146, 137, 151, 138, 111]}
+ ],
+ "events": [
+  {"id": "mist-general", "kind": "enemy", "area": 7, "opens": "S1:7", "soon": "S1:7", "closes": "S1:8", "done": "monster:31", "how": "In the fight at Kaipo's inn, defeat the General before his soldiers. As the last one left, he runs away and his bestiary entry stays empty."},
+  {"id": "fabul-captain", "kind": "enemy", "area": 9, "opens": "S1:19", "soon": "S1:19", "closes": "S1:20", "done": "monster:46", "how": "In the battles at Fabul Castle, defeat the Captain before the soldiers with him. As the last one left, he runs away and his bestiary entry stays empty."},
+  {"id": "calcobrena", "kind": "enemy", "area": 39, "opens": "S1:45", "soon": "S1:45", "closes": "S1:46", "done": "monster:180", "how": "In the fight at Dwarven Castle, defeat all the dolls of one kind first. Only then do you fight Calcobrena, met nowhere else: beat it before it splits up again."},
+  {"id": "barnabas-z", "kind": "enemy", "area": 45, "opens": "S1:46", "soon": "S1:46", "closes": "S1:47", "done": "monster:213", "how": "High in the Tower of Babel, in the fight against two enemies, defeat Barnabas first and leave the doctor alone. You then fight Barnabas-Z, met only here."},
+  {"id": "babel-naga", "kind": "enemy", "area": 45, "opens": "S1:46&(!S1:49|S1:55)", "soon": "S1:58", "closes": "S1:61", "done": "monster:65", "how": "In the lower Tower of Babel, let a Security Eye live until it sounds the alarm. Defeat the Naga that takes its place to fill its bestiary entry."},
+  {"id": "last-arm", "kind": "enemy", "area": 60, "opens": "S1:66", "soon": "S1:67", "closes": "S1:68", "done": "monster:109", "how": "In the Giant of Babel, open the chest in the Inner Path of the Giant and defeat Last Arm, who guards it. He is met nowhere else, and the chest holds an Elixir."},
+  {"id": "fabul-knife", "kind": "item", "area": 9, "opens": "S1:57", "soon": "S1:64", "closes": "S1:65", "done": "S1:79", "how": "See the sleeper in Sylvan Cottage, then ask at the bedside in Fabul Castle. Use the Frying Pan you get there on the sleeper, and return it in Fabul for the Knife."}
+ ]
+}

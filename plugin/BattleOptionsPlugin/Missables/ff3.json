@@ -1,0 +1,15 @@
+{
+ "game": "ff3",
+ "versions": [],
+ "places": [
+  {"area": 25, "opens": "S1:54", "soon": "S1:56", "closes": "S1:59", "chests": [[116, 195, 95], [117, 195, 11], [118, 198, 1], [119, 198, 1], [120, 199, 1], [121, 199, 1], [122, 200, 11], [123, 200, 17], [124, 201, 65], [125, 203, 11], [126, 204, 12]], "hidden": [], "enemies": [66, 67, 68, 69, 70]},
+  {"area": 27, "opens": "S1:62", "soon": "S1:64", "closes": "S1:66", "chests": [[127, 94, 17], [128, 94, 66]], "hidden": [], "enemies": []},
+  {"area": 52, "opens": "S1:84", "soon": "S1:85", "closes": "S1:87&!S4:199", "chests": [[299, 292, 1], [300, 292, 1], [301, 295, 35], [302, 295, 35], [303, 295, 35], [304, 296, 35]], "hidden": [], "enemies": [156, 157, 158, 159]}
+ ],
+ "events": [
+  {"id": "living-woods-visit", "kind": "scene", "area": 26, "opens": "S1:44&!S1:54", "soon": "S1:53", "closes": "S1:54&!S1:60&S4:149", "done": "S4:149", "how": "Walk into the Living Woods before you next go to Tokkul. The game's record of visited places counts it. There is nothing to pick up."},
+  {"id": "castle-hein-mini", "kind": "ability", "area": 25, "opens": "S1:54", "soon": "S1:56", "closes": "S1:59", "done": "T2:182", "how": "Talk to the wounded man in the first room of Castle Hein, where you arrive. He gives you another Mini spell."},
+  {"id": "saronia-dragon-mail", "kind": "item", "area": 36, "opens": "S1:74", "soon": "S1:74", "closes": "S1:75", "done": "T2:179", "how": "Talk to the townspeople outdoors in Southwestern Saronia while Alus is with you. One of them gives you a Dragon Mail."},
+  {"id": "saronia-wind-spear", "kind": "item", "area": 36, "opens": "S1:74", "soon": "S1:74", "closes": "S1:75", "done": "T2:180", "how": "Talk to the townspeople outdoors in Southwestern Saronia while Alus is with you. One of them gives you a Wind Spear."}
+ ]
+}

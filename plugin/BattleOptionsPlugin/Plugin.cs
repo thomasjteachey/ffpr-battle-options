@@ -18,6 +18,8 @@ namespace BattleOptions
     //  * Turn Order: the party and the enemies down the right edge, in the order they are expected to act (TurnOrder.cs)
     //  * Battle Summary: each party member's damage, healing and damage taken beside the victory screen (BattleSummary.cs)
     //  * Party Followers: the rest of the party walks behind the leader on the field (PartyFollowers.cs)
+    //  * Missables: a spoiler-free list on the main menu of what the story will close for good (Missables.cs)
+    //  * New Game+: a new game with a finished file's levels, abilities, items and gil (NewGamePlus.cs)
     //  * Enemy Status Glow: a pulsing outline on an enemy under Haste, Stop, Slow, Protect, Shell or Reflect (EnemyGlow.cs)
     //  * SNES Graphics (FF4/5/6): the original SNES sprites and monsters (SnesArt.cs)
     //  * Smooth Walking, on by default: the field walk's stutter (SmoothWalk.cs: whole pixels a frame, the step
@@ -29,7 +31,7 @@ namespace BattleOptions
     public class Plugin : BasePlugin
     {
         public const string Guid = "prmod.battleoptions";
-        public const string Version = "0.5.81";
+        public const string Version = "0.5.83";
         internal static FeatureHost Features;
 
         public override void Load()
@@ -83,6 +85,8 @@ namespace BattleOptions
             Features.Add(new BattleSummary());   // the party's totals beside the victory screen
             Features.Add(new SaveActions());
             Features.Add(new EquipmentProgress());
+            Features.Add(new Missables());
+            Features.Add(new NewGamePlus());
             if (GameFeatures.HasEnemyGlow) Features.Add(new EnemyGlow());
 #if FF6_BUILD
             if (Game.Current == PrGame.FF6) Features.Add(new EnemyImage());

@@ -1,3 +1,4 @@
+#if PRKIT_PORTS   // FF IV, V and VI: FF I-III's command window has no Row page (CombatLog.Offered)
 using System;
 using HarmonyLib;
 using Last.Data.Master;
@@ -149,3 +150,4 @@ namespace BattleOptions
         }
     }
 }
+#endif
