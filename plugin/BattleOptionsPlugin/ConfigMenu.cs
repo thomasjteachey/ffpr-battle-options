@@ -48,6 +48,7 @@ namespace BattleOptions
         internal const int TurnOrderType = 7130;
         internal const int BattleSummaryType = 7131;
         internal const int PartyFollowersType = 7132;
+        internal const int SmoothWalkingType = 7133;
         // Window Color (WindowColor.cs): Default/Custom, then the custom colour's red, green and blue, 0-31
         internal const int WindowColorType = 7123, WindowRedType = 7124, WindowGreenType = 7125, WindowBlueType = 7126;
         internal const int FontStyleType = (int)ConfigCommandType.SwitchFont;
@@ -116,6 +117,7 @@ namespace BattleOptions
             (WindowGreenType, () => null, Words.WindowGreenName, Words.WindowChannelHelp, () => true),
             (WindowBlueType, () => null, Words.WindowBlueName, Words.WindowChannelHelp, () => true),
             (CrtFilterType, () => Settings.CrtFilter, Words.CrtFilterName, Words.CrtFilterHelp, () => GameFeatures.HasCrtFilter),
+            (SmoothWalkingType, () => Settings.SmoothWalking, Words.SmoothWalkingName, Words.SmoothWalkingHelp, () => SmoothWalk.Hooked),
             (PartyFollowersType, () => Settings.PartyFollowers, Words.PartyFollowersName, Words.PartyFollowersHelp, () => PartyFollowers.Offered),
             (HighContrastMapType, () => Settings.HighContrastMap, Words.HighContrastMapName, Words.HighContrastMapHelp, () => PrKit.HighContrastMinimap.Hooked),
             (EncounterFrequencyType, () => null, Words.EncounterFrequencyName, Words.EncounterFrequencyHelp, () => RandomEncounterFrequency.Available),

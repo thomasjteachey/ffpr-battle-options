@@ -31,7 +31,7 @@ namespace BattleOptions
     //   bo turnorder           the Turn Order column: each unit's place, phase and time left
     //   bo summary             the Battle Summary: where its window is and each party member's totals this battle (labels: the result menu's text it sizes itself from)
     //   bo walk <frames>       record the field player's position for that many frames; bo walk: the record
-    //   bo walkfix <on|off>    smooth walking off/on for this run (the cfg's SmoothWalking)
+    //   bo walkfix <on|off>    Smooth Walking off/on for this run
     //   bo movestate <0-6>     the field player's next steps as walk 0, dash 1, airship 2, ship 3, low flyer 4, chocobo 5 (its speed, no vehicle)
     //   bo snesbg <enable|disable>  toggle the SNES battle background
     //   bo encountertype [normal|back|first|pincer|side|off]  FF VI: the next battles' encounter type (headless test runs only)

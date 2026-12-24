@@ -8,8 +8,8 @@ using UnityEngine;
 
 namespace BattleOptions
 {
-    // Smooth walking: a fix, on unless SmoothWalking = false in the cfg (no Config row; for players whose other mod
-    // sets the walking speed, GitHub issue 192). The Pixel Remasters'
+    // Smooth walking: a fix, on by default; Config menu: Smooth Walking (off for players whose other mod sets the
+    // walking speed, GitHub issue 192). The Pixel Remasters'
     // field walk stutters (a player: "the pixel remaster games all still have a stuttering issue
     // because the characters walk too fast"). Decompiled (FieldEntity/FieldSpriteEntity.UpdateEntity,
     // FieldPlayer.MoveTo/GetMoveSpeed/UpdateMovingSetPosition; the same members in FF IV, V and VI):
@@ -39,7 +39,7 @@ namespace BattleOptions
     //    60 fps cap (still 60 fps: vSyncCount = refresh / 60). Not in a headless test run.
     class SmoothWalk : Feature
     {
-        internal static bool On => Settings.SmoothWalking?.Value ?? true;   // the cfg's SmoothWalking; tests: "bo walkfix off"
+        internal static bool On => Settings.SmoothWalking?.Value ?? true;   // Config menu: Smooth Walking; tests: "bo walkfix off"
 
         // the step under way (one player)
         static IntPtr mine;              // the FieldPlayer whose step is ours
@@ -62,7 +62,7 @@ namespace BattleOptions
             var update = AccessTools.DeclaredMethod(typeof(FieldPlayer), "UpdateEntity");
             bool b = update != null && Hooks.Patch(h, update, typeof(SmoothWalk), nameof(Update_Prefix), nameof(Update_Postfix));
             Hooked = b;
-            Kit.Info($"[walk] smooth walking {(On ? "on" : "off (cfg SmoothWalking)")}: FieldPlayer.UpdateEntity {(b ? "hooked" : "NOT hooked")}");
+            Kit.Info($"[walk] smooth walking {(On ? "on" : "off")}: FieldPlayer.UpdateEntity {(b ? "hooked" : "NOT hooked")}");
             try { diag = System.IO.File.Exists(System.IO.Path.Combine(Game.BepInExDir, "battleoptions_walklog")); }
             catch (Exception) { }
             if (diag) Kit.Info("[walkdiag] on (BepInEx/battleoptions_walklog): odd walking frames are logged");

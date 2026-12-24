@@ -107,7 +107,7 @@ namespace BattleOptions
             SmoothWalking = cfg.Bind("Settings", "SmoothWalking", true,
                 "true: the party moves a whole number of pixels every frame on the field, and on 60/120 Hz screens the game waits for the refresh. " +
                 "false: the game's own movement; Extra Options leaves walking speed and vsync alone, for use with another mod that sets them. " +
-                "Only in this file (no Config menu row); takes effect when the game starts.");
+                "Config menu: Smooth Walking.");
             HighContrastMap = cfg.Bind("Settings", "HighContrastMap", false,
                 "The world map's minimap drawn opaque in stronger colours (darker water, brighter land), with a larger party marker. Config menu: High Contrast Map.");
             Flashes = cfg.Bind("Settings", "ReduceFlashes", PrKit.FlashLimiter.Level.Off,
@@ -232,6 +232,8 @@ namespace BattleOptions
         internal static string SnesBackgroundsName => $"{GameFeatures.ArtSystem} Battle Backgrounds";
         internal const string InterfaceStyleName = "Interface Style";
         internal const string CrtFilterName = "Display";
+        internal const string SmoothWalkingName = "Smooth Walking";
+        internal const string SmoothWalkingHelp = "The party moves evenly on the field, without stutter. Off uses the game's own movement, or another mod's.";
         internal const string PartyFollowersName = "Party Followers";
         internal const string PartyFollowersHelp = "The rest of the party walks behind the leader on the field. They step back inside the leader for dialogue and events.";
         internal const string HighContrastMapName = "High Contrast Map";
