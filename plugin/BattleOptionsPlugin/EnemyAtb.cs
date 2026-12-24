@@ -66,7 +66,7 @@ namespace BattleOptions
             }
             WatchActions(bm);
             bool marks = ShowGauge || Settings.EnemyHp.Value || Settings.EnemyMp.Value;
-            if (!marks && !EnemyInfo.Wanted) { Hide(); return; }
+            if (!marks && !EnemyInfo.Wanted && !TurnOrder.Wanted) { Hide(); return; }
             var ui = BattleUIManager.Instance;
             if (ui == null || Hidden(ui) != null || !Ready(ui)) { Hide(); return; }
             if (!root.activeSelf) root.SetActive(true);
@@ -347,7 +347,7 @@ namespace BattleOptions
         // the win check skips them, their scripts end it), so the check said KO'd at full HP and they had
         // no gauge or HP (the user, 2026-11-29, BNW: "why aren't ATB bars and HP numbers showing up for
         // ifrit and shiva").
-        static bool KnockedOut(BattleUnitData unit, int hp, Last.Battle.BattleConditionController conditions)
+        internal static bool KnockedOut(BattleUnitData unit, int hp, Last.Battle.BattleConditionController conditions)
         {
             if (hp <= 0) return true;
             try

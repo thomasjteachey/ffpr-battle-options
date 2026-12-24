@@ -15,6 +15,7 @@ namespace BattleOptions
     //  * Cast Bars: a character's ATB gauge drains through the wait between a chosen command and
     //    its action (CastBars.cs; Brave New World's Wait Gauge, made a setting for every game)
     //  * Enemy ATB: each enemy's ATB gauge under it (EnemyAtb.cs)
+    //  * Turn Order: the party and the enemies down the right edge, in the order they are expected to act (TurnOrder.cs)
     //  * Enemy Status Glow: a pulsing outline on an enemy under Haste, Stop, Slow, Protect, Shell or Reflect (EnemyGlow.cs)
     //  * SNES Graphics (FF4/5/6): the original SNES sprites and monsters (SnesArt.cs)
     //  * a fix, not a setting: the field walk's stutter (SmoothWalk.cs: whole pixels a frame, the step
@@ -75,6 +76,7 @@ namespace BattleOptions
 #endif
             Features.Add(new EnemyAtb());
             Features.Add(new EnemyInfo());   // after EnemyAtb: its panel goes in that root
+            if (TurnOrder.Offered) Features.Add(new TurnOrder());   // after both: the same root, below EnemyInfo's strip
             Features.Add(new CombatLog());
             Features.Add(new SaveActions());
             Features.Add(new EquipmentProgress());

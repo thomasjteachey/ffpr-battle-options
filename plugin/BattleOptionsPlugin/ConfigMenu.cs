@@ -45,6 +45,7 @@ namespace BattleOptions
         internal const int CombatLogType = 7127;
         internal const int EncounterFrequencyType = 7128;
         internal const int SaveActionsType = 7129;
+        internal const int TurnOrderType = 7130;
         // Window Color (WindowColor.cs): Default/Custom, then the custom colour's red, green and blue, 0-31
         internal const int WindowColorType = 7123, WindowRedType = 7124, WindowGreenType = 7125, WindowBlueType = 7126;
         internal const int FontStyleType = (int)ConfigCommandType.SwitchFont;
@@ -91,6 +92,7 @@ namespace BattleOptions
         {
             (CastBarsType, () => Settings.CastBars, Words.CastBarsName, Words.CastBarsHelp, () => GameFeatures.HasCastBars),
             (EnemyAtbType, () => Settings.EnemyAtb, Words.EnemyAtbName, Words.EnemyAtbHelp, () => GameFeatures.HasAtb),
+            (TurnOrderType, () => Settings.TurnOrder, Words.TurnOrderName, Words.TurnOrderHelp, () => TurnOrder.Offered),
             (EnemyHpType, () => Settings.EnemyHp, Words.EnemyHpName, Words.EnemyHpHelp, () => true),
             (EnemyMpType, () => Settings.EnemyMp, Words.EnemyMpName, Words.EnemyMpHelp, () => true),
             (EnemyStatusType, () => Settings.EnemyStatus, Words.EnemyStatusName, Words.EnemyStatusHelp, () => true),
