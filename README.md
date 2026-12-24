@@ -264,6 +264,10 @@ request, then copy the new kit commit in with `python tools/kit_sync.py <kit com
 `python tools/kit_sync.py --check` (also run on every push and pull request) fails when the folder
 differs from that commit.
 
+What another mod could use belongs in the kit. This repository holds only what is Extra Options' own, and never uses another
+mod's code: see the kit's [three levels](https://github.com/thomasjteachey/ffpr-kit/blob/main/pr/docs/layers.md). CI checks it, and so
+does `python <ffpr-kit>/pr/tools/layer_check.py --repo . --base origin/main`.
+
 ## How it works
 
 - `ConfigMenu.cs`: the Config menu's rows are `ConfigCommandController`s whose `ConfigCommandsData`
