@@ -14,7 +14,7 @@ namespace BattleOptions
     static class Settings
     {
         internal static ConfigFile File;
-        internal static ConfigEntry<bool> Pause, CastBars, EnemyAtb, EnemyHp, EnemyMp, EnemyStatus, EnemyElements, EnemyItems, EnemyGlow, FreeRespec;
+        internal static ConfigEntry<bool> Pause, CastBars, EnemyAtb, TurnOrder, EnemyHp, EnemyMp, EnemyStatus, EnemyElements, EnemyItems, EnemyGlow, FreeRespec;
         internal static ConfigEntry<bool> SnesArt, SnesParty, SnesEnemies, SnesTiles, SnesBattleUi, LegacySnesBackgrounds;
         internal static ConfigEntry<int> SnesBackgroundMode;
         internal static ConfigEntry<MenuFont> RetroMenuFont;
@@ -49,6 +49,8 @@ namespace BattleOptions
                     "A character's ATB gauge drains through the wait between a chosen command and its action. Config menu: Cast Bars.");
                 EnemyAtb = cfg.Bind("Settings", "EnemyAtb", true,
                     "Each enemy's ATB gauge is shown under it. Config menu: Enemy ATB.");
+                TurnOrder = cfg.Bind("Settings", "TurnOrder", false,
+                    "A column of the party's and the enemies' sprites down the right edge of the battle, in the order they are expected to act, soonest at the top. Config menu: Turn Order.");
             }
             CombatLog = cfg.Bind("Settings", "CombatLog", false,
                 "Record actions, targets, damage, healing, MP costs and status changes. In battle, choose Combat Log on the Row page of the commands.");
@@ -194,6 +196,8 @@ namespace BattleOptions
         internal const string PauseHelp = "ATB gauges, cast times and status timers pause while you choose a command or an action plays out. Time runs while you try to escape.";
         internal const string CastBarsHelp = "Show the wait between a chosen command and its action on the character's ATB gauge.";
         internal const string EnemyAtbHelp = "Show each enemy's ATB gauge under it.";
+        internal const string TurnOrderName = "Turn Order";
+        internal const string TurnOrderHelp = "Show the party and the enemies down the right edge of the battle in the order they are expected to act.";
         internal const string EnemyHpName = "Enemy HP";
         internal const string EnemyMpName = "Enemy MP";
         internal const string EnemyStatusName = "Enemy Status";
