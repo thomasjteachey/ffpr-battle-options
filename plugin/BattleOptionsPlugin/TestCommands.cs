@@ -622,6 +622,7 @@ namespace BattleOptions
                 if (args.Length >= 1 && args[0] == "order") return Order();
                 if (args.Length >= 1 && args[0] == "turnorder") return TurnOrder.Describe();
                 if (args.Length >= 1 && args[0] == "summary") return BattleSummary.Describe(args.Length >= 2 && args[1] == "labels");
+                if (args.Length >= 1 && args[0] == "followers") return args.Length > 1 && args[1] == "talk" ? PartyFollowers.Beside() : PartyFollowers.Describe();
                 if (args.Length == 3 && args[0] == "resolution" && TestRun.Headless &&
                     int.TryParse(args[1], out int width) && int.TryParse(args[2], out int height) &&
                     width > 0 && height > 0)
@@ -773,6 +774,7 @@ namespace BattleOptions
                     else if (args[1] == "turnorder") Settings.Set(Settings.TurnOrder, on);
                     else if (args[1] == "summary") Settings.Set(Settings.BattleSummary, on);
                     else if (args[1] == "combatlog") Settings.Set(Settings.CombatLog, on);
+                    else if (args[1] == "followers" && Settings.PartyFollowers != null) Settings.Set(Settings.PartyFollowers, on);
                     else if (args[1] == "hp") Settings.Set(Settings.EnemyHp, on);
                     else if (args[1] == "mp") Settings.Set(Settings.EnemyMp, on);
                     else if (args[1] == "weak") Settings.Set(Settings.EnemyElements, on);

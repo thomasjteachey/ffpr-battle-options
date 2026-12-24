@@ -331,6 +331,7 @@ namespace BattleOptions
         {
             try { SnesMaps.ApplyStepDepth(__instance); }
             catch (Exception e) { Hooks.WarnOnce("snes tiles step depth", e); }
+            PartyFollowers.AfterLeader(__instance);
         }
 
         // --- vsync: even frames on a 60 Hz (120, 180, 240 Hz) screen -------------------------------
