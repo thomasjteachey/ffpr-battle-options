@@ -383,6 +383,8 @@ namespace BattleOptions
                     return StepForward(stepSlot);
                 if (args.Length >= 1 && args[0] == "partyhome")
                     return PartyHome.Test(args.Length > 1 ? args[1] : "");
+                if (args.Length >= 3 && args[0] == "dualcast" && int.TryParse(args[1], out var dualSpell) && int.TryParse(args[2], out var dualFoe))
+                    return Dualcast(dualSpell, dualFoe, args.Length > 3 && args[3] == "kneel");
 #endif
                 if (args.Length == 4 && args[0] == "popup" && args[1].StartsWith("e") && int.TryParse(args[1].Substring(1), out var ei)
                     && int.TryParse(args[2], out var pv))
@@ -823,6 +825,38 @@ namespace BattleOptions
             if (animator == null) return "error: no player animator";
             animator.ChangeState(Last.Management.BattleAnimatorBase.SpriteEntityState.MoveFront);
             return $"stepforward: slot {slot} state {animator.GetState()} from {actor.transform.localPosition.x:F2} to {animator.goalPos.x:F2}";
+        }
+#endif
+
+#if FF6_BUILD
+        // test: bo dualcast <ability> <enemy 0..> [kneel]: the party member whose command menu is up casts that spell
+        // twice as one Dualcast turn (command 31; the two acts the menu confirms for it), so a run can watch the caster
+        // between the two spells. "kneel": they drop to 1 HP and the low-HP kneel once stepped out (PartyHome.TestKneel).
+        // Until a command menu is up it answers "dualcast: waiting", so a run can repeat it.
+        static string Dualcast(int ability, int enemy, bool kneel)
+        {
+            var bm = BattlePlugManager.Instance();
+            var menu = Last.UI.BattleUIManager.Instance;
+            var who = menu?.GetSelectedTarget();
+            var foes = bm?.GetEnemyUnits();
+            if (who == null) return "dualcast: waiting for a battle command menu";
+            if (foes == null || enemy < 0 || enemy >= foes.Count || foes[enemy] == null) return $"error: no enemy {enemy}";
+            var command = MasterManager.Instance?.GetData<Command>(31);
+            var spell = MasterManager.Instance?.GetData<Ability>(ability);
+            if (command == null || spell == null) return $"error: no Dualcast command or no ability {ability}";
+            var acts = new Il2CppSystem.Collections.Generic.List<BattleActData>();
+            foreach (var kind in new[] { BattleActData.ActAbilityType.ContinuousMagicFirst, BattleActData.ActAbilityType.ContinuousMagicSecond })
+            {
+                var targets = new Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppReferenceArray<BattleUnitData>(1);
+                targets[0] = foes[enemy];
+                var spells = new Il2CppSystem.Collections.Generic.List<Ability>();
+                spells.Add(spell);
+                acts.Add(new BattleActData(who, targets, command, spells, BattleActData.ActType.Normal,
+                    BattleActData.TargetType.SingleEnemy, BattleActData.ArmType.Right, kind, 1, false));
+            }
+            menu.OnCommandSelected(acts);
+            if (kneel) PartyHome.TestKneel = who.Pointer;
+            return $"dualcast: {who.ownedCharacterData?.Name} casts ability {ability} twice on enemy {enemy}{(kneel ? ", to kneel once stepped out" : "")}";
         }
 #endif
 
