@@ -28,6 +28,7 @@ namespace BattleOptions
     //   bo where               scene, field, script, menus, battle (every ATB PR; the kit's state is FF VI's)
     //   bo battle <party>      a random-encounter battle (the kit's encount needs FF VI's MasterManager)
     //   bo find <name>         the monster parties with a monster of that name
+    //   bo turnorder           the Turn Order column: each unit's place, phase and time left
     //   bo walk <frames>       record the field player's position for that many frames; bo walk: the record
     //   bo walkfix <on|off>    smooth walking off/on for this run (a before/after; players always have it)
     //   bo snesbg <enable|disable>  toggle the SNES battle background
@@ -616,6 +617,7 @@ namespace BattleOptions
                 if (args.Length == 3 && args[0] == "place" && float.TryParse(args[1], out var placeX) && float.TryParse(args[2], out var placeY))
                     return Place(placeX, placeY);
                 if (args.Length >= 1 && args[0] == "order") return Order();
+                if (args.Length >= 1 && args[0] == "turnorder") return TurnOrder.Describe();
                 if (args.Length == 3 && args[0] == "resolution" && TestRun.Headless &&
                     int.TryParse(args[1], out int width) && int.TryParse(args[2], out int height) &&
                     width > 0 && height > 0)
@@ -764,6 +766,7 @@ namespace BattleOptions
                     if (args[1] == "pause") { if (on) ConfigMenu.KeepWait(); Settings.Set(Settings.Pause, on); }
                     else if (args[1] == "cast") Settings.Set(Settings.CastBars, on);
                     else if (args[1] == "enemy") Settings.Set(Settings.EnemyAtb, on);
+                    else if (args[1] == "turnorder") Settings.Set(Settings.TurnOrder, on);
                     else if (args[1] == "hp") Settings.Set(Settings.EnemyHp, on);
                     else if (args[1] == "mp") Settings.Set(Settings.EnemyMp, on);
                     else if (args[1] == "weak") Settings.Set(Settings.EnemyElements, on);
