@@ -234,6 +234,7 @@ namespace BattleOptions
                     return SnesWalkCycle.Describe();
                 }
                 if (args.Length >= 2 && args[0] == "walkfix") { Settings.Set(Settings.SmoothWalking, args[1] == "on"); return $"smooth walking {(SmoothWalk.On ? "on" : "off")}"; }
+                if (args.Length == 2 && args[0] == "autodash") return NewGameConfig.Apply(-1, -1, args[1] == "on", null);   // a run without holding a second key
                 if (args.Length == 2 && args[0] == "movestate" && int.TryParse(args[1], out int moveState)) return SmoothWalk.TestMoveState(moveState);
 #if FF4_BUILD
                 if (args.Length == 1 && args[0] == "testjoinrydia")
