@@ -1,0 +1,33 @@
+{
+ "game": "ff2",
+ "places": [
+  { "area": 1, "name": "World Map", "opens": "S1:40", "soon": "S1:66", "closes": "S1:72", "chests": "none", "maps": [1],
+    "why": "sc_e_0079 (top of Mysidian Tower) sets S1:72. From then on the game's own code (FootAttribute.SetupEncountData) rolls the world map's battles from the second grid (encount_grid_after), which lacks these enemies. S1:40 = sc_e_0044_3, the ship. S1:66 = sc_e_0073_1, back at sea with only the tower left." },
+  { "area": 2, "name": "Altair", "opens": "S1:0", "soon": "S1:66", "closes": "S1:72", "chests": "all", "maps": "none",
+    "why": "sc_e_0079 sets S1:72, and sc_Map_10010 then loads ev_e_0080 and later layers, none of which has the entrance to Altair (maps 2 and 101). S1:0 = sc_e_0001_5, which starts the game proper inside the town." },
+  { "area": 24, "name": "Dreadnought", "opens": "S1:32", "soon": "S1:34", "closes": "S1:35", "chests": "all", "maps": "all",
+    "why": "sc_e_0039_8 sets S1:35 on the world map. Only layer ev_e_0036 of sc_Map_10010 (S1:32 to S1:34) has the entrance to map 164. S1:32 = sc_e_0035. S1:34 = sc_e_0038 in the brig; the engine room (sc_e_0039) is all that is left." },
+  { "area": 26, "name": "Leviathan", "opens": "S1:63", "soon": "S1:65", "closes": "S1:66", "chests": "all", "maps": "all",
+    "why": "sc_e_0073 leaves for the world map, where sc_e_0073_1 sets S1:66. Only sc_e_0070 (world layer ev_e_0070, S1:62 to S1:65) leads in. S1:63 = sc_e_0070_1 inside. S1:65 = sc_e_0072_1, after the fight that guards the way out." },
+  { "area": 28, "name": "Cyclone", "opens": "S1:73", "soon": "S1:74", "closes": "S1:75", "chests": "all", "maps": "all",
+    "why": "sc_e_0082_3 sets S1:75 and moves the party to Castle Fynn. Only sc_e_0081 in world layer ev_e_0081 (S1:73 to S1:75) leads in. S1:73 = sc_e_0080_2, the means to reach it. S1:74 = sc_e_0081_1, set on entering." },
+  { "area": 29, "name": "Castle Palamecia", "opens": "S1:76", "soon": "S1:78", "closes": "S1:79", "chests": "all", "maps": "all",
+    "scenes": ["sc_e_0001_2", "sc_e_0001_16"],
+    "why": "sc_e_0086 leads through sc_e_0086_1 and sc_e_0086_2 to sc_e_0086_3, which sets S1:79. Only sc_e_0084 in world layer ev_e_0086 (S1:76 to S1:79) leads in. S1:76 = sc_e_0083, the airship. S1:78 = sc_e_0085_1, the last climb. The two scenes are the opening battle, which can't be won, so it adds nobody to the Bestiary." }
+ ],
+ "enemies_always": [41, 53, 55, 86, 90, 93, 110, 118],
+ "events": [
+  { "id": "gatrea-visit", "kind": "scene", "area": 3, "opens": "S1:0 & !S1:72", "soon": "S1:66", "closes": "S1:72 & S4:134", "done": "S4:134",
+    "how": "Walk into Gatrea once. The game's record of visited places counts it. There is nothing to pick up.",
+    "why": "sc_Map_20020 and sc_Map_20140 set S4:134 on entering (the opening scene lands there without it); no other scene leads there. sc_e_0079 sets S1:72, after which no world layer has the entrance, and resets S4:134, so nothing is said about it afterwards." },
+  { "id": "poft-visit", "kind": "scene", "area": 5, "opens": "S1:16 & !S1:72", "soon": "S1:66", "closes": "S1:72 & S4:138", "done": "S4:138",
+    "how": "Walk into Poft once. The game's record of visited places counts it.",
+    "why": "sc_map_20060 and sc_Map_20160 set S4:138 on entering; the ferry docks outside the town, so no scene does it for the player. sc_e_0079 sets S1:72, after which no world layer has the entrance, and resets S4:138. S1:16 = sc_e_0019_1, after Bafsk, which lies past Poft." },
+  { "id": "rebel-camp-visit", "kind": "scene", "area": 33, "opens": "S1:50 & !S1:52", "soon": "S1:51", "closes": "S1:52 & S4:143", "done": "S4:143",
+    "how": "Walk into the Rebel Camp on the world map before you finish your business in Castle Fynn. One step inside is enough; there is nothing to pick up.",
+    "why": "sc_Map_20090 sets S4:143 on entering. sc_e_0056 sets S1:50 and world layer ev_e_0057 has the entrance only until S1:52, which sc_e_0058_1 sets in Castle Fynn while it resets S4:143. S1:51 = sc_e_0057, inside the castle." },
+  { "id": "paul-storeroom", "kind": "item", "area": 9, "opens": "S1:72", "soon": "S1:73", "closes": "S1:75 & !S1:88", "done": "S1:88",
+    "how": "Learn \"Cyclone\" from Hilda or Gordon in Castle Fynn, then ask Paul about it in his house in Fynn. His storeroom opens, with 8 chests.",
+    "why": "sc_e_0128 sets S1:88 when Paul is asked about the word that sc_e_0126 and sc_e_0127 teach. Paul stands there only in layer ev_e_0080 of sc_Map_20031_1 (S1:72 to S1:75, sc_e_0082_3). sc_e_0216 opens the wall to map 22 (chests 223 to 230) for good, but only with S1:88." }
+ ]
+}

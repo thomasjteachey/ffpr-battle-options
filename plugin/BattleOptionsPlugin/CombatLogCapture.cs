@@ -30,7 +30,14 @@ namespace BattleOptions
         static int lastMessageFrame = -1;
         static string lastMessage;
         internal static bool Available { get; private set; }
-        static bool CaptureEnabled => Settings.CombatLog?.Value == true;
+        // The log opens from the command window's Row page (CombatLogCommand.cs), which FF I-III don't have
+#if PRKIT_PORTS
+        const bool Offered = true;
+#else
+        const bool Offered = false;
+        static string DescribeCommands() => "command window: no Row page in this game";
+#endif
+        static bool CaptureEnabled => Offered && Settings.CombatLog?.Value == true;
 
         sealed class UnitState
         {
@@ -40,8 +47,12 @@ namespace BattleOptions
 
         public override void Apply(Harmony harmony)
         {
+#if PRKIT_PORTS
             MenuKeys.ApplyModal(harmony, () => open);
             ApplyCommand(harmony);
+#else
+            if (!Offered) return;
+#endif
             bool messages = false;
             var signature = new[] { typeof(string), typeof(bool) };
             foreach (var path in new[] { "Last.UI.KeyInput.", "Last.UI.Touch." })
