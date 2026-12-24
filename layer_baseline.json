@@ -6,16 +6,6 @@
  "mod": "eo",
  "known": [
   {
-   "rule": "copies-kit",
-   "reason": "Copied from the kit without a check that they stay equal. Next: tools/kit_sync.py covers them as it does plugin/PrKit.",
-   "where": {
-    "tools/pr_atlas.py -> pr/tools/pr_atlas.py": 1,
-    "tools/pr_bundle.py -> pr/tools/pr_bundle.py": 1,
-    "tools/pr_images.py -> pr/tools/pr_images.py": 1,
-    "tools/prkit/games.py -> pr/tools/prkit/games.py": 5
-   }
-  },
-  {
    "rule": "mod-names-mod",
    "reason": "The text of a setting that only does something with that mod installed.",
    "where": {
