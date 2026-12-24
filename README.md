@@ -1,8 +1,8 @@
 # Extra Options for the FINAL FANTASY Pixel Remaster
 
 Battle and interface settings in the game's own **Config** menu for the FINAL FANTASY Pixel
-Remasters on Steam: choose **Extra Options**, the first row of Configuration, to open them (Back returns
-to Configuration). Font Style stays among the game's own rows. The available options depend on the game. Extra Options installs beside the
+Remasters on Steam: choose **Extra Options**, the first row of Configuration, to open them, sorted into
+submenus (Back returns a level). Font Style stays among the game's own rows. The available options depend on the game. Extra Options installs beside the
 unmodded game or other mods and changes no game data.
 
 Extra Options was called **Battle Options** before 0.4.36. Its files keep their old names
@@ -14,23 +14,52 @@ On the in-game **Save** screen, highlight a manual file and use **Copy Save** (L
 the destination, then confirm.
 Extra Options asks before deleting a file or replacing an occupied destination; that question
 starts on **Cancel**, so press Right to pick Delete (or Copy) first. Turn the actions off with
-**Save File Actions** under Config → Extra Options.
+**Save File Actions** under Config → Extra Options → Menus and Text.
+
+The Extra Options page has five submenus: Battle, Enemy Info, Exploration, Graphics, and Menus and Text. Each one shows only the rows your game and mods have.
+
+### In the Config list itself
 
 | Setting | Choices | What it does |
 |---|---|---|
 | **Battle Mode** | Wait / Active / **Pause** | Pause is Wait, and all of the battle's time also stops while you choose a command and while an action plays out: every ATB gauge (your party's and the enemies'), every chosen action's cast time and every status timer (Regen, Poison, Stop, Doom...). Time runs normally while you try to escape. If time stays stopped for 15 seconds, the BepInEx log says why (whose turn is waiting, what is playing, each gauge) every 30 seconds until it runs again (0.4.71). |
+| **Font Style** | The game's own choices / fonts from the NES, SNES, GBA and DS releases | Adds the bundled faces to the game's existing Font Style setting. A bundled face is used for all of the game's text: menus, dialogue, battle messages, choices and key hints (0.4.60; before, only the menus). Dialogue in a bundled face is drawn at one size, as wide as the game's Classic font, so its lines stay inside the window (0.4.62); a line breaks where the bundled face ends it, never past the window's edge or a word early (0.5.65). Stat names too wide for their column under a bundled face are shortened (Str., Def., Eva., M.Def, M.Eva) rather than drawn at half size (0.4.63). Every choice, the game's own included, applies at once with no "Apply changes" prompt. [Font credits and licenses](plugin/BattleOptionsPlugin/Fonts/README.md). |
+
+### Battle
+
+| Setting | Choices | What it does |
+|---|---|---|
+| **Extra Battle Speed** | 1x / 1.5x / 2x / 4x | Speeds up every battle, auto-battle or not: animations, ATB gauges, cast times, status timers and sound together. It multiplies with Auto-Battle Speed: 2x here with auto-battle at 1.5x plays at 3x. 1x (the default) is the game's own speed. This is not the game's own Battle Speed row, which only changes how fast ATB gauges fill. All six games (0.5.16). |
+| **Auto-Battle Speed** | 1x / 1.5x / 2x / 4x | How fast a battle plays while the game's auto-battle is on. The Pixel Remaster runs auto-battles at 1.5x (the default); the faster choices speed up everything in the battle together (animations, ATB gauges, cast times, status timers, sound), and 1x turns the speed-up off. Battles without auto-battle are unchanged. 3x was dropped in 0.5.16 (a saved 3x becomes 2x). |
 | **Cast Bars** | Off / On | While a character waits between a chosen command and its action (a spell's cast, an attack's wind-up, Jump's time in the air), their ATB gauge shows the wait left, draining. |
-| **Enemy ATB** | Off / On | Each enemy's ATB gauge is shown under it, behind the battle menus. A defeated enemy's gauge stays until its death animation starts; one that escapes loses it at once. Once the battle is won, lost or fled, every gauge and HP/MP number is put away, so none shows over the result windows (0.5.2). In FINAL FANTASY VI the fill turns red under Stop, yellow under Slow and green under Haste. |
 | **Turn Order** | Off / On | FF IV, V and VI: a column of small pictures down the right edge of the battle, the party's and the enemies' own battle sprites, in the order they are expected to act, soonest at the top. Whoever is acting now leads, framed in yellow; then the actions already waiting to play; then characters whose turn is up (white frames); then everyone else by the time left on their chosen action's wait (violet bar) or on their ATB gauge (yellow bar), at the speed each is really running at, so Haste, Slow and a mod's own ATB rules count. Fighters who can't take a turn (Stop, Sleep, Petrify) come last, dimmed. Party frames are blue and enemy frames red; the enemy under the target cursor gets a white frame. It is an estimate: a character still filling their gauge is placed by when it fills, since their command isn't chosen yet. It starts below the enemy info strip while that is up, and is hidden with the battle menus and once the battle is decided. |
-| **Enemy HP** | Off / On | Each enemy's current HP, in red, under its sprite and above the ATB gauge when one is shown. In supported mods such as Brave New World, a gold `x2` counts the enemy's remaining lives, including its current life. A defeated enemy's number stays until its death animation starts. A hit the enemy absorbs (green numbers) raises it (0.4.67). |
-| **Enemy MP** | Off / On | Each enemy's current MP in light blue, on the same line after its HP (or alone with Enemy HP off). A spell's MP cost comes off as soon as the game takes it (0.4.68). Enemies with no MP at all show none. |
-| **Enemy Status** | Off / On | While the target cursor is on an enemy, a strip across the top of the battle shows the status effects on it now (Poison, Slow, Protect...), updated as they change. |
-| **Enemy Weaknesses** | Off / On | In the same panel: the elements it is weak to, resists, absorbs and is immune to, and the statuses that can't affect it, read live from the game (a mod's own data, and changes in battle such as Tools' "now weak against fire"). |
 | **Combat Log** | Off / On | Timestamped actions show who acted, what they used, and the targets. Results include damage, critical hits, misses, healing, MP costs, status changes, and KOs. Identical enemies get letter suffixes. In battle, choose **Combat Log** on the Row page of the commands (where Row is: FF VI and V's Row, FF IV's Change). A finger moves entry by entry with the D-pad; the right stick, mouse wheel and scrollbar scroll, Page Up / Page Down move a screenful, Home and End jump to the oldest or newest entry. While it is open the battle menu's finger is grey and waits. Cancel closes the log. The window follows the selected interface, font, and window color; its text is a little larger since 0.5.67. |
 | **Battle Summary** | Off / On | With the victory screen, a small window lists each party member with four totals for that battle: **Damage** dealt to enemies, **Healing** (HP they restored to the party, themselves included), damage **Taken**, and their **Top Hit**. The numbers are the ones the battle showed, so a hit for more than an enemy had left counts in full; poison, Regen and other numbers nobody caused count only as damage taken. The window uses the game's window frame and font (Interface Style and Window Color included), sits at the bottom left clear of the game's own result windows, and closes with the victory screen. It works with Combat Log off. |
-| **Encounter Frequency** | 0x / 0.25x / 0.5x / 1x / 2x / 4x / 10x / Every Step | Under Config → Extra Options. 0x disables random battles, and Every Step starts a random battle on each eligible step. The setting reflects the main Config's Encounters switch if it was already off, including in Brave New World. |
+
+### Enemy Info
+
+| Setting | Choices | What it does |
+|---|---|---|
+| **Enemy HP** | Off / On | Each enemy's current HP, in red, under its sprite and above the ATB gauge when one is shown. In supported mods such as Brave New World, a gold `x2` counts the enemy's remaining lives, including its current life. A defeated enemy's number stays until its death animation starts. A hit the enemy absorbs (green numbers) raises it (0.4.67). |
+| **Enemy MP** | Off / On | Each enemy's current MP in light blue, on the same line after its HP (or alone with Enemy HP off). A spell's MP cost comes off as soon as the game takes it (0.4.68). Enemies with no MP at all show none. |
+| **Enemy ATB** | Off / On | Each enemy's ATB gauge is shown under it, behind the battle menus. A defeated enemy's gauge stays until its death animation starts; one that escapes loses it at once. Once the battle is won, lost or fled, every gauge and HP/MP number is put away, so none shows over the result windows (0.5.2). In FINAL FANTASY VI the fill turns red under Stop, yellow under Slow and green under Haste. |
+| **Enemy Status** | Off / On | While the target cursor is on an enemy, a strip across the top of the battle shows the status effects on it now (Poison, Slow, Protect...), updated as they change. |
+| **Enemy Status Glow** | Off / On | Outlines an enemy under Haste, Stop, Slow, Protect, Shell or Reflect in the party's status colours. |
+| **Enemy Weaknesses** | Off / On | In the same panel: the elements it is weak to, resists, absorbs and is immune to, and the statuses that can't affect it, read live from the game (a mod's own data, and changes in battle such as Tools' "now weak against fire"). |
 | **Enemy Steal/Drop** | Off / On | In the same panel: what the enemy can be stolen (the rare steal marked) and what it drops, from the active mod's own tables; after a successful steal, nothing left. |
-| **Free EL Respec** | Off / On | Brave New World only (the row shows only with it installed): on the esper screen's EL row ("Unspent EL"), press Shortcut (Q on a keyboard; the button that opens the magicite list) twice to refund every EL that character has spent, for free, and spend them again. EP, EL and banked SP stay; current HP/MP drop to the new maximums if needed. |
+
+### Exploration
+
+| Setting | Choices | What it does |
+|---|---|---|
+| **Encounter Frequency** | 0x / 0.25x / 0.5x / 1x / 2x / 4x / 10x / Every Step | 0x disables random battles, and Every Step starts a random battle on each eligible step. The setting reflects the main Config's Encounters switch if it was already off, including in Brave New World. |
+| **Party Followers** | Off / On | FF IV, V and VI: the rest of the party walks behind the leader on the field, one tile apart, in party order. They walk the exact path you walked. A poisoned member flashes green themselves, instead of the leader flashing for them. Any dialogue, chest, shop or event puts them back inside the leader, so a scene's own party members never appear twice, and so do vehicles and riding; they file out again as you walk on. Nobody can bump into them, and they change nothing else on the map. |
+| **High Contrast Map** | Off / On | The world map's minimap drawn solid instead of see-through, in stronger colours (darker sea, brighter land), with a larger marker for the party, so locations are easier to pick out. From Worlds Collide's high contrast world minimap flag. All six games (0.5.8). |
+
+### Graphics
+
+| Setting | Choices | What it does |
+|---|---|---|
 | **SNES Party Sprites** | Off / On | Original SNES party battle and field sprites, plus portraits where available. |
 | **SNES Enemy Sprites** | Off / On | Original SNES enemy sprites where available. |
 | **SNES Tiles** | Off / On | FF VI: the original tiles on the field maps and world maps. FF V: metalliguy's SNES Overworld Tileset and the original SNES tiles in towns and dungeons ([see below](#snes-tiles)). No ROM needed. FF IV: not offered for now. |
@@ -38,15 +67,20 @@ starts on **Cancel**, so press Right to pick Delete (or Copy) first. Turn the ac
 | **NES Party Sprites** | Off / On | FF I, II and III: the original NES party in battle and on the map, the townspeople and vehicles, and FF II's faces. Bundled art ([see below](#nes-graphics-for-ff-i-ii-and-iii)). |
 | **NES Enemy Sprites** | Off / On | FF I, II and III: the original NES monsters in battle and in the bestiary, on black as the NES showed them. Bundled art. |
 | **NES Tiles** | Off / On | FF I, II and III: the original NES tiles on the world maps and on the rooms that are the NES rooms cell for cell. Bundled art, no ROM needed. |
+| **Display** | Modern / Pixel Perfect / CRT | Called CRT Filter (Off / On) before 0.5.0. Pixel Perfect: every pixel of the field, world map and battle the same size on screen. CRT: the same with scanlines and an aperture-grille mask. While it is offered, the game's own Graphic Display row (Standard / Classic) is left out of Config (0.5.0). Every game, FF I to FF VI, since 0.5.1 (FF VI only before). In FF I to FF V the world map is drawn like the field and shares its grid. FF VI (0.4.60): The world map's characters are drawn at the field's pixel size too, so no row of theirs is doubled (0.4.72). Battles use the field's pixel size (their edges cropped); cursors, gauges and damage numbers stay on their targets. Menus, text and damage numbers share the grid and scanlines. Fine-tuning (the menus' cell size, scanline and mask strength, brightness) is in the [CRT] section of `BepInEx/config/prmod.battleoptions.cfg`. |
+| **Reduce Flashes** | Off / Worst / Most | For light sensitivity. Worst removes the bright full-screen flashes of spells and events; Most removes nearly all screen flashes, critical hits included. |
+
+### Menus and Text
+
+| Setting | Choices | What it does |
+|---|---|---|
 | **Interface Style** | Default / FF4 SNES / FF5 SNES / FF6 SNES | Changes the battle HUD and every field menu: roster, Items, Magic, Equip, Status, Save and Configuration, laid out and opened as that SNES game does. Any style works in any of the three games. In FINAL FANTASY IV the SNES styles' main menu shows each member's SNES portrait, as the SNES game does, not a walking sprite (0.5.3). In FINAL FANTASY V the roster's ABP (current / needed) moves with the Next column, so the needed ABP is no longer hidden under the command list (0.5.4). Under the SNES styles the battle's key hints are hidden, but Sabin's Blitz bar keeps its button icons (0.4.58). With Brave New World, the party list's Lv and EL no longer shift the first time Abilities is chosen (0.4.59). The blue bar on a targeted enemy's name sits under that name and its count (0.4.65). Under the FF4 style, Status closes as on the SNES: the page wipes up and its tab drops back into the command window (0.4.66). The Items page's Sort list opens over the description in the style's window (0.4.69, 0.4.70). In FINAL FANTASY VI, item equipment details open below the description so the item name, page controls and stats remain visible (0.5.38). Shops open in the style's windows, and the Save page shows each file's window whole at either end of the list (0.5.65). [Create an interface pack](plugin/BattleOptionsPlugin/Interfaces/README.md). |
 | **Window Color** / **Window Red** / **Green** / **Blue** | Default / Custom; 0-31 each | Menu, battle and message windows in a colour of your own, mixed from red, green and blue as on the SNES Config screens. Under the Default interface the remaster's own window fill takes the colour and keeps its shading and frame; the SNES styles draw their windows in it. Changing a colour value turns Window Color to Custom; Default (the default) keeps each style's own colour. All six games (0.5.19). |
-| **Display** | Modern / Pixel Perfect / CRT | Called CRT Filter (Off / On) before 0.5.0. Pixel Perfect: every pixel of the field, world map and battle the same size on screen. CRT: the same with scanlines and an aperture-grille mask. While it is offered, the game's own Graphic Display row (Standard / Classic) is left out of Config (0.5.0). Every game, FF I to FF VI, since 0.5.1 (FF VI only before). In FF I to FF V the world map is drawn like the field and shares its grid. FF VI (0.4.60): The world map's characters are drawn at the field's pixel size too, so no row of theirs is doubled (0.4.72). Battles use the field's pixel size (their edges cropped); cursors, gauges and damage numbers stay on their targets. Menus, text and damage numbers share the grid and scanlines. Fine-tuning (the menus' cell size, scanline and mask strength, brightness) is in the [CRT] section of `BepInEx/config/prmod.battleoptions.cfg`. |
-| **Party Followers** | Off / On | FF IV, V and VI: the rest of the party walks behind the leader on the field, one tile apart, in party order. They walk the exact path you walked. A poisoned member flashes green themselves, instead of the leader flashing for them. Any dialogue, chest, shop or event puts them back inside the leader, so a scene's own party members never appear twice, and so do vehicles and riding; they file out again as you walk on. Nobody can bump into them, and they change nothing else on the map. |
-| **High Contrast Map** | Off / On | The world map's minimap drawn solid instead of see-through, in stronger colours (darker sea, brighter land), with a larger marker for the party, so locations are easier to pick out. From Worlds Collide's high contrast world minimap flag. All six games (0.5.8). |
-| **Font Style** | The game's own choices / fonts from the NES, SNES, GBA and DS releases | Adds the bundled faces to the game's existing Font Style setting. A bundled face is used for all of the game's text: menus, dialogue, battle messages, choices and key hints (0.4.60; before, only the menus). Dialogue in a bundled face is drawn at one size, as wide as the game's Classic font, so its lines stay inside the window (0.4.62); a line breaks where the bundled face ends it, never past the window's edge or a word early (0.5.65). Stat names too wide for their column under a bundled face are shortened (Str., Def., Eva., M.Def, M.Eva) rather than drawn at half size (0.4.63). Every choice, the game's own included, applies at once with no "Apply changes" prompt. [Font credits and licenses](plugin/BattleOptionsPlugin/Fonts/README.md). |
-| **Extra Battle Speed** | 1x / 1.5x / 2x / 4x | Speeds up every battle, auto-battle or not: animations, ATB gauges, cast times, status timers and sound together. It multiplies with Auto-Battle Speed: 2x here with auto-battle at 1.5x plays at 3x. 1x (the default) is the game's own speed. This is not the game's own Battle Speed row, which only changes how fast ATB gauges fill. All six games (0.5.16). |
-| **Auto-Battle Speed** | 1x / 1.5x / 2x / 4x | How fast a battle plays while the game's auto-battle is on. The Pixel Remaster runs auto-battles at 1.5x (the default); the faster choices speed up everything in the battle together (animations, ATB gauges, cast times, status timers, sound), and 1x turns the speed-up off. Battles without auto-battle are unchanged. 3x was dropped in 0.5.16 (a saved 3x becomes 2x). |
 | **Typewriter Text** | Off / Slow / Normal / Fast | Message windows type their text out letter by letter, as the original releases do, instead of showing each page at once: 20, 40 or 80 letters a second. Lines wrap where they end up, so nothing moves as letters appear; the page-turn arrow waits for the last letter, and so does a choice (Yes/No or a list) under the page (0.5.65). A button press shows the rest of the page (it doesn't also turn the page); text after a mid-page stop types on from where it was. Off (the default) is the game's own. All six games (0.5.14). |
+| **Save File Actions** | Off / On | On the Save screen, copy the highlighted file with Left or delete it with Right. Both ask first. |
+| **Free EL Respec** | Off / On | Brave New World only (the row shows only with it installed): on the esper screen's EL row ("Unspent EL"), press Shortcut (Q on a keyboard; the button that opens the magicite list) twice to refund every EL that character has spent, for free, and spend them again. EP, EL and banked SP stay; current HP/MP drop to the new maximums if needed. |
+
+### Notes
 
 SNES options automatically use available packs for their categories. Turning a sprite option Off restores Pixel Remaster sprites during play. FFIV includes Yoshitsune's party sprite pack.
 In FF VI the SNES draws both steps of a walk up or down with the same feet, which limps at the Pixel
@@ -269,8 +303,9 @@ differs from that commit.
 - `ConfigMenu.cs`: the Config menu's rows are `ConfigCommandController`s whose `ConfigCommandsData`
   names their setting. Battle Mode gets a third choice; Cast Bars and Enemy ATB are copies of an
   On/Off row with setting types of their own, handled by hooks on the game's row set-up, Left/Right
-  and help-line methods. They sit on an Extra Options page: one row at the top of the list swaps
-  `commandList` for the page's rows on Confirm, and Cancel swaps it back.
+  and help-line methods. They sit under one Extra Options row at the top of the list, in submenus
+  (`Group` in the row table says which): Confirm swaps `commandList` for the submenu rows and again for a
+  submenu's own, and Cancel swaps back a level.
 - `PauseAtb.cs`: time is held while the game's queue of characters waiting for a command
   (`BattleProgressATB.battleATBOrderUiStack`) isn't empty or an action is being prepared, played or
   finished (`BattleActExection.GetStatingAct()`): every gauge increase (`ATBCalc`) is zero, the cast
