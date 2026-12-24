@@ -1,0 +1,36 @@
+{
+ "_doc": [
+  "The breaches of the levels shared -> game -> mod that the kit's tools/layer_check.py found here when it was added, by reason.",
+  "The rule: the kit's pr/docs/layers.md. This list may only shrink: fix one, then run the check with --update."
+ ],
+ "mod": "eo",
+ "known": [
+  {
+   "rule": "copies-kit",
+   "reason": "Copied from the kit without a check that they stay equal. Next: tools/kit_sync.py covers them as it does plugin/PrKit.",
+   "where": {
+    "tools/pr_atlas.py -> pr/tools/pr_atlas.py": 1,
+    "tools/pr_bundle.py -> pr/tools/pr_bundle.py": 1,
+    "tools/pr_images.py -> pr/tools/pr_images.py": 1,
+    "tools/prkit/games.py -> pr/tools/prkit/games.py": 5
+   }
+  },
+  {
+   "rule": "mod-names-mod",
+   "reason": "The text of a setting that only does something with that mod installed.",
+   "where": {
+    "plugin/BattleOptionsPlugin/Settings.cs -> bnw": 2
+   }
+  },
+  {
+   "rule": "mod-names-mod",
+   "reason": "Extra Options runs beside the other mods and reads their rules to show the right number or row. Next: a kit setting each mod fills in; it needs a check in the game with each mod.",
+   "where": {
+    "plugin/BattleOptionsPlugin/ClassicRosterRows.cs -> bnw": 1,
+    "plugin/BattleOptionsPlugin/ConfigMenu.cs -> bnw": 6,
+    "plugin/BattleOptionsPlugin/Ff6EquipmentProgress.cs -> bc": 3,
+    "plugin/BattleOptionsPlugin/Ff6EquipmentProgress.cs -> wc": 4
+   }
+  }
+ ]
+}
