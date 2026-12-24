@@ -367,6 +367,10 @@ namespace BattleOptions
             }
         }
 
+        // The shown strip's bottom edge in the root's space, or null (TurnOrder starts its column under it).
+        internal static float? PanelBottom => panel != null && panel.activeSelf
+            ? panelRect.anchoredPosition.y - panelRect.sizeDelta.y : (float?)null;
+
         static void HidePanel()
         {
             Shown = "";

@@ -92,11 +92,14 @@ namespace BattleOptions
         }
 
         // The wait left for a character's chosen action, as a fraction (1 = just chosen), or -1.
-        internal static float WaitLeft(BattleUnitData unit)
+        internal static float WaitLeft(BattleUnitData unit) => WaitLeft(unit, out _);
+
+        // The same, and the wait's whole length on the game's clock (0: none known).
+        internal static float WaitLeft(BattleUnitData unit, out float total)
         {
+            total = 0f;
             if (!AtbDisplayHooks.TryGetChant(unit, out var act, out var time)) return -1f;
             var key = act.Pointer;
-            float total;
             lock (totals)
             {
                 totals.TryGetValue(key, out total);
