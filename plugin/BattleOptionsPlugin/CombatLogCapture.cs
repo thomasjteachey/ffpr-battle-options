@@ -143,7 +143,7 @@ namespace BattleOptions
             Append(message, Kind.Message);
         }
 
-        static string UnitBaseName(BattleUnitData unit)
+        internal static string UnitBaseName(BattleUnitData unit)
         {
             var enemy = unit?.TryCast<BattleEnemyData>();
             return enemy != null ? TextOf((enemy.MonsterMaster ?? enemy.GetMonster())?.MesIdName)
