@@ -1,6 +1,6 @@
 {
   "url": "https://github.com/thomasjteachey/ffpr-kit.git",
   "path": "pr/plugin/PrKit",
-  "commit": "83822137524475b3bcd2718796aa6ff36850af00",
-  "subject": "Train 20261223-2306 (#145)"
+  "commit": "4badfb4eec0b25d4571e78d0e6ecb1eac695ac7e",
+  "subject": "FF V port start: the new game's gil is the SNES game's, not the remaster's 500 (#147)"
 }
