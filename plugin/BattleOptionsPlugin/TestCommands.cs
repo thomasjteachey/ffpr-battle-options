@@ -623,6 +623,7 @@ namespace BattleOptions
                 if (args.Length >= 1 && args[0] == "turnorder") return TurnOrder.Describe();
                 if (args.Length >= 1 && args[0] == "summary") return BattleSummary.Describe(args.Length >= 2 && args[1] == "labels");
                 if (args.Length == 3 && args[0] == "followers" && args[1] == "poison" && int.TryParse(args[2], out int ill)) return PartyFollowers.Poison(ill);
+                if (args.Length == 3 && args[0] == "followers" && args[1] == "leader" && int.TryParse(args[2], out int lead)) return PartyFollowers.Lead(lead);
                 if (args.Length >= 1 && args[0] == "followers") return args.Length > 1 && args[1] == "talk" ? PartyFollowers.Beside() : PartyFollowers.Describe();
                 if (args.Length == 3 && args[0] == "resolution" && TestRun.Headless &&
                     int.TryParse(args[1], out int width) && int.TryParse(args[2], out int height) &&

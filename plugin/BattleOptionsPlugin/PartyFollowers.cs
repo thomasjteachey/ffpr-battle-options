@@ -64,7 +64,7 @@ namespace BattleOptions
         static Vector3 seenFrom, seenTo;
         static IntPtr field;              // the FieldController the followers belong to
         static int map = -1;
-        static float nextParty;
+        static bool dressed;              // the followers match the party (false: a new map, a script, or the party changed)
         static int count;                 // followers with a party member
         static string why = "not started";
         static int madeCount, resets, scripts;
@@ -90,10 +90,15 @@ namespace BattleOptions
 
             var pos = player.transform.localPosition;
             Track(player, pos);
-            if (Time.unscaledTime >= nextParty) { nextParty = Time.unscaledTime + 0.5f; Dress(fc); }
+            Line(fc, player, pos);
+            why = "following";
+        }
+
+        static void Line(FieldController fc, FieldPlayer player, Vector3 pos)
+        {
+            if (!dressed) dressed = Dress(fc);
             float t = Progress(player, pos);
             for (int i = 0; i < followers.Count; i++) Place(fc, followers[i], i, t, pos);
-            why = "following";
         }
 
         // walking or dashing on their own feet, on a map seen from above
@@ -120,7 +125,7 @@ namespace BattleOptions
                 map = -1;
             }
             int now = UserDataManager.Instance()?.CurrentMapId ?? 0;
-            if (now != map) { map = now; Reset("new map"); nextParty = 0f; }
+            if (now != map) { map = now; Reset("new map"); dressed = false; }
             var slots = fc.residentPartyEntityList;
             if (slots == null || slots.Count < 2) { why = "no party slots"; return false; }
             for (int i = followers.Count - 1; i >= 0; i--)
@@ -134,6 +139,7 @@ namespace BattleOptions
                 e.gameObject.SetActive(false);
                 followers.Add(new Follower { Entity = e });
                 madeCount++;
+                dressed = false;
             }
             return true;
         }
@@ -194,19 +200,37 @@ namespace BattleOptions
 
         // --- the followers ------------------------------------------------------------------------------------
 
-        // who walks: the party's members in their order, without the leader on the map
-        static void Dress(FieldController fc)
+        // FieldController.ChangeAssetOfPartyPuppet dresses the game's own party copies, and is the one step shared by
+        // a new leader on the field (ChangePlayableCharacter), the menu's close and a battle's end
+        // (ChangeAssetPartyCharacter) and a map's start (SetPartyCharacterAsset). The leader and the copies' art are
+        // set when it returns, so the line changes in the same frame.
+        public static void Party_Postfix(FieldController __instance)
         {
+            if (!Wanted || followers.Count == 0) return;
+            dressed = false;
+            try
+            {
+                var player = __instance.player;
+                if (inScript || why != "following" || __instance.Pointer != field || player == null) return;   // at their next step out
+                Line(__instance, player, player.transform.localPosition);
+            }
+            catch (Exception e) { Hooks.WarnOnce("party followers' new order", e); }
+        }
+
+        // who walks: the party's members in their order, without the leader on the map. False: someone's art isn't there yet
+        static bool Dress(FieldController fc)
+        {
+            bool all = true;
             count = 0;
             var party = UserDataManager.Instance()?.GetCorpsListClone();
             var slots = fc.residentPartyEntityList;
-            if (party == null) return;
+            if (party == null || slots == null) return false;
             int leader = fc.GetPickupCharacterCorpsId();
             for (int slot = 0; slot < party.Count && slot < slots.Count && count < followers.Count; slot++)
             {
                 if (slot == leader || party[slot] == null || party[slot].CharacterId <= 0) continue;
                 var art = slots[slot]?.TryCast<FieldSpriteEntity>()?.AssetStructure;
-                if (art == null) continue;
+                if (art == null) { all = false; continue; }
                 var f = followers[count++];
                 f.Slot = slot;
                 if (f.Asset == art.Pointer) continue;
@@ -219,6 +243,7 @@ namespace BattleOptions
                 f.Layer = -1;
             }
             for (int i = count; i < followers.Count; i++) followers[i].Slot = -1;
+            return all;
         }
 
         static void Place(FieldController fc, Follower f, int index, float t, Vector3 leader)
@@ -298,7 +323,10 @@ namespace BattleOptions
         {
             bool b = Hooks.Patch(h, typeof(ConditionDamage), nameof(ConditionDamage.Last_Map_IFootMonitor_ExcuteEffect), typeof(PartyFollowers),
                 nameof(Flash_Prefix), nameof(Flash_Postfix));
-            Kit.Info($"[followers] poison flash: ConditionDamage.ExcuteEffect {(b ? "hooked" : "NOT hooked")}");
+            bool p = Hooks.Patch(h, typeof(FieldController), nameof(FieldController.ChangeAssetOfPartyPuppet), typeof(PartyFollowers),
+                null, nameof(Party_Postfix));
+            Kit.Info($"[followers] poison flash: ConditionDamage.ExcuteEffect {(b ? "hooked" : "NOT hooked")}; " +
+                     $"party changes: FieldController.ChangeAssetOfPartyPuppet {(p ? "hooked" : "NOT hooked")}");
         }
 
         static string flashed = "none";
@@ -494,6 +522,7 @@ namespace BattleOptions
             scripts++;
             scriptWhy = now;
             Reset(now);
+            dressed = false;   // scripts change the party and its art
         }
 
         // null: the player has the controls, or is in a menu, or a battle was met on the way (the trail waits)
@@ -552,6 +581,17 @@ namespace BattleOptions
             return "error: no condition hurts on foot";
         }
 
+        // a test's new leader, the way the game switches them; the line is read in the same frame
+        internal static string Lead(int slot)
+        {
+            var fc = FieldMaps.Controller;
+            if (fc?.player == null) return "error: no field";
+            string Line() { var sb = new StringBuilder($"leader {fc.GetPickupCharacterCorpsId()}, behind"); foreach (var f in followers) sb.Append($" {f.Slot}"); return sb.ToString(); }
+            var before = Line();
+            fc.Last_Map_IMapAccessor_ChangePlayableCharacter(slot);
+            return $"line: {before} -> {Line()}";
+        }
+
         // a test's way to a chat: the leader onto the tile below someone with something to say
         internal static string Beside()
         {
@@ -595,6 +635,7 @@ namespace BattleOptions
         internal static string Describe() => "party followers: not in this game";
         internal static string Beside() => "party followers: not in this game";
         internal static string Poison(int slot) => "party followers: not in this game";
+        internal static string Lead(int slot) => "party followers: not in this game";
     }
 }
 #endif
