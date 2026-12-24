@@ -31,7 +31,8 @@ namespace BattleOptions
     //   bo turnorder           the Turn Order column: each unit's place, phase and time left
     //   bo summary             the Battle Summary: where its window is and each party member's totals this battle (labels: the result menu's text it sizes itself from)
     //   bo walk <frames>       record the field player's position for that many frames; bo walk: the record
-    //   bo walkfix <on|off>    smooth walking off/on for this run (a before/after; players always have it)
+    //   bo walkfix <on|off>    smooth walking off/on for this run (the cfg's SmoothWalking)
+    //   bo movestate <0-6>     the field player's next steps as walk 0, dash 1, airship 2, ship 3, low flyer 4, chocobo 5 (its speed, no vehicle)
     //   bo snesbg <enable|disable>  toggle the SNES battle background
     //   bo encountertype [normal|back|first|pincer|side|off]  FF VI: the next battles' encounter type (headless test runs only)
     //   bo snesbg step [start|path] observe the next FFVI action step or check its native destination
@@ -231,7 +232,8 @@ namespace BattleOptions
                     if (args.Length >= 2) SnesWalkCycle.On = args[1] == "on";
                     return SnesWalkCycle.Describe();
                 }
-                if (args.Length >= 2 && args[0] == "walkfix") { SmoothWalk.On = args[1] == "on"; return $"smooth walking {(SmoothWalk.On ? "on" : "off")}"; }
+                if (args.Length >= 2 && args[0] == "walkfix") { Settings.Set(Settings.SmoothWalking, args[1] == "on"); return $"smooth walking {(SmoothWalk.On ? "on" : "off")}"; }
+                if (args.Length == 2 && args[0] == "movestate" && int.TryParse(args[1], out int moveState)) return SmoothWalk.TestMoveState(moveState);
 #if FF4_BUILD
                 if (args.Length == 1 && args[0] == "testjoinrydia")
                 {

@@ -63,12 +63,14 @@ the SNES. Story scenes on the map (surprise, laughing, arms raised, waving, kick
 aside) show the SNES's own poses too, from the SNES's frame table; before, those poses switched to the remaster's
 art in the middle of a scene (0.5.64). Townspeople keep the remaster's art in FF V.
 
-**Smooth walking** (a fix, always on, no Config row): the Pixel Remasters move the party a little more
+**Smooth walking** (a fix, on by default, no Config row): the Pixel Remasters move the party a little more
 than a pixel a frame, so every few frames a step jumps two pixels and walking stutters. With the mod every
-field frame moves a whole number of pixels: walking 1 px a frame (the SNES's speed, about 10% slower than
-the unmodded PR), dashing 2, ships and the chocobo evenly too; the time left at the end of a tile carries
-into the next; on 60/120 Hz screens the game waits for the refresh (still 60 fps). Scripted moves keep
-their timing.
+field frame moves a whole number of pixels: walking 1 px a frame (the SNES's speed, slower than the
+unmodded PR), dashing and ships 2, the chocobo evenly too, and in FF IV the airships 4; the time left at the end
+of a tile carries into the next; on 60/120 Hz screens the game waits for the refresh (still 60 fps). Scripted
+moves keep their timing. To use another mod that sets the walking speed, close the game and set
+`SmoothWalking = false` in `BepInEx/config/prmod.battleoptions.cfg`: Extra Options then leaves the walking speed
+and vsync alone.
 
 **Equipment progress** (always on, no Config row; FF V and VI): the Chicken Knife's and Brave Blade's
 descriptions show their current attack and how many escapes or wins are left to full power; the Cursed

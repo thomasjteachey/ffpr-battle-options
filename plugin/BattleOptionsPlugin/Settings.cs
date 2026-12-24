@@ -29,6 +29,7 @@ namespace BattleOptions
         internal static ConfigEntry<bool> CrtFilter, CrtGridOnly, CrtFill, CrtMatchField;
         internal static ConfigEntry<bool> HighContrastMap;
         internal static ConfigEntry<bool> PartyFollowers;
+        internal static ConfigEntry<bool> SmoothWalking;
         internal static ConfigEntry<float> CrtScanlines, CrtMask, CrtSharpness, CrtBrightness, CrtLines;
         internal static ConfigEntry<int> CrtMenuPixels;
         // 3: a background pack on the remaster's layout (SnesArt.PackOffered). Not 2: a saved 2 (the former Cropped
@@ -103,6 +104,10 @@ namespace BattleOptions
             if (BattleOptions.PartyFollowers.Offered)
                 PartyFollowers = cfg.Bind("Settings", "PartyFollowers", false,
                     "On the field, the rest of the party walks behind the leader. Any dialogue or event, a vehicle and the airship put them back inside the leader. Config menu: Party Followers.");
+            SmoothWalking = cfg.Bind("Settings", "SmoothWalking", true,
+                "true: the party moves a whole number of pixels every frame on the field, and on 60/120 Hz screens the game waits for the refresh. " +
+                "false: the game's own movement; Extra Options leaves walking speed and vsync alone, for use with another mod that sets them. " +
+                "Only in this file (no Config menu row); takes effect when the game starts.");
             HighContrastMap = cfg.Bind("Settings", "HighContrastMap", false,
                 "The world map's minimap drawn opaque in stronger colours (darker water, brighter land), with a larger party marker. Config menu: High Contrast Map.");
             Flashes = cfg.Bind("Settings", "ReduceFlashes", PrKit.FlashLimiter.Level.Off,
