@@ -53,12 +53,12 @@ namespace BattleOptions
         static List<Place> places;
         static List<Event> events;
         static readonly Dictionary<int, int[]> versions = new Dictionary<int, int[]>();   // an enemy: every version its Bestiary entry holds
-        static bool loaded;
+        static string loaded;   // the list read last
 
         internal static int Found { get; private set; }
         internal static int Missed { get; private set; }
 
-        // the lists are the plain game's: wrong for a mod with a story or chests of its own
+        // the lists are the plain games' and Brave New World's: wrong for another mod with a story or chests of its own
         internal static bool Offered => !GameFeatures.OtherGame && Load();
         internal static bool Any => places?.Count > 0 || events?.Count > 0;   // FF I has nothing to miss
         internal static bool Wanted => Settings.Missables?.Value == true && Offered;
@@ -67,9 +67,11 @@ namespace BattleOptions
 
         static bool Load()
         {
-            if (loaded) return places != null;
-            loaded = true;
-            string name = $"BattleOptions.Missables.{Game.Current.ToString().ToLowerInvariant()}.json";
+            string name = $"BattleOptions.Missables.{(GameFeatures.BraveNewWorld ? "bnw" : Game.Current.ToString().ToLowerInvariant())}.json";
+            if (loaded == name) return places != null;
+            loaded = name;
+            places = null;
+            events = null;
             try
             {
                 using var stream = typeof(Missables).Assembly.GetManifestResourceStream(name);
@@ -102,7 +104,7 @@ namespace BattleOptions
                     });
                 events = foundEvents;
                 places = foundPlaces;
-                Kit.Info($"[missables] {places.Count} places and {events.Count} events that can close");
+                Kit.Info($"[missables] {name.Split('.')[2]}: {places.Count} places and {events.Count} events that can close");
             }
             catch (Exception e) { Hooks.WarnOnce("missables data", e); }
             return places != null;

@@ -18,6 +18,11 @@ there, or miss one that is.
 The game's extracted files: --data DIR, or FFPR_DATA (a folder with ff1..ff6 inside, each holding master/, message/ and
 map_*/), else the workshop beside this repository.
 
+Brave New World (bnw) changes FF VI, so its list holds only what differs: "like" names the list it starts from, a place
+is added, an event stands in for the one of the same id or is added, "without" drops events (with the reason), and
+"plugin_flags" are flags its plugin sets rather than a script. Its files are laid over the game's: --mod with its Magicite
+folder or its release zip, or FFPR_BNW, else the newest release the workshop keeps.
+
 The player reads an event's `how` and a place's name, floors, items and enemies as soon as the place can be entered.
 So `how` says where, what and how, and never tells the story: not who dies, leaves, returns or turns, nor why or when a
 place closes. That belongs in `why`, which stays here.
@@ -32,6 +37,7 @@ Conditions, in the lists and in the built file:
     ! & | ( )        not, and, or, grouping
 """
 import argparse
+import atexit
 import collections
 import csv
 import functools
@@ -40,16 +46,48 @@ import json
 import os
 import re
 import sys
+import tempfile
+import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
-GAMES = ("ff1", "ff2", "ff3", "ff4", "ff5", "ff6")
+GAMES = ("ff1", "ff2", "ff3", "ff4", "ff5", "ff6", "bnw")
+MODS = {"bnw": "ff6"}   # a mod with a list of its own: the game it changes
 SPECS = os.path.join(REPO, "missables")
 BUILT = os.path.join(REPO, "plugin", "BattleOptionsPlugin", "Missables")
 KINDS = ("item", "ally", "ability", "scene", "enemy")
 
 
+def mod_files(game, given=None):
+    """A mod's changed files (its Magicite folder): --mod with the folder or the mod's release zip, FFPR_<MOD>, or the
+    newest release the workshop keeps."""
+    path = given or os.environ.get("FFPR_" + game.upper())
+    if not path:
+        kept = glob.glob(os.path.join(REPO, "..", "..", "workshop", "pr", "build", "release-cache", game, "v*", "*.zip"))
+        kept.sort(key=lambda z: [int(n) for n in re.findall(r"\d+", os.path.basename(os.path.dirname(z)))])
+        path = kept[-1] if kept else None
+    if not path or not os.path.exists(path):
+        sys.exit(f"{game}: no mod files (--mod with its Magicite folder or its release zip)")
+    print(f"{game}: {os.path.normpath(path)}", file=sys.stderr)
+    if os.path.isdir(path):
+        return path
+    unpacked = tempfile.TemporaryDirectory(prefix="missables-")
+    atexit.register(unpacked.cleanup)
+    with zipfile.ZipFile(path) as z:
+        for name in z.namelist():
+            _, found, inner = name.partition("StreamingAssets/Magicite/")
+            inner = inner.partition("/")[2]
+            # Windows' path limit: only what is read here, and without the folders every asset shares
+            if found and inner.endswith((".json", ".csv", ".txt")) and ".." not in name:
+                to = os.path.join(unpacked.name, *inner.replace("Assets/GameAssets/Serial/", "").split("/"))
+                os.makedirs(os.path.dirname(to), exist_ok=True)
+                with open(to, "wb") as f:
+                    f.write(z.read(name))
+    return unpacked.name
+
+
 def data_root(game, given=None):
+    game = MODS.get(game, game)
     base = given or os.environ.get("FFPR_DATA")
     if base:
         tries = [os.path.join(base, game), os.path.join(base, game, "vanilla")]
@@ -68,16 +106,28 @@ def banked(name, number):
     return name[:-1] + str(int(name[-1]) + number // 256), number % 256
 
 
+def reached(ops):
+    """The lines of a script that can run at all, following its jumps, calls and branches from the top. The game goes on
+    after the line a jump names (a label, or in a mod's scripts the line it replaced)."""
+    seen, todo = set(), [0]
+    while todo:
+        i = todo.pop()
+        if i in seen or not 0 <= i < len(ops):
+            continue
+        seen.add(i)
+        _, op, ints, _ = ops[i]
+        if op in ("Jump", "Call") or op.startswith("Branch"):
+            todo += [n + 1 for n in ints if n][-1:]
+        if op not in ("Jump", "Exit", "Return"):
+            todo.append(i + 1)
+    return seen
+
+
 class GameData:
-    def __init__(self, game, root):
-        self.game, self.root = game, root
-        self.master = os.path.join(root, "master", "Assets", "GameAssets", "Serial", "Data", "Master")
+    def __init__(self, game, root, mod=None):
+        self.game, self.root, self.mod = game, root, mod
         self.text = {}
-        mes = os.path.join(root, "message", "Assets", "GameAssets", "Serial", "Data", "Message")
-        for name in ("system_en.txt", "story_mes_en.txt"):
-            path = os.path.join(mes, name)
-            if not os.path.exists(path):
-                continue
+        for path in (p for name in ("system_en.txt", "story_mes_en.txt") for p in reversed(self.layers("message", "Data", "Message", name))):
             with open(path, encoding="utf-8-sig") as f:
                 for line in f:
                     key, _, value = line.rstrip("\n").partition("\t")
@@ -102,9 +152,37 @@ class GameData:
             self.bestiary.append(monsters[0])
             self.versions[monsters[0]] = monsters
 
+    def layers(self, kind, *parts):
+        """The game's own file and then the mod's: a mod's tables and texts hold only the rows it changes or adds."""
+        found = [os.path.join(self.root, kind, "Assets", "GameAssets", "Serial", *parts)]
+        if self.mod:
+            found += [os.path.join(self.mod, kind, "Assets", "GameAssets", "Serial", *parts), os.path.join(self.mod, kind, *parts)]
+        return [p for p in found if os.path.exists(p)]
+
+    def map_files(self, *patterns, maps="map_*"):
+        """The maps' files, sorted; a mod's file stands in, in its place, for the game's one of the same map and name."""
+        found, order = {}, {}
+        for root in filter(None, (self.root, self.mod)):
+            for pattern in patterns:
+                for path in glob.glob(os.path.join(root, maps, "**", pattern), recursive=True):
+                    if os.path.join("", "keys", "") not in path:
+                        key = os.path.basename(os.path.dirname(path)).lower(), os.path.basename(path).lower()
+                        found[key] = path
+                        order.setdefault(key, os.path.relpath(path, root))
+        return [found[k] for k in sorted(found, key=order.get)]
+
     def table(self, name):
-        with open(os.path.join(self.master, name + ".csv"), encoding="utf-8-sig", newline="") as f:
-            return list(csv.DictReader(f))
+        rows = []
+        for path in self.layers("master", "Data", "Master", name + ".csv"):
+            with open(path, encoding="utf-8-sig", newline="") as f:
+                layer = list(csv.DictReader(f))
+            at = {row.get("id"): i for i, row in enumerate(rows)}   # empty for the game's own, where an id can come twice
+            for row in layer:
+                if row.get("id") in at:
+                    rows[at[row["id"]]] = {**rows[at[row["id"]]], **row}
+                else:
+                    rows.append(row)
+        return rows
 
     def say(self, key):
         return self.text.get(key, key or "")
@@ -135,7 +213,7 @@ class GameData:
     def scripts(self):
         """Every event script: {name, map id, map folder, title, ops [(label, mnemonic, ints, strings)]}."""
         out = []
-        for path in sorted(glob.glob(os.path.join(self.root, "map_*", "**", "sc_*.json"), recursive=True)):
+        for path in self.map_files("sc_*.json"):
             try:
                 with open(path, encoding="utf-8") as f:
                     doc = json.load(f)
@@ -155,9 +233,7 @@ class GameData:
     def objects(self):
         """Every chest and pickup on the maps: {flag: [{map, x, y, content, num, script}]}."""
         out = collections.defaultdict(list)
-        files = [p for pat in ("entity_default.json", "ev_*.json", "hidden*.json")
-                 for p in glob.glob(os.path.join(self.root, "map_*", "**", pat), recursive=True)]
-        for path in sorted(files):
+        for path in self.map_files("entity_default.json", "ev_*.json", "hidden*.json"):
             with open(path, encoding="utf-8") as f:
                 text = f.read()
             if '"flag_id"' not in text:
@@ -224,7 +300,7 @@ class GameData:
             cells[int(row["encount_area_grid_number"])] |= {
                 int(v) for k, v in row.items() if k and k.startswith("foot") and v and int(v) > 0}
         laid = {}
-        for path in glob.glob(os.path.join(self.root, "map_1*", "**", "encount_grid.json"), recursive=True):
+        for path in self.map_files("encount_grid.json", maps="map_1*"):
             world = self.map_by_name.get(os.path.basename(os.path.dirname(path)).lower())
             if world:
                 with open(path, encoding="utf-8") as f:
@@ -255,7 +331,8 @@ class GameData:
             ops = script["ops"]
             sets = [i for i, (_, op, ints, strings) in enumerate(ops)
                     if op == "SetFlag" and ints and strings and banked(str(strings[0]), ints[0]) == name]
-            gives = [(abs(i - at), ops[i][2][0]) for i, op in enumerate(ops) if op[1] == "GetItem" and op[2] for at in sets]
+            runs = reached(ops)   # a mod's changed script can keep the game's own gift, jumped over
+            gives = [(abs(i - at), ops[i][2][0]) for i, op in enumerate(ops) if op[1] == "GetItem" and op[2] and i in runs for at in sets]
             where = self.map_by_name.get(script["folder"].lower())
             if gives and where:
                 return [flag, where, min(gives)[1]]
@@ -428,12 +505,22 @@ def load_spec(game):
     if not os.path.exists(path):
         sys.exit(f"{path}: not there yet")
     with open(path, encoding="utf-8") as f:
-        return json.load(f)
+        spec = json.load(f)
+    if spec.get("like"):
+        base, own = load_spec(spec["like"]), {e.get("id"): e for e in spec.get("events", [])}
+        unknown = [i for i in spec.get("without", {}) if i not in {e["id"] for e in base["events"]}]
+        if unknown:
+            sys.exit(f"{path}: 'without' names no event of {spec['like']}: {', '.join(unknown)}")
+        spec["places"] = base["places"] + spec.get("places", [])
+        spec["enemies_always"] = base.get("enemies_always", []) + spec.get("enemies_always", [])
+        spec["events"] = [own.pop(e["id"], e) for e in base["events"] if e["id"] not in spec.get("without", {})] + list(own.values())
+    return spec
 
 
 def compile_spec(g, spec):
     """(the plugin's data, errors, notes)"""
     errors, notes = [], []
+    by_plugin = spec.get("plugin_flags", [])
     boxes = {b["flag"]: b for b in g.boxes}
 
     def condition(where, text, needed=True, settable=True):
@@ -449,7 +536,8 @@ def compile_spec(g, spec):
         for leaf in leaves(tree):
             kind, _, value = leaf.partition(":")
             if kind[0] in "ST" and kind[1:].isdigit():
-                if settable and not (g.flags.get(flag_key(leaf)) or {}).get("set") and not (kind == "T1" and int(value) in boxes):
+                if (settable and leaf not in by_plugin and not (g.flags.get(flag_key(leaf)) or {}).get("set")
+                        and not (kind == "T1" and int(value) in boxes)):
                     errors.append(f"{where}: no script sets {leaf}")
             elif kind == "item" and int(value) not in g.content:
                 errors.append(f"{where}: no content {value}")
@@ -577,11 +665,12 @@ def main():
     ap.add_argument("what", choices=("places", "place", "flag", "story", "find", "enemies", "check", "build"))
     ap.add_argument("args", nargs="*")
     ap.add_argument("--data")
+    ap.add_argument("--mod")
     a = ap.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")
     failed = False
     for game in GAMES if a.game == "all" else (a.game,):
-        g = GameData(game, data_root(game, a.data))
+        g = GameData(game, data_root(game, a.data), mod_files(game, a.mod) if game in MODS else None)
         if a.what == "places":
             show_places(g)
         elif a.what == "place":

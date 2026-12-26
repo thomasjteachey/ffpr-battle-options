@@ -21,7 +21,10 @@ namespace BattleOptions
         internal static bool HasCrtFilter => Supported;
         // A mod with its own save list is installed (a randomizer, a hack's port): its story, chests or start aren't the
         // plain game's. Every such mod publishes its save tag as it loads (PrKit/ModSaves.cs), so ask after loading.
-        internal static bool OtherGame =>
-            AppDomain.CurrentDomain.GetData(BugReport.SaveTagsKey) is List<string> tags && tags.Count > 0;
+        // Brave New World is the one Missables and New Game+ know (Missables/bnw.json, NewGamePlusBnw.cs), so it isn't
+        // "another game" to them; with a second mod's saves beside it (a Worlds Collide seed on BNW) it is.
+        internal static bool OtherGame => SaveTags is { Count: > 0 } && !BraveNewWorld;
+        internal static bool BraveNewWorld => Game.Current == PrGame.FF6 && SaveTags is { Count: 1 } tags && tags[0] == "BraveNewWorld";
+        static List<string> SaveTags => AppDomain.CurrentDomain.GetData(BugReport.SaveTagsKey) as List<string>;
     }
 }
