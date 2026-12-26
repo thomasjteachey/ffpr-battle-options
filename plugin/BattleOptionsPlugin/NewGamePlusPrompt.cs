@@ -23,6 +23,7 @@ namespace BattleOptions
 
         static readonly Color Chosen = new Color(1f, 0.87f, 0.1f);   // the title's own yellow for its chosen line
         static bool open, passing;
+        static readonly FreshKeys keys = new FreshKeys();   // the press that chose New Game doesn't also answer the question
         static int openedFrame, row, file;
         static List<SaveSlotData> files = new List<SaveSlotData>();
         static TitleWindowController title;
@@ -58,6 +59,7 @@ namespace BattleOptions
                 if (!Create()) { NewGamePlus.Begin(null); return true; }
                 open = true;
                 openedFrame = Time.frameCount;
+                keys.Spend();
                 return false;
             }
             catch (Exception e)
@@ -70,6 +72,7 @@ namespace BattleOptions
 
         internal static void Tick()
         {
+            keys.Update();
             if (!open) return;
             try
             {
@@ -77,12 +80,12 @@ namespace BattleOptions
                 if (title == null || !title.gameObject.activeInHierarchy || layer == null) { Close(); return; }
                 if (Time.frameCount != openedFrame)
                 {
-                    if (MenuKeys.Pressed(MenuKey.Cancel)) { Close(); return; }
-                    if (MenuKeys.Pressed(MenuKey.Up)) Move(-1);
-                    else if (MenuKeys.Pressed(MenuKey.Down)) Move(1);
-                    else if (MenuKeys.Pressed(MenuKey.Left)) Turn(-1);
-                    else if (MenuKeys.Pressed(MenuKey.Right)) Turn(1);
-                    else if (MenuKeys.Pressed(MenuKey.Action)) { Choose(); return; }
+                    if (keys.Pressed(MenuKey.Cancel)) { Close(); return; }
+                    if (keys.Pressed(MenuKey.Up)) Move(-1);
+                    else if (keys.Pressed(MenuKey.Down)) Move(1);
+                    else if (keys.Pressed(MenuKey.Left)) Turn(-1);
+                    else if (keys.Pressed(MenuKey.Right)) Turn(1);
+                    else if (keys.Pressed(MenuKey.Action)) { Choose(); return; }
                 }
                 Draw();
             }

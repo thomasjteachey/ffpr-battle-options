@@ -30,6 +30,7 @@ namespace BattleOptions
 
         static MainMenuController menu;
         static bool open;
+        static readonly FreshKeys keys = new FreshKeys();   // the press that opens the window doesn't also close it
         static int openedFrame, selected, top, shown;
         static readonly List<Row> rows = new List<Row>();
         static int detailFrom, detailRest;   // where the shown part of the text below starts, and where the next one does (0: none)
@@ -72,7 +73,7 @@ namespace BattleOptions
                 bool on = OnRoster(__instance);
                 if (on && !wasOnRoster) __instance.GetComponentInChildren<StatusWindowController>()?.SetKeyHelp();
                 wasOnRoster = on;
-                if (!open && Settings.Missables?.Value == true && OnRoster(__instance) && MenuKeys.Pressed(MenuKey.Shortcut) && Missables.Wanted)
+                if (!open && Settings.Missables?.Value == true && OnRoster(__instance) && keys.Pressed(MenuKey.Shortcut) && Missables.Wanted)
                     Open();
             }
             catch (Exception e) { Hooks.WarnOnce("missables menu", e); }
@@ -130,6 +131,7 @@ namespace BattleOptions
             if (!Create()) return;
             open = true;
             openedFrame = Time.frameCount;
+            keys.Spend();
             heldDirection = 0;
         }
 
@@ -138,6 +140,7 @@ namespace BattleOptions
             if (!open) return;
             open = false;
             Discard();
+            keys.Spend();
             MenuKeys.ModalClosed();
         }
 
@@ -156,6 +159,7 @@ namespace BattleOptions
         internal static void Tick()
         {
             TickNotice();
+            keys.Update();
             if (!open) return;
             try
             {
@@ -163,8 +167,8 @@ namespace BattleOptions
                 if (!OnRoster(menu) || !menu.gameObject.activeInHierarchy || layer == null) { Close(); return; }
                 if (Time.frameCount != openedFrame)
                 {
-                    if (MenuKeys.Pressed(MenuKey.Cancel) || MenuKeys.Pressed(MenuKey.Menu) || MenuKeys.Pressed(MenuKey.Shortcut)) { Close(); return; }
-                    if (MenuKeys.Pressed(MenuKey.Action)) ReadOn();
+                    if (keys.Pressed(MenuKey.Cancel) || keys.Pressed(MenuKey.Menu) || keys.Pressed(MenuKey.Shortcut)) { Close(); return; }
+                    if (keys.Pressed(MenuKey.Action)) ReadOn();
                     Steer();
                 }
                 Draw();
@@ -188,13 +192,13 @@ namespace BattleOptions
 
         static void Steer()
         {
-            int direction = MenuKeys.Held(MenuKey.Up) ? -1 : MenuKeys.Held(MenuKey.Down) ? 1 : 0;
+            int direction = keys.Held(MenuKey.Up) ? -1 : keys.Held(MenuKey.Down) ? 1 : 0;
             if (direction == 0) heldDirection = 0;
             else if (direction != heldDirection) { heldDirection = direction; repeatAt = Time.unscaledTime + 0.28f; Move(direction); }
             else if (Time.unscaledTime >= repeatAt) { repeatAt = Time.unscaledTime + 0.06f; Move(direction); }
             int page = Math.Max(1, shown - 1);
-            if (MenuKeys.Pressed(MenuKey.PageUp) || MenuKeys.Pressed(MenuKey.Left)) Move(-page);
-            else if (MenuKeys.Pressed(MenuKey.PageDown) || MenuKeys.Pressed(MenuKey.Right)) Move(page);
+            if (keys.Pressed(MenuKey.PageUp) || keys.Pressed(MenuKey.Left)) Move(-page);
+            else if (keys.Pressed(MenuKey.PageDown) || keys.Pressed(MenuKey.Right)) Move(page);
         }
 
         // count lines up or down; headings are stepped over, and the ends stop
