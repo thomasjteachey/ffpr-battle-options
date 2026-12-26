@@ -410,7 +410,7 @@ namespace BattleOptions
                         System.Globalization.CultureInfo.InvariantCulture, out float rate))
                         Settings.Set(Settings.EncounterFrequency, Words.EncounterRates[Words.EncounterIndex(rate)]);
                     string choice = Words.EncounterChoices[Words.EncounterIndex(Settings.EncounterFrequency.Value)];
-                    return $"encounter frequency: offered {RandomEncounterFrequency.Available}; rate {choice}; counter {RandomEncounterFrequency.Counter}";
+                    return $"encounter frequency: offered {RandomEncounterFrequency.Available}; rate {choice}; counter {RandomEncounterFrequency.Counter}; {RandomEncounterFrequency.State}";
                 }
                 if (args.Length == 1 && args[0] == "autospeed")
                 {

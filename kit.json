@@ -1,6 +1,6 @@
 {
   "url": "https://github.com/thomasjteachey/ffpr-kit.git",
   "path": "pr/plugin/PrKit",
-  "commit": "4badfb4eec0b25d4571e78d0e6ecb1eac695ac7e",
-  "subject": "FF V port start: the new game's gil is the SNES game's, not the remaster's 500 (#147)"
+  "commit": "308f0f7f85261d13f84d0044abb444ad6e23e1c0",
+  "subject": "Encounter Frequency 0x: hold the threshold out of reach, not the lot's Enable"
 }
