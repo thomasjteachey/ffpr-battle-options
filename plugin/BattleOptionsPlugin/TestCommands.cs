@@ -626,6 +626,7 @@ namespace BattleOptions
                     return Place(placeX, placeY);
                 if (args.Length >= 1 && args[0] == "order") return Order();
                 if (args.Length >= 1 && args[0] == "turnorder") return TurnOrder.Describe();
+                if (args.Length >= 1 && args[0] == "padpress") return PadPress.Run(args);
                 if (args.Length >= 1 && args[0] == "ngplus") return NewGamePlus.Test(args);
                 if (args.Length >= 3 && args[0] == "missables" && args[1] == "flags") return Missables.TestFlags(args);
                 if (args.Length >= 1 && args[0] == "missables") return args.Length > 1 ? MissablesWindow.Test(args[1]) : Missables.Describe();

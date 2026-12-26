@@ -14,6 +14,10 @@
     <!-- The text icon helper uses FF6-only UIResourceLoader members. -->
     <Compile Remove="$(PrKitDir)TextIcons.cs" />
   </ItemGroup>
+  <ItemGroup Condition="'$(PrGame)' == 'ff1' or '$(PrGame)' == 'ff2' or '$(PrGame)' == 'ff3'">
+    <!-- The kit's WeaponLooks.cs (not used here) names EffectLook, which the kit builds for FF IV to VI only (kit 2a8a743). -->
+    <Using Include="System.Object" Alias="EffectLook" />
+  </ItemGroup>
   <!-- SNES Graphics' map (tools/snes_art.py: ROM offsets and pose numbers, no game data), read by SnesArt.cs -->
   <ItemGroup>
     <EmbeddedResource Include="snes_art.json" LogicalName="snes_art.json" />
