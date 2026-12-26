@@ -1,0 +1,35 @@
+{ "game": "bnw", "like": "ff6",
+  "plugin_flags": ["S4:0"],
+  "places": [
+    { "area": 41, "name": "Imperial Palace (the test)", "opens": "S1:229", "soon": "S1:229", "closes": "S2:0|S2:1", "chests": "none", "maps": "none",
+      "scenes": ["sc_e_0505"],
+      "why": "The fight of the dinner's short break (sc_e_0505, Map_20251_12) is party 7158 in Brave New World: monster 103, who is met in Vector and the Magitek Factory too, so it is one more place for him and not an enemy of its own. sc_e_0505_1/_2 (S2:0) and sc_e_0504 (S2:1) end it." }
+  ],
+  "without": {
+    "palace-elite": "Party 7158 holds monster 103 instead of 195 (Imperial Elite), whom Brave New World uses nowhere.",
+    "sky-bit": "Brave New World's Air Force never sends out monster 327: its formation has no such slot (bnw_data.json snes_ai party_members 460) and nothing else holds it."
+  },
+  "events": [
+    { "id": "returners-answer", "kind": "item", "area": 14, "opens": "S1:46", "soon": "S1:46", "closes": "S1:47", "done": "S1:47",
+      "how": "Say yes at once and you get a Safety Glove. Say no first, then talk to the man by the storeroom, or say no three times, and you get a Barrier Cube instead.",
+      "why": "As in FF VI, but sc_e_0062 gives content 283 and sc_e_0062_1 and sc_e_1073 give 282 (port_bnw_rewards.py SWAPS)." },
+    { "id": "dadaluma-meal", "kind": "item", "area": 38, "opens": "S4:174", "soon": "S4:174", "closes": "S1:148", "done": "S4:0",
+      "how": "Bring a Dried Meat to the fight at the top of Zozo and use it on Dadaluma. Win, and he leaves you a Hell Claw.",
+      "why": "Dadaluma's counter (bnw_data.json snes_ai script 263: FC 03 FE FE, F9 01 0D 07) sets S4:0 when item 0xFE is used on him, and sc_e_0301_1 (S1:148) gives content 181 only with it; nothing else gives that content. The plugin's AI host sets the flag, no script does." },
+    { "id": "mobliz-letters", "kind": "item", "area": 24, "opens": "S4:141", "soon": "S2:28", "closes": "S2:41", "done": "S3:5",
+      "how": "Talk to the wounded man in Mobliz, then pay at the post office to send his things on. Do it five times, seeing him in between. He thanks you with a Life Bell.",
+      "why": "As in FF VI: sc_e_0238 gives content 328, which is the Life Bell in Brave New World." },
+    { "id": "narshe-thief", "kind": "item", "area": 7, "opens": "S1:203", "soon": "S1:214|S2:28", "closes": "S1:215|S2:97", "done": "S1:216",
+      "how": "On the snowy cliff, walk up to Lone Wolf on the right, not to the moogle on the left: you get the Goggles. The moogle isn't lost for good if you do.",
+      "why": "As in FF VI: sc_e_0439 gives content 304, which is the Goggles in Brave New World." },
+    { "id": "palace-guest", "kind": "item", "area": 41, "opens": "S1:227", "soon": "S1:227", "closes": "S2:2", "done": "S2:5",
+      "how": "Speak to as many of the 24 soldiers as you can in the time you get, then answer politely. 77 points earn a Life Bell; 67 open the Observation Post's armory.",
+      "why": "As in FF VI (the same scenes and scores): sc_e_0506 gives content 328 with S2:5." },
+    { "id": "palace-perfect-guest", "kind": "item", "area": 41, "opens": "S1:227", "soon": "S1:227", "closes": "S2:2", "done": "S2:6",
+      "how": "90 points earn a Black Belt: speak to all 24 soldiers in time, win every fight, drink to your homelands, back your friends and ask nothing twice.",
+      "why": "As in FF VI (the same scenes and scores): sc_e_0506 gives content 322 with S2:6." },
+    { "id": "weapon-shop-stone", "kind": "item", "area": 7, "opens": "S2:156", "soon": "", "closes": "S2:161", "done": "S2:161",
+      "how": "He forges one sword, Apocalypse or Illumina, and never the other. Apocalypse can be wagered for Illumina later. Say Wait to decide another time.",
+      "why": "sc_e_0873 (Map_20011_7) gives content 121 or 120 and sets S2:161; its third choice leaves without the flag. No other script gives either; the Coliseum pays 120 for 121 and nothing pays 121 (bnw_data.json coliseum). The magicite is sold elsewhere (sc_e_0877). There is no time limit, so there is no 'soon'." }
+  ]
+}

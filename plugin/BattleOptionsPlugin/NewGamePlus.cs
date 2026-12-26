@@ -31,7 +31,9 @@ namespace BattleOptions
     {
         const int PackVariable = 15;   // of the 16 saved story variables; the games use 0-13 (scripts and engine code)
         const int KeepPacks = 12;      // packs no save list names, kept anyway (a save may be elsewhere)
-        const string FilePrefix = "ExtraOptions_newgameplus_";
+        // Brave New World's saves lie in the same folder with a list of their own, so their packs have a name of their own
+        // (Tidy knows only the packs its own list names)
+        static string FilePrefix => "ExtraOptions_newgameplus_" + (GameFeatures.BraveNewWorld ? "BraveNewWorld_" : "");
 
         internal static bool Wanted => Settings.NewGamePlus?.Value == true && !GameFeatures.OtherGame;
 
@@ -49,6 +51,7 @@ namespace BattleOptions
             public List<int[]> Items = new List<int[]>();   // content, count
             public List<int> Magic = new List<int>(), Learned = new List<int>();
             public List<JsonObject> Characters = new List<JsonObject>();
+            public List<int> BnwGrowth = new List<int>();   // Brave New World's esper levels (NewGamePlusBnw.cs)
         }
 
         static Pack chosen;            // for the new game being started
@@ -131,6 +134,7 @@ namespace BattleOptions
             pack.Magic = Targets(user, "ownedMagicList").Select(n => (int)n).Distinct().ToList();
             pack.Learned = Targets(user, "learnedAbilityList").Select(n => (int)n).Distinct().ToList();
             pack.Characters = Characters(user);
+            if (GameFeatures.BraveNewWorld) pack.BnwGrowth = NewGamePlusBnw.Read(Targets(user, "ownedKeyWaordList").Select(n => (int)n).ToList());
             return pack;
         }
 
@@ -167,6 +171,7 @@ namespace BattleOptions
         public override void Update()
         {
             NewGamePlusPrompt.Tick();
+            NewGamePlusBnw.Update();
             if (!starting || !begun || FieldMaps.Active == null) return;
             var pack = chosen;
             starting = begun = false;
@@ -196,6 +201,7 @@ namespace BattleOptions
             var user = UserDataManager.Instance();
             foreach (int id in pack.Learned) user.LearnedAbilityList?.Add(id);
             foreach (int id in pack.Magic) bag.AddAbility(id);
+            if (GameFeatures.BraveNewWorld) NewGamePlusBnw.Give(pack.BnwGrowth);
             note += $"; gave {kinds} kinds of item and {pack.Gil} gil";
             Kit.Info($"[new game+] gave {kinds} kinds of item, {pack.Gil} gil, {pack.Magic.Count} spells");
         }
@@ -328,11 +334,17 @@ namespace BattleOptions
             roster.RemoveAt(last);
             roster[at] = merged;
             new OwnedItemClient().FiexedEquipCount();
+            Heal(id);
+            if (GameFeatures.BraveNewWorld) NewGamePlusBnw.Joined(merged);
+            Kit.Info($"[new game+] {merged.Name} ({status}): level {merged.Parameter?.ConfirmedLevel()}, {merged.CurrentExp} exp, HP {merged.Parameter?.ConfirmedMaxHp()}");
+        }
+
+        internal static void Heal(int id)
+        {
             var client = new OwnedCharacterClient();
             client.AddHp(id, 99999);
             client.AddMp(id, 9999);
             client.AddMpCount(id, 99);   // FF I and III: charges per spell level
-            Kit.Info($"[new game+] {merged.Name} ({status}): level {merged.Parameter?.ConfirmedLevel()}, {merged.CurrentExp} exp, HP {merged.Parameter?.ConfirmedMaxHp()}");
         }
 
         static int StartingExp(int status) => Master.Get<CharacterStatus>(status)?.Exp ?? 0;
@@ -382,6 +394,7 @@ namespace BattleOptions
                 ["magic"] = JsonNode.Parse(JsonSerializer.Serialize(pack.Magic)),
                 ["learned"] = JsonNode.Parse(JsonSerializer.Serialize(pack.Learned)),
                 ["characters"] = new JsonArray(pack.Characters.Select(Copy).ToArray()),
+                ["bnwGrowth"] = JsonNode.Parse(JsonSerializer.Serialize(pack.BnwGrowth)),
             };
             string path = PathOf(pack.Id);
             File.WriteAllText(path + ".tmp", doc.ToJsonString());
@@ -404,6 +417,7 @@ namespace BattleOptions
                     Magic = JsonSerializer.Deserialize<List<int>>(doc["magic"].ToJsonString()),
                     Learned = JsonSerializer.Deserialize<List<int>>(doc["learned"].ToJsonString()),
                     Characters = doc["characters"].AsArray().Select(c => Copy(c).AsObject()).ToList(),
+                    BnwGrowth = doc["bnwGrowth"]?.AsArray().Select(n => (int)n).ToList() ?? new List<int>(),
                 };
             }
             catch (Exception e) { Hooks.WarnOnce("new game+ pack", e); return null; }
@@ -510,7 +524,7 @@ namespace BattleOptions
                 foreach (var c in roster)
                     if (c != null) who.Add($"{c.Name} ({c.characterStatusId}) lv {c.Parameter?.ConfirmedLevel()} exp {c.CurrentExp} hp {c.Parameter?.CurrentHP}/{c.Parameter?.ConfirmedMaxHp()} abilities {c.OwnedAbilityList?.Count} jobs {c.OwnedJobDataList?.Count}");
             return $"new game+: {(Wanted ? "on" : "off")}; {note}; pack {pack?.Id.ToString() ?? "none"}; gil {UserDataManager.Instance()?.OwendGil}; " +
-                $"items {UserDataManager.Instance()?.GetOwnedItemsClone()?.Count}; {NewGamePlusPrompt.Describe()}\n  " + string.Join("\n  ", who);
+                $"items {UserDataManager.Instance()?.GetOwnedItemsClone()?.Count}; {NewGamePlusPrompt.Describe()}{NewGamePlusBnw.Describe()}\n  " + string.Join("\n  ", who);
         }
 
         static Pack testPack;
