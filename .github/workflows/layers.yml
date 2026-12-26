@@ -1,0 +1,32 @@
+# The levels shared -> game -> mod (the kit's pr/docs/layers.md): nothing here uses another mod's code or copies the kit's.
+name: Layers
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: The kit this repository pins
+        run: |
+          git init -q kit
+          git -C kit remote add origin "$(python -c 'import json; print(json.load(open("kit.json"))["url"])')"
+          git -C kit fetch -q origin "$(python -c 'import json; print(json.load(open("kit.json"))["commit"])')"
+          git -C kit checkout -q FETCH_HEAD
+          if [ ! -f kit/pr/tools/layer_check.py ]; then   # a kit from before the check: the check alone, from its pull request
+            git -C kit fetch -q origin refs/pull/154/head
+            git -C kit restore -s FETCH_HEAD -- pr/tools/layer_check.py pr/data/layers.json
+          fi
+      - name: No new breach
+        run: python kit/pr/tools/layer_check.py --repo . --base origin/${{ github.base_ref || 'main' }}
