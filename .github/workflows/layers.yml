@@ -25,7 +25,7 @@ jobs:
           git -C kit fetch -q origin "$(python -c 'import json; print(json.load(open("kit.json"))["commit"])')"
           git -C kit checkout -q FETCH_HEAD
           if [ ! -f kit/pr/tools/layer_check.py ]; then   # a kit from before the check: the check alone, from its pull request
-            git -C kit fetch -q origin refs/pull/154/head
+            git -C kit fetch -q origin refs/pull/160/head
             git -C kit restore -s FETCH_HEAD -- pr/tools/layer_check.py pr/data/layers.json
           fi
       - name: No new breach

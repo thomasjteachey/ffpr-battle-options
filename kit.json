@@ -2,5 +2,12 @@
   "url": "https://github.com/thomasjteachey/ffpr-kit.git",
   "path": "pr/plugin/PrKit",
   "commit": "4badfb4eec0b25d4571e78d0e6ecb1eac695ac7e",
-  "subject": "FF V port start: the new game's gil is the SNES game's, not the remaster's 500 (#147)"
+  "subject": "FF V port start: the new game's gil is the SNES game's, not the remaster's 500 (#147)",
+  "tools": {
+    "tools/pr_atlas.py": "pr/tools/pr_atlas.py",
+    "tools/pr_bundle.py": "pr/tools/pr_bundle.py",
+    "tools/pr_images.py": "pr/tools/pr_images.py",
+    "tools/prkit/__init__.py": "pr/tools/prkit/__init__.py",
+    "tools/prkit/games.py": "pr/tools/prkit/games.py"
+  }
 }

@@ -1,11 +1,12 @@
-"""plugin/PrKit: the modding kit's C#, a copy of ffpr-kit's pr/plugin/PrKit at the commit kit.json names.
+"""plugin/PrKit and the kit tools kit.json lists: copies of ffpr-kit's files at the commit kit.json names.
 
-Extra Options compiles the kit in from plugin/PrKit. That folder is not edited here: a change to it is a kit
-change (a pull request on github.com/thomasjteachey/ffpr-kit), and this repository then syncs to a kit commit.
+Extra Options compiles the kit in from plugin/PrKit, and its art tools import a few of the kit's Python tools
+(kit.json "tools": {file here: file in the kit}). None of these is edited here: a change to one is a kit change
+(a pull request on github.com/thomasjteachey/ffpr-kit), and this repository then syncs to a kit commit.
 
-    python tools/kit_sync.py REF       copy the kit's pr/plugin/PrKit at REF (a commit, branch or tag) into
-                                       plugin/PrKit and record the commit in kit.json
-    python tools/kit_sync.py --check   plugin/PrKit is exactly the pinned kit's (each file as git would commit it):
+    python tools/kit_sync.py REF       copy the kit's pr/plugin/PrKit and the listed tools at REF (a commit, branch or
+                                       tag) and record the commit in kit.json
+    python tools/kit_sync.py --check   they are exactly the pinned kit's (each file as git would commit it):
                                        lists what differs and exits 1 if anything does
 
 --kit DIR: a local ffpr-kit clone to read from. Default: $FFPR_KIT, else ../ffpr-kit beside this repository,
@@ -97,6 +98,18 @@ def local_files():
     return dict(zip(rels, ids))
 
 
+def tool_problems(repo, pin):
+    """The listed tools that aren't the pinned kit's: [message]."""
+    out = []
+    for here, there in sorted(pin.get("tools", {}).items()):
+        want = git(repo, "rev-parse", f"{pin['commit']}:{there}").strip()
+        if not os.path.isfile(os.path.join(ROOT, here)):
+            out.append(f"{here}: missing (the kit's {there})")
+        elif git(ROOT, "hash-object", here).strip() != want:
+            out.append(f"{here}: differs from the kit's {there}")
+    return out
+
+
 def check(args):
     pin = read_pin()
     repo = kit_repo(args.kit, pin.get("url", KIT_URL), pin["commit"])
@@ -108,18 +121,20 @@ def check(args):
                          ("differs from the kit", differ)):
         for p in items:
             print(f"{DEST}/{p}: {label}")
-    if missing or extra or differ:
-        print(f"{DEST} is not kit {pin['commit'][:7]}: {len(missing)} missing, {len(extra)} extra, {len(differ)} "
-              f"differing. Change the kit with a kit PR, then run tools/kit_sync.py <kit commit>.")
+    tools = tool_problems(repo, pin)
+    for line in tools:
+        print(line)
+    if missing or extra or differ or tools:
+        print(f"{DEST} and the kit tools are not kit {pin['commit'][:7]}: {len(missing)} missing, {len(extra)} extra, "
+              f"{len(differ)} differing, {len(tools)} tools. Change the kit with a kit PR, then run tools/kit_sync.py <kit commit>.")
         return 1
-    print(f"{DEST} = kit {pin['commit'][:7]} ({len(want)} files)")
+    print(f"{DEST} = kit {pin['commit'][:7]} ({len(want)} files, {len(pin.get('tools', {}))} tools)")
     return 0
 
 
 def sync(args):
-    url = KIT_URL
-    if os.path.exists(PIN):
-        url = read_pin().get("url", KIT_URL)
+    pin = read_pin() if os.path.exists(PIN) else {}
+    url, tools = pin.get("url", KIT_URL), pin.get("tools", {})
     repo = kit_repo(args.kit, url, args.ref)
     sha = resolve(repo, args.ref)
     files = kit_files(repo, sha)
@@ -138,18 +153,22 @@ def sync(args):
     for n, data in keep.items():
         with open(os.path.join(base, n), "wb") as f:
             f.write(data)
+    for here, there in tools.items():
+        os.makedirs(os.path.dirname(os.path.join(ROOT, here)), exist_ok=True)
+        with open(os.path.join(ROOT, here), "wb") as f:
+            f.write(git(repo, "cat-file", "blob", f"{sha}:{there}", binary=True))
     subject = git(repo, "log", "-1", "--format=%s", sha).strip()
     with open(PIN, "w", encoding="utf-8", newline="\n") as f:
-        json.dump({"url": url, "path": KIT_PATH, "commit": sha, "subject": subject}, f, indent=2)
+        json.dump({"url": url, "path": KIT_PATH, "commit": sha, "subject": subject, "tools": tools}, f, indent=2)
         f.write("\n")
-    print(f"{DEST} <- kit {sha[:7]} {subject} ({len(files)} files); kit.json updated")
+    print(f"{DEST} <- kit {sha[:7]} {subject} ({len(files)} files, {len(tools)} tools); kit.json updated")
     return 0
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("ref", nargs="?", help="the kit commit, branch or tag to copy")
-    ap.add_argument("--check", action="store_true", help="compare plugin/PrKit with kit.json's commit")
+    ap.add_argument("--check", action="store_true", help="compare plugin/PrKit and the kit tools with kit.json's commit")
     ap.add_argument("--kit", help="a local ffpr-kit clone")
     args = ap.parse_args(argv)
     if args.check:
