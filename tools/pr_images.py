@@ -71,7 +71,10 @@ def texture(sf, bundle, at, end):
     else:
         return None
     if bpp == 3:            # RGB24 -> RGBA, opaque
-        raw = b"".join(raw[k:k + 3] + bytes([255]) for k in range(0, len(raw), 3))
+        rgba = bytearray(b"\xff" * (len(raw) // 3 * 4))
+        for c in range(3):
+            rgba[c::4] = raw[c::3]
+        raw = bytes(rgba)
     rows = [raw[y * w * 4:(y + 1) * w * 4] for y in range(h)]
     return name, w, h, b"".join(reversed(rows))
 

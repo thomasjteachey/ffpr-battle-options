@@ -82,10 +82,21 @@ namespace PrKit.Events
         static Last.Data.Master.Script ScriptOf(int content)
         {
             var mm = Last.Data.Master.MasterManager.Instance;
-            var c = mm?.GetData<Last.Data.Master.Content>(content);
-            var item = c != null ? mm.GetData<Last.Data.Master.Item>(c.TypeValue) : null;
-            var g = item != null && item.MenuFunctionGroupId > 0 ? mm.GetData<Last.Data.Master.FunctionGroup>(item.MenuFunctionGroupId) : null;
+            int group = MenuFunctionOf(content);
+            var g = group > 0 ? mm.GetData<Last.Data.Master.FunctionGroup>(group) : null;
             return g != null ? mm.GetData<Last.Data.Master.Script>(g.Function1Value1) : null;
+        }
+
+        // a menu use that leaves the menu for a scene on the field: the Tent, an item event, Teleport
+        internal static bool RunsScene(int functionGroup) => functionGroup > 0 &&
+            Last.Data.Master.MasterManager.Instance?.GetData<Last.Data.Master.FunctionGroup>(functionGroup)?.Function1Id == (int)Last.Defaine.Master.FunctionType.ScriptExecution;
+
+        // the function group an item runs from the menu, or 0
+        internal static int MenuFunctionOf(int content)
+        {
+            var mm = Last.Data.Master.MasterManager.Instance;
+            var c = mm?.GetData<Last.Data.Master.Content>(content);
+            return (c != null ? mm.GetData<Last.Data.Master.Item>(c.TypeValue) : null)?.MenuFunctionGroupId ?? 0;
         }
 
         static string Use(string arg)
@@ -139,7 +150,7 @@ namespace PrKit.Events
             if (sc == null) return $"useitem: content {content} has no field script (ScriptExecution)";
             int have = UserDataManager.Instance()?.SearchOwnedItem(content)?.Count ?? 0;
             if (have == 0) return $"useitem: content {content}: none owned";
-            var fm = UnityEngine.Object.FindObjectOfType<global::FieldMap>();
+            var fm = FieldMaps.Current;
             if (fm == null) return "useitem: not on the field";
             var menu = Last.UI.MenuManager.Instance;
             if (menu == null) return "useitem: no menu manager";

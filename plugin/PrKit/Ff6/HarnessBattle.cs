@@ -46,6 +46,7 @@ namespace PrKit.Ff6
             Harness.Register("battleitem", BattleItem, "battleitem open [command]|pick <content>|target <unit>: drive the native Item menu callbacks (open 14: Tools)");
             // the AI host's test kill (a mod's own AI fight tests may have the same): every enemy dies the game's way, so a scripted story
             // fight the kit's enemyhp 1 can't finish (an invincible part, a flee script) still ends (story_bosses.py)
+            HarnessHits.Register();   // hits on: each hit's inputs in the log
             HarnessSwdTech.Register();   // swdtech <1-8>: a Bushido technique's charge against the mod's SNES
             Harness.Register("endfight", _ => SnesAiHost.KillAllForTest("endfight"), "endfight: every enemy left dies the game's way");
             Harness.Register("bodies", _ => SnesAiHost.BodiesForTest(), "bodies: each monster's sprite as drawn: renderers, fade, material alpha/dissolve/tint, position");
@@ -162,7 +163,11 @@ namespace PrKit.Ff6
             // past a fighter's max (a test monster kept alive): the max goes up with it
             if (hp > p.ConfirmedMaxHp()) p.BaseMaxHp = Math.Max(p.BaseMaxHp, hp);
             p.CurrentHP = hp;
-            if (a.Length > 2 && int.TryParse(a[2], out int mp)) p.CurrentMP = mp;
+            if (a.Length > 2 && int.TryParse(a[2], out int mp))
+            {
+                if (mp > p.ConfirmedMaxMp()) p.BaseMaxMp = Math.Max(p.BaseMaxMp, mp);
+                p.CurrentMP = mp;
+            }
             return Describe(a[0], u);
         }
 
@@ -197,13 +202,6 @@ namespace PrKit.Ff6
         // the party able to finish them: KO'd members back up, the statuses that stop a member acting or aiming removed,
         // HP full. Monsters that confuse or KO the whole party (Confusion on all, the members then beat each other) left
         // the test fight running with nobody able to land the last hit.
-        static readonly ConditionType[] Disabling =
-        {
-            ConditionType.UnableFight, ConditionType.Mineralization, ConditionType.SlowlyMineralization, ConditionType.Confusion,
-            ConditionType.Bersak, ConditionType.Sleep, ConditionType.Paralysis, ConditionType.Stop, ConditionType.Kappa,
-            ConditionType.Frog, ConditionType.Pig, ConditionType.Zombie, ConditionType.Blind, ConditionType.Doom, ConditionType.Manipulate,
-        };
-
         const int GiveUpAfter = 15;
         static IntPtr finishBattle;
         static int finishCalls;
@@ -231,14 +229,7 @@ namespace PrKit.Ff6
             if (party != null)
                 foreach (var u in party)
                 {
-                    var p = u?.BattleUnitDataInfo?.Parameter;
-                    if (p == null) continue;
-                    var has = new HashSet<ConditionType>();
-                    if (p.CurrentConditionList != null) foreach (var c in p.CurrentConditionList) if (c != null) has.Add((ConditionType)c.ConditionType);
-                    bool changed = false;
-                    foreach (var t in Disabling) if (has.Contains(t)) { cc.InterruptRemoveCondition(u, t); changed = true; }
-                    if (p.CurrentHP < p.ConfirmedMaxHp()) { p.CurrentHP = p.ConfirmedMaxHp(); changed = true; }
-                    if (changed) fit++;
+                    if (Harness.MakeFit(cc, u)) fit++;
                 }
             // the party had its chance (an auto party may only Defend, or the monsters keep confusing it): after
             // GiveUpAfter calls in one battle with enemies still up, they die the game's way (the endfight path)
@@ -312,7 +303,7 @@ namespace PrKit.Ff6
             bool all = on.Count > 1;
             string before = State(by, on);
             bool can = on.Any(m => client.IsUseAbility(ability, by.Id, m.Id, all));
-            bool cast = can && client.UseAbility(by.Id, ability, new Il2CppStructArray<int>(on.Select(m => m.Id).ToArray()));
+            bool cast = can && client.UseAbilityByValue(by.Id, ability, new Il2CppStructArray<int>(on.Select(m => m.Id).ToArray()), all);
             return $"menucast: {by.Name} casts ability {ability} on {string.Join(", ", on.Select(m => m.Name))}: usable {can}, cast {cast}; " +
                    $"before {before}; after {State(by, on)}";
 
@@ -379,6 +370,10 @@ namespace PrKit.Ff6
                 if (items?.OnSelected == null || item == null || items.selectedBattlePlayerData == null ||
                     !items.IsSelectableItem(items.selectedBattlePlayerData.BattleUnitDataInfo.Parameter, item))
                     return $"error: item {content} cannot be selected";
+                // as the menu's own confirm: the target selection takes its item from this list
+                var chosen = new Il2CppSystem.Collections.Generic.List<Last.Data.User.OwnedItemData>();
+                chosen.Add(item);
+                items.SelectedItemDataList = chosen;
                 items.OnSelected.Invoke(item);
                 return $"battleitem: selected content {content}";
             }
@@ -386,8 +381,10 @@ namespace PrKit.Ff6
             {
                 var actor = Unit(args[1]);
                 var target = controller.targetSelectController;
-                if (actor == null || target?.TargetItem == null || target.OnTargetSelect == null)
-                    return "error: no active item target selection";
+                // a consumable aims as the item it is; a piece of equipment that casts aims as its spell
+                if (actor == null || target?.OnTargetSelect == null || (target.TargetItem == null && target.TargetAbility == null))
+                    return $"error: no active item target selection (item {target?.TargetItem?.ContentId ?? 0}, spell {target?.TargetAbility?.Id ?? 0}, " +
+                           $"{(target?.OnTargetSelect == null ? "nothing" : "an act")} waiting for a target)";
                 var list = new Il2CppSystem.Collections.Generic.List<BattleUnitData>();
                 list.Add(actor);
                 var type = actor.TryCast<BattlePlayerData>() != null

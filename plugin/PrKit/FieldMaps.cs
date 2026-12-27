@@ -15,7 +15,8 @@ namespace PrKit
     // freeze for ~3 frames twice a second (the user, 2026-11-29; measured with a mod's walk log).
     // Current reads the field from the game's scene manager instead (its loaded sub-scenes: a short
     // list), keeps it while that object lives, and answers the way FindObjectOfType did: the field map
-    // while it's loaded and its GameObject active (not during a battle or the title), else null.
+    // while it's loaded and its GameObject active (not during a battle or the title), else null. (In FF V the
+    // search still finds the field behind a battle; this answers null there too.)
     // It looks at most once a frame and checks the scene manager again every 15 frames, so a new field
     // after a map change is seen.
     //
@@ -61,8 +62,17 @@ namespace PrKit
 
         public static Last.Map.FieldController Controller => Current?.fieldController;
 
-        internal static SubSceneManagerMainGame.State? MainGameState =>
-            Last.Management.SceneManager.Instance?.GetCurrentSubSceneManager()?.TryCast<SubSceneManagerMainGame>()?.GetCurrentState();
+        static SubSceneManagerMainGame MainGameManager =>
+            Last.Management.SceneManager.Instance?.GetCurrentSubSceneManager()?.TryCast<SubSceneManagerMainGame>();
+
+        internal static SubSceneManagerMainGame.State? MainGameState => MainGameManager?.GetCurrentState();
+
+        // A window of the remaster's own (a shop) leaves the field in its Event state, for the script that opened it to end:
+        // the game's script runner then goes back to Player. A script played without that runner asks for it here.
+        internal static void EndEventState()
+        {
+            if (MainGameState == SubSceneManagerMainGame.State.Event) MainGameManager.ChangeState(SubSceneManagerMainGame.State.Player);
+        }
 
         // The field can stay active while the map controller's resources are being exchanged.
         // Wait out those states before exposing the map to callers that use its coordinates.
@@ -154,9 +164,10 @@ namespace PrKit
             return null;
         }
 
-        // tests: this answer against the search, and what each costs
+        // tests: the answer callers get now (kept) and a fresh one against the search, and what each costs
         public static string Report()
         {
+            var kept = Current;
             var sw = Stopwatch.StartNew();
             askedFrame = -1;
             checkedFrame = -1000;
@@ -167,8 +178,9 @@ namespace PrKit
             double slow = sw.Elapsed.TotalMilliseconds;
             FieldMap listed = null;
             try { listed = FromScenes(); } catch (Exception) { }
-            bool same = (mine == null && search == null) || (mine != null && search != null && mine.Pointer == search.Pointer);
-            return $"fieldmaps: {(same ? "same" : "DIFFERENT")}; current {(mine == null ? "none" : "yes")} {fast:0.###} ms, " +
+            bool Is(FieldMap a) => (a == null && search == null) || (a != null && search != null && a.Pointer == search.Pointer);
+            bool same = Is(kept) && Is(mine);
+            return $"fieldmaps: {(same ? "same" : "DIFFERENT")}{(Is(kept) ? "" : " (kept)")}; current {(mine == null ? "none" : "yes")} {fast:0.###} ms, " +
                    $"search {(search == null ? "none" : "yes")} {slow:0.###} ms; in the scene lists {(listed == null ? "no" : listed.Pointer == search?.Pointer ? "yes (same)" : "yes")}" +
                    $"{(listed != null ? $" active {listed.gameObject.activeInHierarchy}" : "")}; " +
                    $"scenes work {scenesWork}, searching {searching}, changes {Changes}, searches {Searches}";

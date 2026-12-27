@@ -755,7 +755,7 @@ namespace PrKit.Ff6
                 if (Verbose) Log(" turn: " + LastTurn);
                 return true;
             }
-            if (q.Count == 0) q.Add((Nothing, IdleTarget(f, me, slot)));   // an idle turn: the PR's own "nothing"
+            if (q.Count == 0) q.Add((Nothing, IdleTarget(me)));   // an idle turn: the PR's own "nothing"
             Turns++;
             LastTurn = $"monster {snesId} slot {slot}: {string.Join("; ", acts)} => {Show(q)}";
             if (Verbose) Log(" turn: " + LastTurn);
@@ -785,12 +785,13 @@ namespace PrKit.Ff6
             return false;
         }
 
-        // An idle turn's "nothing" aims at its monster itself (the PR's pick), but a monster hidden with its AI core kept
-        // is untargetable and the game's act set-up throws on an untargetable self-target (2026-12-12: a NullReference
-        // in BattleActExection.InitPrepareState every frame): its idle act aims at a party member instead.
-        static Il2CppReferenceArray<BattleUnitData> IdleTarget(Fight f, BattleUnitData me, int slot)
+        // An idle act's "nothing" aims at its monster itself (the PR's pick), but the game's act set-up throws on an
+        // untargetable self-target (2026-12-12: a NullReference in BattleActExection.InitPrepareState): the idle act of a
+        // monster hidden with its AI core kept, or one whose script made it untargetable in plain sight (FB 07: Air Force
+        // launching its bit), aims at a party member instead.
+        static Il2CppReferenceArray<BattleUnitData> IdleTarget(BattleUnitData me)
         {
-            if (me == null || !f.Hidden.Contains(slot) || !HasCondition(me, NotTargetingCondition)) return null;
+            if (me == null || !HasCondition(me, NotTargetingCondition)) return null;
             foreach (var u in Units())
             {
                 if (u?.TryCast<BattlePlayerData>() == null) continue;
@@ -1027,7 +1028,7 @@ namespace PrKit.Ff6
                              dd.PrEntrances.Contains(snesId) || dd.ZeroWait.Contains(snesId);
             // A 0-HP counter that brings monsters in (the SNES's hand-off to a next phase) keeps its lines too.
             bool bringsIn = f.Next?.Source == uid || entries.Any(x => x.Op == SnesAiOp.EntryExit && (x.B2 == 0 || x.B2 == 2));
-            if (q.Count == 0 && lines.Count > 0 && (!atZero || bringsIn) && !prRoutine) q.Add((Nothing, null));
+            if (q.Count == 0 && lines.Count > 0 && (!atZero || bringsIn) && !prRoutine) q.Add((Nothing, IdleTarget(me)));
             if (atZero) EndHeldForFormation(f, me, snesId);
             if (q.Count == 0) return false;
             if (f.Next?.Source == uid) f.Next.Lines += lines.Count;
@@ -1166,7 +1167,7 @@ namespace PrKit.Ff6
                 if (f.Next?.Source == uid)
                 {
                     // the hand-off to another formation keeps its lines too: they ride on the PR's idle act
-                    if (q.Count == 0 && lines.Count > 0) q.Add((Nothing, null));
+                    if (q.Count == 0 && lines.Count > 0) q.Add((Nothing, IdleTarget(me)));
                     if (q.Count > 0) f.Next.Lines += lines.Count;
                 }
                 EndHeldForFormation(f, me, snesId);
@@ -1345,7 +1346,7 @@ namespace PrKit.Ff6
             EraseThroughDeath(f, me);
             if (me == null || lines.Count == 0) return false;
             f.LinesBeforeDeath[me.UniqueId] = f.Clock + 20;
-            var idle = new List<(int, Il2CppReferenceArray<BattleUnitData>)> { (Nothing, null) };
+            var idle = new List<(int, Il2CppReferenceArray<BattleUnitData>)> { (Nothing, IdleTarget(me)) };
             Rewrite(bc, marker, idle, lines, false);
             Plan(me, idle);
             return true;
@@ -1407,6 +1408,9 @@ namespace PrKit.Ff6
                 var p = ed?.BattleUnitDataInfo?.Parameter;
                 if (ed == null || p == null || (p.CurrentHP <= 0 && !f.AtZero.ContainsKey(ed.UniqueId))) continue;
                 f.Erased.Add(ed.UniqueId);   // no death script of its own
+                // a boss the PR's battle script ends the fight for (Ultros on the raft): the win check skips him while
+                // he has this condition, and without his script nothing else would end it
+                if (HasCondition(ed, CombatIneffective)) Lift(bm.EventCommand, ed, CombatIneffective);
                 f.Hidden.Remove(f.Slot.TryGetValue(ed.UniqueId, out int s) ? s : -1);
                 Kill(f, ed, why);
                 n++;

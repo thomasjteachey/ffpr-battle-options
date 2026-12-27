@@ -10,7 +10,7 @@ namespace PrKit.Events
     // battles, warps, party). tools/event_vm_compare.py compares that trace with the real SNES running the same
     // event. For players, SnesEventHost loads an installed port's package and turns the trigger router on; the story
     // state goes with each save (Persist).
-    public static class SnesEventRunner
+    public static partial class SnesEventRunner
     {
         public static SnesEventDialect Dialect;
         public static SnesEventPackage Package;
@@ -20,6 +20,7 @@ namespace PrKit.Events
         static bool finishing;
 
         public static bool Busy => Vm != null && (Vm.Running || finishing);
+        public static event Action<int> EventBegan;   // an event of the package begins, by its number (SnesEventVm.Began)
 
         static int updated = -1;
 
@@ -42,12 +43,20 @@ namespace PrKit.Events
                 else if (finishing && Host.Idle)
                 {
                     finishing = false;
+                    SnesEventPrHost.AfterEvent?.Invoke();
                     if (Host.PositionMarks) Vm.Trace.Add("pos", "end " + Positions());
                     Kit.Info($"[snesev] done: {Vm.Steps} instructions, {Host.Scripts} PR scripts" + (Vm.Error != null ? $", error {Vm.Error}" : ""));
                     if (Vm.Error == null) SnesEventRouter.EventDone(Host.Landing);
                 }
             }
-            catch (Exception e) { Kit.Warn($"[snesev] {e}"); Vm.Stop("exception"); finishing = false; }
+            catch (Exception e)
+            {
+                Kit.Warn($"[snesev] {e}");
+                Vm.Stop("exception");
+                finishing = false;
+                try { SnesEventPrHost.AfterEvent?.Invoke(); }
+                catch (Exception e2) { Kit.Warn($"[snesev] {e2.Message}"); }
+            }
         }
 
         static string Resolve(string path) => Path.IsPathRooted(path) ? path : Path.Combine(Game.BepInExDir, path);
@@ -134,6 +143,8 @@ namespace PrKit.Events
         // the kit's own script commands (SysCall "KIT:...") that the package's PR ops use (the porter's translation of
         // tiles, shops, unequips, timers, parties, level averages), answered while a package is loaded. A timer's expiry event runs on the VM:
         // the package writes its script as "snesev:<event address>".
+        static partial void EnableForGame(HarmonyLib.Harmony h, Func<bool> loaded);   // a game's own (its folder's PortHosts.cs)
+
         static void EnableScriptCommands(HarmonyLib.Harmony h)
         {
             if (commands) return;
@@ -141,6 +152,7 @@ namespace PrKit.Events
             Func<bool> loaded = () => Package != null;
             FieldTimers.Enable(h, loaded);
             FieldTimers.Starters["snesev"] = TimerEvent;
+            WorldReturn.Start(h);
             ItemEvents.Enable(h, loaded);      // items whose field use runs an event (package "item_events")
             NativeStoryFlags.Enable(h);        // the remaster's scenario flags for scenes the VM plays (package "native_flags")
             NamingWindow.Enable(h);            // the field takes no input behind the window that names a character
@@ -148,9 +160,7 @@ namespace PrKit.Events
 #if FF5_BUILD || FF6_BUILD
             FieldShops.Enable(h, loaded);
 #endif
-#if FF6_BUILD
-            PrKit.Ff6.EventCommands.Enable(h, loaded);
-#endif
+            EnableForGame(h, loaded);
             // test runs (snesev positions on): where everyone stands once a waited object queue is done, for the SNES
             // comparison (tools/event_vm_compare.py); the argument is the SNES address the event goes on at
             SysCalls.Register(h, PositionMark, (args, mc) =>
@@ -179,10 +189,16 @@ namespace PrKit.Events
         // the player's tilemap cell (SetPos's cells, as Positions gives them), or null off the field
         public static (int X, int Y)? PlayerCell()
         {
-            var fc = UnityEngine.Object.FindObjectOfType<global::FieldMap>()?.fieldController;
+            var fc = FieldMaps.Controller;
             if (fc?.player == null) return null;
+            return CellOf(fc, fc.player.transform.position);
+        }
+
+        // the tilemap cell of a place on the field
+        internal static (int X, int Y) CellOf(Last.Map.FieldController fc, UnityEngine.Vector3 at)
+        {
             var (ox, oy) = Origin(fc);
-            var c = fc.ConvertWorldPositionToCellPosition(fc.player.transform.position);
+            var c = fc.ConvertWorldPositionToCellPosition(at);
             return (UnityEngine.Mathf.FloorToInt(c.x + 0.5f) + ox, UnityEngine.Mathf.FloorToInt(c.y + 0.5f) + oy);
         }
 
@@ -190,13 +206,13 @@ namespace PrKit.Events
         // "e<entity id>@x,y" each entity. The game's cells count from the map range's corner.
         public static string Positions()
         {
-            var fc = UnityEngine.Object.FindObjectOfType<global::FieldMap>()?.fieldController;
+            var fc = FieldMaps.Controller;
             if (fc?.entityList == null) return "none";
             var (ox, oy) = Origin(fc);   // FF IV's map data has no range: its cells count from 0, 0
             string Cell(UnityEngine.Vector3 w)
             {
-                var c = fc.ConvertWorldPositionToCellPosition(w);
-                return $"{UnityEngine.Mathf.FloorToInt(c.x + 0.5f) + ox},{UnityEngine.Mathf.FloorToInt(c.y + 0.5f) + oy}";
+                var (x, y) = CellOf(fc, w);
+                return $"{x},{y}";
             }
             var sb = new System.Text.StringBuilder($"o@{ox},{oy} ");   // the origin added (the map range's corner)
             if (fc.player != null) sb.Append("p@").Append(Cell(fc.player.transform.position));
@@ -261,7 +277,7 @@ namespace PrKit.Events
 
         static string WalkGrid(int x, int y, int r)
         {
-            var fc = UnityEngine.Object.FindObjectOfType<global::FieldMap>()?.fieldController;
+            var fc = FieldMaps.Controller;
             if (fc?.player == null) return "error: not on the field";
             var sb = new System.Text.StringBuilder($"walkable around {x},{y} (player {Positions().Split(' ')[1]}):");
             for (int yy = y - r; yy <= y + r; yy++)
@@ -290,6 +306,7 @@ namespace PrKit.Events
             SaveSidecars.Add(h, "snesev", () => State?.Serialize(),
                 text =>
                 {
+                    WorldReturn.Loaded();
                     if (Dialect == null) { pendingSave = text; return; }
                     Leave();
                     State = Fresh();
@@ -297,7 +314,7 @@ namespace PrKit.Events
                     if (!State.Deserialize(text)) { Kit.Warn("[snesev] a save's event state didn't read: fresh"); State = Fresh(); }
                     else Initial(State, "a save's");
                 },
-                () => { if (Dialect != null) { Leave(); State = Fresh(); } else pendingSave = null; });
+                () => { WorldReturn.Loaded(); if (Dialect != null) { Leave(); State = Fresh(); } else pendingSave = null; });
         }
 
         // another game is loaded or begun: an event of the one before (a game over's, which never ends) goes with it
@@ -307,6 +324,7 @@ namespace PrKit.Events
             if (Busy) { Kit.Info($"[snesev] the event at {Vm.Pc:X6} ends with its game"); Vm.Stop("its game ended"); }
             finishing = false;
             Vm = null;
+            if (Host.EndScript() is { } ended) Kit.Info("[snesev] its script too: " + ended);
             Host.Reset();
         }
 
@@ -323,6 +341,9 @@ namespace PrKit.Events
             Host.Reset();
             Host.Missing.Clear();
             Host.TestBattles = TestRun.Running;
+#if FF4_BUILD || FF5_BUILD
+            if (SnesEventWalker.OwnFights) Host.TestBattles = false;     // the request fights with the monsters' own HP
+#endif
             Host.Log = l => Kit.Info("[snesev] " + l);
 #if FF6_BUILD
             Host.PartyCharacters = () => Last.Management.UserDataManager.Instance()?.GetPartyMemberData()?.ToArray()
@@ -330,13 +351,22 @@ namespace PrKit.Events
 #endif
             Host.Room = room;
             if (room == null && (SnesEventRouter.Current() ?? Package.ByPrMap(MapScripts.MapId)) is { } hit && hit.SnesMap == snesMap) Host.Room = hit.Pr;
-            Vm = new SnesEventVm(Dialect, Package, State, Host) { SnesMap = snesMap, Rng = Host.Rng };
+            Vm = new SnesEventVm(Dialect, Package, State, Host) { SnesMap = snesMap, Rng = Host.Rng, Rewarded = PortTrack.Give, Said = PortTrack.Hear };
             foreach (var a in answers) Vm.Answers.Enqueue(a);
             Vm.Trace.Echo = l => Kit.Info("[snesev] " + l);
+            Vm.Began = Began;
             Vm.Start(addr);
+            if (!Package.Entries.ContainsKey(addr))     // an event run by its own address, not from a trigger's case list
+                foreach (var id in Package.Events.Where(e => e.Value == addr).Select(e => e.Key).ToArray()) Began(id);
             if (Host.PositionMarks) Vm.Trace.Add("pos", "start " + Positions());
             finishing = true;
             return $"event {addr:X6} started on SNES map {snesMap}";
+        }
+
+        static void Began(int ev)
+        {
+            try { EventBegan?.Invoke(ev); }
+            catch (Exception e) { Hooks.WarnOnce("snesev-began", e); }
         }
 
         // end the VM's event (a test's hung scene): the VM stops, what gathered is dropped and its PR script ended
@@ -380,7 +410,7 @@ namespace PrKit.Events
         // id: the router's path in a test run
         static string Talk(int objectId, int entityId = -1)
         {
-            var fc = UnityEngine.Object.FindObjectOfType<global::FieldMap>()?.fieldController;
+            var fc = FieldMaps.Controller;
             var ep = UnityEngine.Object.FindObjectOfType<global::MainGame>()?.eventProcedure;
             if (fc?.entityList == null || ep == null) return "error: not on the field";
             foreach (var e in fc.entityList)
@@ -433,6 +463,8 @@ namespace PrKit.Events
                             if (a.Length > 2) State.SetBit(bit, a[2] != "0");
                             return $"bit {bit:X3} {(State.Bit(bit) ? 1 : 0)}";
                         }
+                    case "quantity":        // what a case list's state compare reads now (riding, gil, vehicle_x:5, fit:1 ...)
+                        return a.Length < 2 ? "error: snesev quantity <name>" : $"quantity {a[1]} {Host.Quantity(null, a[1])?.ToString() ?? "none"}";
                     case "answer":
                         if (Dialect == null) return "error: snesev load first";
                         Vm ??= new SnesEventVm(Dialect, Package, State, Host) { Rng = Host.Rng };
@@ -456,7 +488,7 @@ namespace PrKit.Events
                         return a.Length > 1 && a[1].StartsWith("e") ? Talk(-1, int.Parse(a[1].Substring(1))) : Talk(a.Length > 1 ? int.Parse(a[1]) : -1);
                     case "objects":
                         {
-                            var fc = UnityEngine.Object.FindObjectOfType<global::FieldMap>()?.fieldController;
+                            var fc = FieldMaps.Controller;
                             return fc?.entityList == null ? "error: not on the field" : Objects(fc);
                         }
                     case "routed":

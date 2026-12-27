@@ -194,6 +194,7 @@ namespace PrKit
                     _ => null,
                 };
                 if (name == null) continue;
+                // hook-audit: nothing in FF IV to VI calls AnyKeyUp; the family is answered whole
                 try { h.Patch(m, prefix: new HarmonyMethod(typeof(Harness), name)); n++; }
                 catch (Exception e) { Kit.Warn($"[harness] {m.Name} not hooked: {e.Message}"); }
             }
@@ -483,6 +484,7 @@ namespace PrKit
             }, "hold <key>[+<key>] <frames>: start a timed key hold and allow other commands while the key is down");
             Add("state", _ => State(), "state: scene, map, battle, script");
             Add("naming", NamingWindow.Drive, "naming [NAME]: the window that names a character: whether it is open, or NAME entered in it (then `press action`)");
+            Add("uirect", HarnessUiText.Rects, "uirect <regex>: the UI objects whose path or text matches, hidden ones too: on or off, place and size, text");
             Add("uitext", HarnessUiText.Read, "uitext [regex]: the text on screen, a line of the screen each, top to bottom (> where a menu cursor points)");
 #if FF6_BUILD
             Add("eventstate", Ff6.HarnessStory.ReadEventState,
@@ -571,7 +573,8 @@ namespace PrKit
                 "battle's own script (sc_b_...) runs, or an error if none does (the game would call that battle won at once)");
             Add("encount", Encount, "encount <party>: a random-encounter style battle");
             Add("log", _ => TakeLog(), "log: battle actions since the last log");
-            Add("keepalive", KeepAlive, "keepalive [on|off]: every living party member's HP and MP held at full in every battle " +
+            Add("keepalive", KeepAlive, "keepalive [on|fit|off]: every living party member's HP and MP held at full in every battle; fit: the " +
+                "fallen stand up again too, and what stops a member acting is cured, so a fight takes as long as the monsters' own HP does " +
                 "(any game; a sweep's fight ends by its finish step, not by a wipe); no args: the setting");
 #if !FF6_BUILD
             // FF VI's endfight is the AI host's (Ff6/HarnessBattle); elsewhere the game's own KO condition
@@ -581,8 +584,8 @@ namespace PrKit
             if (!commands.ContainsKey("snesev")) Events.SnesEventRunner.Register();
 #endif
             Add("enemyhp", EnemyHp, "enemyhp <hp> [unique]: set the battle's enemies' HP (one by its unique id), so a real hit finishes them");
-            Add("shot", Shot, "shot <file.png> [width [height]] [layers]: the game's picture to a PNG, drawn from its cameras " +
-                "('layers': each off-screen layer too) (a windowless run with graphics: probe_headless.ps1 -Graphics)");
+            Register("shot", Shot, "shot <file.png> [width [height]] [layers] [world]: the game's picture to a PNG, drawn from its cameras, and a plugin's own screen over it " +
+                "('layers': each off-screen layer too; 'world': no canvases, only what the cameras that are on see) (a windowless run with graphics: probe_headless.ps1 -Graphics)");
             Add("film", Film, "film <count> <every> <sheet.png> [width] [when <regex>]: count pictures, one each `every` frames, on one sheet " +
                 "(10 across): from now, or from the battle log line that matches. No arguments: how far it is (\"filmed\" once written)");
             Add("shotinfo", _ => ShotInfo(), "shotinfo: the screen, every camera (target, viewport), image showing a texture and root canvas (mode, camera): what shot draws");
@@ -900,24 +903,20 @@ namespace PrKit
                 if (warpSettled < 0) warpSettled = now;
                 if (now - warpSettled < 0.1f) return null;
             }
-            var ep = Object.FindObjectOfType<MainGame>()?.eventProcedure;
-            if (ep == null || map < 0) return "error: no event procedure or map";
-            var ld = new LoadData();
-            ld.NextMapData(map, point, (ViewType)0);
-            ep.EventGotoMap(ld, skipFade, false);
+            if (WarpNow(map, point, skipFade) is { } failed) return "error: " + failed;
             float waited = now - warpAsked;
             return $"warping to map {map} point {point}{(skipFade ? " (no fade)" : "")}" +
                    (note != "" ? note : waited > 0.4f ? $" (after {waited:0.0} s for the field to settle)" : "");
         }
 
         // the warp itself, at once (the walker waits for the field itself): null, or why not
-        internal static string WarpNow(int map, int point)
+        internal static string WarpNow(int map, int point, bool skipFade = true)
         {
             var ep = Object.FindObjectOfType<MainGame>()?.eventProcedure;
             if (ep == null || map < 0) return "no event procedure or map";
             var ld = new LoadData();
             ld.NextMapData(map, point, (ViewType)0);
-            ep.EventGotoMap(ld, true, false);
+            ep.EventGotoMap(ld, skipFade, false);
             return null;
         }
 
@@ -973,6 +972,12 @@ namespace PrKit
                 return $"the field's state is {st}";
             return null;
         }
+
+        // a map's own script can run as long as the map with the player in control (map 112's sc_map_20160, map 119's
+        // sc_map_20170): such a one holds nothing up
+        internal static bool MapLongScript() =>
+            (MapScripts.Current ?? "").StartsWith("sc_map_", StringComparison.Ordinal) && Scene() == "field" &&
+            FieldState() == SubSceneManagerMainGame.State.Player;
 
         // the main game's sub-scene (Player = the player has the field; ChangeMap, FieldReady, Event, Message ...), null
         // when there's none or it can't be read
@@ -1142,14 +1147,18 @@ namespace PrKit
         // one (a mod's party 7404 under another plugin's harness: no sc_b_ script, still in Play with every monster up
         // after 20 s, the party taking hits). With no battle script after 5 s, the reply says the battle runs, unless
         // the game has judged it over (end judgment Win or Lose, or the battle gone).
+        // A battle started while a map is still changing hangs the game: one frame a minute from then on (a warp and a
+        // battle 1 s later, 2026-12-26). So, like warp, it first waits until the field has settled, 20 s at most.
         static int btPid;
-        static float btStart, btInBattle;
+        static float btAsked, btStart, btInBattle;
 
         static string BattleTick(string[] a, int tick)
         {
             float now = Time.realtimeSinceStartup;
-            if (tick == 0)
+            if (tick == 0) { btAsked = now; btStart = -1f; }
+            if (btStart < 0f)
             {
+                if (now - btAsked < 20f && FieldState() is SubSceneManagerMainGame.State.ChangeMap or SubSceneManagerMainGame.State.FieldReady) return null;
                 var r = Battle(a);
                 if (r.StartsWith("error")) return r;
                 btPid = int.Parse(a[0]);
@@ -1511,17 +1520,78 @@ namespace PrKit
         //      (_MainGameTex + _OverlayTex) and the frame around it;
         //   3. canvases drawn straight to the screen, on top, through a camera of our own that sees
         //      only their layers (far from the map, so no world object gets in);
-        //   4. scaled to the size asked for (a width alone keeps the screen's shape), then the PNG.
+        //   4. a plugin's own screen (IMGUI, on no camera or canvas) if one is open (GuiPage). Unity makes no IMGUI pass in a
+        //      windowless run, so Paint makes one here, the way UI Toolkit does for an IMGUIContainer;
+        //   5. scaled to the size asked for (a width alone keeps the screen's shape), then the PNG.
         // 'layers' also writes each layer as <name>_layer<i>_<layer>.png (with its alpha).
         // The user, 2026-11-20: "use the PC to take screenshots" (of a mod's dialogue; never the desktop),
         // then "finish the screenshot command; we'll need that for later".
-        static string Shot(string[] a)
+        sealed class Picture
         {
-            if (a.Length < 1) return "error: shot <file.png> [width [height]] [layers]";
-            string path = a[0];
-            bool layers = a.Skip(1).Any(x => x.Equals("layers", StringComparison.OrdinalIgnoreCase));
+            public RenderTexture Rt;
+            public List<RenderTexture> Layers;
+            public int LayerCams, ScreenCams, Canvases;
+            public bool Page;           // a plugin's screen drew over it
+        }
+        static readonly List<(Func<bool> Open, Action Draw)> guiPages = new List<(Func<bool>, Action)>();
+        static ObjectGUIState guiState;
+        static Event guiEvent;              // kept: the engine holds its pointer
+
+        // a screen a plugin draws in its OnGUI: "shot" shows it too while it is open
+        public static void GuiPage(Func<bool> open, Action draw) => guiPages.Add((open, draw));
+
+        static void Paint(Action draw, RenderTexture rt)
+        {
+            var target = RenderTexture.active;
+            var ev = Event.current;
+            RenderTexture.active = rt;
+            GL.PushMatrix();
+            GL.LoadPixelMatrix(0, rt.width, rt.height, 0);
+            GUIUtility.BeginContainer(guiState ??= new ObjectGUIState());
+            try
+            {
+                Event.current = guiEvent = new Event { type = EventType.Repaint, mousePosition = new Vector2(-1000, -1000) };
+                GUIUtility.ResetGlobalState();
+                GUIClip.Internal_PushParentClip(Matrix4x4.identity, new Rect(0, 0, rt.width, rt.height));
+                try { draw(); }
+                finally { GUIClip.Internal_PopParentClip(); }
+            }
+            finally
+            {
+                GUIUtility.EndContainer();
+                if (ev != null) Event.current = ev;
+                else Event.s_Current = null;    // the setter takes no null
+                GL.PopMatrix();
+                RenderTexture.active = target;
+            }
+        }
+
+        static string Shot(string[] a, int tick)
+        {
+            if (a.Length < 1) return "error: shot <file.png> [width [height]] [layers] [world]";
+            Picture p = null;
+            try
+            {
+                p = Compose(canvases: !a.Skip(1).Any(x => x.Equals("world", StringComparison.OrdinalIgnoreCase)));
+                foreach (var (open, draw) in guiPages)
+                {
+                    if (!open()) continue;
+                    Paint(draw, p.Rt);
+                    p.Page = true;
+                }
+                return WriteShot(a, p);
+            }
+            catch (Exception e) { return $"error: {e.GetType().Name}: {e.Message}"; }
+            finally { if (p != null) Free(ref p.Rt); }
+        }
+
+        // canvases false: only what the cameras that are on see. A scene the game shows with its UI camera off (a title's
+        // demo) is otherwise covered by the windows left open under it.
+        static Picture Compose(bool canvases = true)
+        {
             int sw = Math.Max(16, Screen.width), sh = Math.Max(16, Screen.height);
             var rt = new RenderTexture(sw, sh, 24);
+            bool done = false;
             var restore = new List<(Canvas canvas, RenderMode mode, Camera cam, float plane)>();
             GameObject temp = null;
             try
@@ -1529,7 +1599,7 @@ namespace PrKit
                 // cameras the active canvases draw through (a disabled one among them is rendered by hand)
                 var canvasCams = new HashSet<IntPtr>();
                 foreach (var cv in Object.FindObjectsOfType<Canvas>())
-                    if (cv != null && cv.isRootCanvas && cv.enabled && cv.gameObject.activeInHierarchy && cv.worldCamera != null)
+                    if (canvases && cv != null && cv.isRootCanvas && cv.enabled && cv.gameObject.activeInHierarchy && cv.worldCamera != null)
                         canvasCams.Add(cv.worldCamera.Pointer);
                 var cams = new List<Camera>();
                 foreach (var c in Resources.FindObjectsOfTypeAll<Camera>())
@@ -1570,7 +1640,7 @@ namespace PrKit
                 // 3. canvases drawn straight to the screen
                 var overlayCanvases = new List<Canvas>();
                 foreach (var cv in Object.FindObjectsOfType<Canvas>())
-                    if (cv != null && cv.isRootCanvas && cv.enabled && cv.gameObject.activeInHierarchy && cv.renderMode == RenderMode.ScreenSpaceOverlay)
+                    if (canvases && cv != null && cv.isRootCanvas && cv.enabled && cv.gameObject.activeInHierarchy && cv.renderMode == RenderMode.ScreenSpaceOverlay)
                         overlayCanvases.Add(cv);
                 if (overlayCanvases.Count > 0)
                 {
@@ -1599,42 +1669,48 @@ namespace PrKit
                     ui.Render();
                     ui.targetTexture = null;
                 }
-                // 4. the PNG (and the layers)
-                var nums = a.Skip(1).Where(x => int.TryParse(x, out _)).Select(int.Parse).ToList();
-                int ow = nums.Count > 0 ? Math.Max(16, nums[0]) : sw;
-                int oh = nums.Count > 1 ? Math.Max(16, nums[1]) : (int)Math.Round((double)ow * sh / sw);
-                var outRt = rt;
-                if (ow != sw || oh != sh)
-                {
-                    outRt = new RenderTexture(ow, oh, 0);
-                    Graphics.Blit(rt, outRt);
-                }
-                bool blank = false;
-                if (filming) FilmFrame(outRt); else File.WriteAllBytes(path, Png(outRt, out blank));
-                if (outRt != rt) Free(ref outRt);
-                var notes = new List<string>();
-                if (layers)
-                {
-                    string stem = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path)) ?? ".", Path.GetFileNameWithoutExtension(path));
-                    for (int i = 0; i < layerRts.Count; i++)
-                    {
-                        string lp = $"{stem}_layer{i}_{layerRts[i].name}.png";
-                        File.WriteAllBytes(lp, Png(layerRts[i], out _, alpha: true));
-                        notes.Add(Path.GetFileName(lp));
-                    }
-                }
-                return $"shot {path}: {ow}x{oh} from {sw}x{sh}{(blank ? " (one colour: a fade, or nothing drawn)" : "")}; {offCams} layer cameras into " +
-                       $"{layerRts.Count} layers, {screenCams} screen cameras, {overlayCanvases.Count} screen canvases" +
-                       (notes.Count > 0 ? "; " + string.Join(", ", notes) : "");
+                done = true;
+                return new Picture { Rt = rt, Layers = layerRts, LayerCams = offCams, ScreenCams = screenCams, Canvases = overlayCanvases.Count };
             }
-            catch (Exception e) { return $"error: {e.GetType().Name}: {e.Message}"; }
             finally
             {
                 foreach (var (cv, mode, cam, plane) in restore)
                     if (cv != null) { cv.renderMode = mode; cv.worldCamera = cam; cv.planeDistance = plane; }
                 if (temp != null) Object.Destroy(temp);
-                Free(ref rt);
+                if (!done) Free(ref rt);
             }
+        }
+
+        // the PNG (and the layers)
+        static string WriteShot(string[] a, Picture p)
+        {
+            string path = a[0];
+            int sw = p.Rt.width, sh = p.Rt.height;
+            var nums = a.Skip(1).Where(x => int.TryParse(x, out _)).Select(int.Parse).ToList();
+            int ow = nums.Count > 0 ? Math.Max(16, nums[0]) : sw;
+            int oh = nums.Count > 1 ? Math.Max(16, nums[1]) : (int)Math.Round((double)ow * sh / sw);
+            var outRt = p.Rt;
+            if (ow != sw || oh != sh)
+            {
+                outRt = new RenderTexture(ow, oh, 0);
+                Graphics.Blit(p.Rt, outRt);
+            }
+            File.WriteAllBytes(path, Png(outRt, out bool blank));
+            if (outRt != p.Rt) Free(ref outRt);
+            var notes = new List<string>();
+            if (a.Skip(1).Any(x => x.Equals("layers", StringComparison.OrdinalIgnoreCase)))
+            {
+                string stem = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path)) ?? ".", Path.GetFileNameWithoutExtension(path));
+                for (int i = 0; i < p.Layers.Count; i++)
+                {
+                    string lp = $"{stem}_layer{i}_{p.Layers[i].name}.png";
+                    File.WriteAllBytes(lp, Png(p.Layers[i], out _, alpha: true));
+                    notes.Add(Path.GetFileName(lp));
+                }
+            }
+            return $"shot {path}: {ow}x{oh} from {sw}x{sh}{(blank ? " (one colour: a fade, or nothing drawn)" : "")}; {p.LayerCams} layer cameras into " +
+                   $"{p.Layers.Count} layers, {p.ScreenCams} screen cameras, {p.Canvases} screen canvases{(p.Page ? ", a plugin's screen" : "")}" +
+                   (notes.Count > 0 ? "; " + string.Join(", ", notes) : "");
         }
 
         static void Clear(RenderTexture t)
@@ -1718,12 +1794,39 @@ namespace PrKit
 
         // keepalive: a test's party doesn't wipe (a strong monster party against a test save's party: a sweep's Lose
         // flakes); checked every 15 frames, living members only (a KO stays a KO)
-        static bool keepAlive;
+        static bool keepAlive, keepFit;
+
+        // the statuses that stop a member acting or aiming, KO among them
+        static readonly Last.Defaine.ConditionType[] Disabling =
+        {
+            Last.Defaine.ConditionType.UnableFight, Last.Defaine.ConditionType.Mineralization, Last.Defaine.ConditionType.SlowlyMineralization,
+            Last.Defaine.ConditionType.Confusion, Last.Defaine.ConditionType.Bersak, Last.Defaine.ConditionType.Sleep,
+            Last.Defaine.ConditionType.Paralysis, Last.Defaine.ConditionType.Stop, Last.Defaine.ConditionType.Kappa,
+            Last.Defaine.ConditionType.Frog, Last.Defaine.ConditionType.Pig, Last.Defaine.ConditionType.Zombie,
+            Last.Defaine.ConditionType.Blind, Last.Defaine.ConditionType.Doom, Last.Defaine.ConditionType.Manipulate,
+        };
+
+        // a party member stood back up, those statuses cured and the HP full; whether anything changed
+        internal static bool MakeFit(BattleConditionController cc, BattlePlayerData u)
+        {
+            var p = u?.BattleUnitDataInfo?.Parameter;
+            if (p == null) return false;
+            var has = new HashSet<Last.Defaine.ConditionType>();
+            if (p.CurrentConditionList != null) foreach (var c in p.CurrentConditionList) if (c != null) has.Add((Last.Defaine.ConditionType)c.ConditionType);
+            bool changed = false;
+            foreach (var t in Disabling) if (has.Contains(t)) { cc.InterruptRemoveCondition(u, t); changed = true; }
+            if (p.CurrentHP < p.ConfirmedMaxHp()) { p.CurrentHP = p.ConfirmedMaxHp(); changed = true; }
+            return changed;
+        }
 
         static string KeepAlive(string[] a)
         {
-            if (a.Length > 0) keepAlive = a[0].Equals("on", StringComparison.OrdinalIgnoreCase);
-            return $"keepalive {(keepAlive ? "on" : "off")}";
+            if (a.Length > 0)
+            {
+                keepFit = a[0].Equals("fit", StringComparison.OrdinalIgnoreCase);
+                keepAlive = keepFit || a[0].Equals("on", StringComparison.OrdinalIgnoreCase);
+            }
+            return $"keepalive {(keepFit ? "fit" : keepAlive ? "on" : "off")}";
         }
 
         static void KeepAliveTick()
@@ -1731,9 +1834,12 @@ namespace PrKit
             if (!keepAlive || Time.frameCount % 15 != 0 || !InBattle) return;
             try
             {
+                // (a fallen fighter raised while the battle still sets its units up leaves it in phase InBattle for good)
+                var cc = keepFit && $"{Object.FindObjectOfType<BattleController>()?.stateMachine?.Current}" == "Play" ? BattlePlugManager.Instance().BattleConditionController : null;
                 foreach (var u in BattlePlugManager.Instance().GetPlayerUnits() ?? new BattlePlayerData[0])
                 {
                     var p = u?.BattleUnitDataInfo?.Parameter;
+                    if (cc != null) MakeFit(cc, u);
                     if (p == null || p.CurrentHP <= 0) continue;
                     p.CurrentHP = p.ConfirmedMaxHp();
                     p.CurrentMP = p.ConfirmedMaxMp();
@@ -1774,6 +1880,11 @@ namespace PrKit
             var ktw = Object.FindObjectOfType<Last.UI.KeyInput.TitleWindowController>();
             if (ktw != null) sb.Append($"; title window ({TitleState(ktw)})");
             else if (Object.FindObjectOfType<Last.UI.Touch.TitleWindowController>() != null) sb.Append("; title window");
+#if FF4_BUILD || FF5_BUILD || FF6_BUILD
+            // the field's game over (a script's, not a lost battle's): its "continue" window
+            try { if (Last.Management.FieldGameOverPopupClient.Instance()?.IsOpen() == true) sb.Append("; game over window"); }
+            catch (Exception) { }
+#endif
             // (the title screen's battle manager throws from GetPlayerUnits: state must still answer there,
             // or a client waiting for "scene title" never sees it, 2026-11-20)
             try
@@ -1800,12 +1911,8 @@ namespace PrKit
             var script = Last.Interpreter.Integrator.Instance;
             if (MapScripts.MainCoreAlive(script))
             {
-                // a map's own script can run as long as the map with the player in control (map 112's sc_map_20160,
-                // map 119's sc_map_20170): "map script", so a wait for a free field (`(?!.*; script )`) isn't held by it
-                string name = script.scriptName ?? "";
-                bool mapLong = name.StartsWith("sc_map_", StringComparison.Ordinal) && Scene() == "field" &&
-                               FieldState() == SubSceneManagerMainGame.State.Player;
-                sb.Append(mapLong ? $"; map script {name}" : $"; script {name}");
+                // "map script", so a wait for a free field (`(?!.*; script )`) isn't held by it
+                sb.Append(MapLongScript() ? $"; map script {script.scriptName}" : $"; script {script.scriptName}");
             }
             sb.Append($"; messages {(SkipMessages ? "skipped" : "shown")}");
             // the main game's sub-scene (Player: the player has the field); after "messages" so older patterns still match

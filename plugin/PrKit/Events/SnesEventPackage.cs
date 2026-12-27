@@ -155,6 +155,9 @@ namespace PrKit.Events
             // aside, then (the player named them in between) compared with Text; the same: Bits are written. The name
             // kept aside comes back.
             public (int Character, string Text)? Name;
+            // "ends": the last of these ops start a script of the remaster's own that takes over (its credits): the event ends
+            // with them, and nothing of the SNES's after them runs
+            public bool Ends;
             public int AfterWarp = -1; // run the PR instructions after this warp if the VM executes both commands
             public int[] StartingJobs = Array.Empty<int>();
             // fade the playing BGM, or the sounds, to this volume (0-1; sounds at 0 stop) over these seconds ("bgm_fade",
@@ -197,6 +200,8 @@ namespace PrKit.Events
         public readonly Dictionary<int, Room> Maps = new Dictionary<int, Room>();
         public readonly HashSet<int> Owned = new HashSet<int>();                 // SNES maps whose triggers the VM runs
         public readonly Dictionary<int, Ops> PrOps = new Dictionary<int, Ops>(); // command address -> PR ops
+        // "ride_off": the transportation the party rides as an event warps it -> the PR ops that take it off first
+        public readonly Dictionary<int, Ops> RideOff = new Dictionary<int, Ops>();
         // command address -> a bit-case entry (bit_cases): a mod's own command whose whole effect is "by these
         // conditions, set or clear these bits" (the VM runs the entry's first holding case's sets, then goes on)
         public readonly Dictionary<int, int> BitCases = new Dictionary<int, int>();
@@ -205,6 +210,22 @@ namespace PrKit.Events
         // warps back to the parent map (their addresses) land by the SNES map the event runs in: that map's parent arrival
         public readonly HashSet<int> ParentWarps = new HashSet<int>();
         public readonly Dictionary<int, (int PrMap, int Point, int SnesMap)> Parents = new Dictionary<int, (int, int, int)>();
+
+        // world map (SNES) -> its arrival points: the SNES cell each stands on, its PR map and point (WorldReturn)
+        public readonly Dictionary<int, List<(int X, int Y, int PrMap, int Point)>> WorldArrivals = new Dictionary<int, List<(int, int, int, int)>>();
+
+        // cells: how far from the spot it left an arrival point can be (further off, water or mountains can lie between)
+        const int ArrivalReach = 8;
+
+        // the arrival point for a party back at a world map's cell: the nearest to the tile below it (a door's own way
+        // out), null with none in reach
+        public (int PrMap, int Point)? WorldArrival(int snesMap, int x, int y)
+        {
+            if (!WorldArrivals.TryGetValue(snesMap, out var all) || all.Count == 0) return null;
+            int Off((int X, int Y, int PrMap, int Point) p) => Math.Abs(p.X - x) + Math.Abs(p.Y - (y + 1));
+            var at = all.OrderBy(Off).First();
+            return Off(at) <= ArrivalReach ? (at.PrMap, at.Point) : null;
+        }
 
         public bool TryWarp(int addr, int snesMap, out (int PrMap, int Point, int SnesMap) w)
         {
@@ -414,6 +435,10 @@ namespace PrKit.Events
                         ways.Add(v.ValueKind == JsonValueKind.Number ? (int.MinValue / 2, int.MinValue / 2, v.GetInt32(), -1)
                             : (v[0].GetInt32(), v[1].GetInt32(), v[2].GetInt32(), v.GetArrayLength() > 3 ? v[3].GetInt32() : -1));
                 }
+            if (e.TryGetProperty("world_arrivals", out var wa))
+                foreach (var x in wa.EnumerateObject())
+                    p.WorldArrivals[int.Parse(x.Name)] = x.Value.EnumerateArray()
+                        .Select(v => (v[0].GetInt32(), v[1].GetInt32(), v[2].GetInt32(), v[3].GetInt32())).ToList();
             if (e.TryGetProperty("lands", out var la))
                 foreach (var x in la.EnumerateObject())
                     p.Lands[int.Parse(x.Name)] = x.Value.EnumerateArray().Select(v => v.GetInt32()).ToArray();
@@ -519,6 +544,8 @@ namespace PrKit.Events
                     foreach (var c in cells.EnumerateArray())
                         p.ridingCells[(c[0].GetInt32(), c[1].GetInt32(), c[2].GetInt32())] = c[3].EnumerateArray().Select(v => v.GetInt32()).ToHashSet();
             }
+            if (e.TryGetProperty("ride_off", out var ro) && ro.ValueKind == JsonValueKind.Object)
+                foreach (var x in ro.EnumerateObject()) p.RideOff[int.Parse(x.Name)] = ReadOps(x.Value);
             if (e.TryGetProperty("bit_cases", out var bc))
                 foreach (var x in bc.EnumerateObject()) p.BitCases[int.Parse(x.Name)] = x.Value.GetInt32();
             if (e.TryGetProperty("pr_ops", out var po))
@@ -563,6 +590,7 @@ namespace PrKit.Events
                     Paid = offer.GetProperty("paid").GetInt32(), Poor = offer.GetProperty("poor").GetInt32(),
                     Free = offer.TryGetProperty("free", out var free) && free.ValueKind == JsonValueKind.True,
                 };
+            ops.Ends = v.TryGetProperty("ends", out var ends) && ends.ValueKind == JsonValueKind.True;
             if (v.TryGetProperty("name", out var name)) ops.Name = (name[0].GetInt32(), name[1].GetString() ?? "");
             return ops;
         }
