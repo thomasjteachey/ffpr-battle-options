@@ -25,6 +25,7 @@ namespace BattleOptions
     //   bo enemies             each enemy's HP, KO, animator state and gauge; where the gauges sit
     //   bo auto                Active mode and the party on auto (a headless battle runs by itself)
     //   bo info                the target cursor's enemy, the info panel, every enemy's info lines
+    //   bo actbox [id|off]     the game's box naming an act opened with a message (an enemy's name if none) or closed
     //   bo cfg                 the field menu's Config (the one with battle settings)
     //   bo where               scene, field, script, menus, battle (every ATB PR; the kit's state is FF VI's)
     //   bo battle <party>      a random-encounter battle (the kit's encount needs FF VI's MasterManager)
@@ -377,6 +378,7 @@ namespace BattleOptions
                 if (args.Length >= 1 && args[0] == "images") return EnemyImage.Describe();
 #endif
                 if (args.Length >= 1 && args[0] == "info") return EnemyInfo.Describe();
+                if (args.Length >= 1 && args[0] == "actbox") return EnemyInfo.ActBox(args.Length > 1 ? args[1] : null);
                 if (args.Length >= 1 && args[0] == "fonts") return EnemyAtb.DescribeFonts();
                 if (args.Length >= 1 && args[0] == "elements") return EnemyInfo.DescribeNames();
                 if (args.Length >= 1 && args[0] == "addstatus") return EnemyInfo.AddStatus(args.Length > 1 && int.TryParse(args[1], out var sid) ? sid : 0);

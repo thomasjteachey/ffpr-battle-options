@@ -346,6 +346,9 @@ namespace BattleOptions
 
         // The selected font pack changes the actual battle command labels. Use one of those
         // live labels as the template instead of choosing the first Text in the UI hierarchy.
+        // The box naming an act (the spell or attack a unit is doing) hangs under the same parent, ahead
+        // of the command windows, and its label has a bigger font size: while it was open the strip took
+        // that size, wrapped to more lines and grew, then shrank back (issue 213). Its labels are left out.
         static void MatchBattleFont()
         {
             var parent = BattleUIManager.Instance?.keyMenuParent;
@@ -353,7 +356,7 @@ namespace BattleOptions
             foreach (var label in parent.GetComponentsInChildren<UiText>(true))
             {
                 if (label == null || !label.gameObject.activeInHierarchy || label.font == null ||
-                    label.fontSize < 24 || string.IsNullOrWhiteSpace(label.text)) continue;
+                    label.fontSize < 24 || string.IsNullOrWhiteSpace(label.text) || InActBox(label)) continue;
                 bool changed = text.font != label.font || text.fontSize != label.fontSize ||
                                text.fontStyle != label.fontStyle || text.material != label.material;
                 if (changed)
@@ -365,6 +368,36 @@ namespace BattleOptions
                 }
                 return;
             }
+        }
+
+        static bool InActBox(UiText label) =>
+            label.GetComponentInParent<Last.UI.KeyInput.BattleCommandMessageController>() != null ||
+            label.GetComponentInParent<Last.UI.Touch.BattleCommandMessageController>() != null;
+
+        // test: bo actbox [message id | off] - the game's own box naming an act, opened with that text (an
+        // enemy's name if none is given) or closed, without waiting for a unit to cast something
+        internal static string ActBox(string arg)
+        {
+            var ui = BattleUIManager.Instance;
+            var bm = BattlePlugManager.Instance();
+            if (ui == null || bm == null || !bm.IsBattle()) return "error: no battle";
+            if (arg == "off") { ui.SetActiveCommadnMessage(false); return "act box off"; }
+            var id = arg;
+            if (id == null)
+                foreach (var e in bm.GetEnemyUnits())
+                {
+                    var enemy = e?.TryCast<BattleEnemyData>();
+                    id = enemy != null ? Monster(enemy)?.MesIdName : null;
+                    if (id != null) break;
+                }
+            if (id == null) return "error: no message id";
+            ui.SetActiveCommadnMessage(true);
+            ui.SetCommadnMessage(id);
+            var labels = new List<string>();
+            foreach (var label in ui.keyMenuParent.GetComponentsInChildren<UiText>(true))
+                if (label != null && label.gameObject.activeInHierarchy && InActBox(label))
+                    labels.Add($"{label.name} '{label.text}' font {label.font?.name} size {label.fontSize}");
+            return $"act box {id}: {(labels.Count > 0 ? string.Join(", ", labels) : "no label found")}";
         }
 
         // The shown strip's bottom edge in the root's space, or null (TurnOrder starts its column under it).
@@ -589,7 +622,7 @@ namespace BattleOptions
             var parts = new List<string>
             {
                 $"hooks {Hooked} wanted {Wanted} target frame {Time.frameCount - targetFrame} ago, target {(enemy != null ? enemy.UniqueId.ToString() : "none")}",
-                $"panel {(panel != null && panel.activeSelf ? $"shown {panelRect.rect.width:0}x{panelRect.rect.height:0} ({Placement}): {Shown}" : "hidden")}",
+                $"panel {(panel != null && panel.activeSelf ? $"shown {panelRect.rect.width:0}x{panelRect.rect.height:0} ({Placement}) font {text.font?.name} size {text.fontSize}: {Shown}" : "hidden")}",
             };
             var bm = BattlePlugManager.Instance();
             if (bm != null && bm.IsBattle())
