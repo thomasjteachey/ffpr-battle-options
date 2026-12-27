@@ -19,10 +19,11 @@ namespace PrKit.Events
     public sealed class SnesEventPrHost : ISnesEventHost, ISnesEventMirror, ISnesEventQuantities
     {
         public SnesEventPackage.PrRoom Room;                 // the PR room the event runs in (its actors), when known
-        readonly PrScriptBuilder script = new PrScriptBuilder("snes_event_vm");
+        const string ScriptName = "snes_event_vm";
+        readonly PrScriptBuilder script = new PrScriptBuilder(ScriptName);
         readonly Dictionary<int, SnesEventPackage.Ops> afterWarp = new Dictionary<int, SnesEventPackage.Ops>();
         readonly Dictionary<int, List<PrScriptBuilder.Op>> idle = new Dictionary<int, List<PrScriptBuilder.Op>>();
-        bool playing;
+        bool playing, startedInPlayer;
         int playedFrame;
         public int Scripts { get; private set; }            // scripts played so far
         public string LastScript = "";                       // the last script's ops (Dump), for the trace
@@ -34,6 +35,8 @@ namespace PrKit.Events
 
         // nothing gathered and nothing playing
         public bool Idle => !playing && script.Empty;
+        // the mod's last event handed over to the remaster's own ending (its credits): the game is won
+        public static event Action EndingBegan;
         // why a gathered PR script hasn't started (status lines)
         public string Held => playing || script.Empty ? null
             : Integrator.Instance == null ? "a PR script waits: no interpreter on this scene"
@@ -49,8 +52,11 @@ namespace PrKit.Events
             {
                 if (Time.frameCount - playedFrame < 2 || MapScripts.MainCoreAlive(integ)) return;
                 playing = false;
+                if (startedInPlayer) FieldMaps.EndEventState();
             }
             if (script.Empty || integ == null || MapScripts.Busy) return;
+            try { BeforeScript?.Invoke(script); }
+            catch (Exception e) { Log?.Invoke($"error: {e.Message}"); }
             string json;
             try { json = script.ToJson(); }
             catch (Exception e) { Log?.Invoke($"error building the PR script: {e.Message}"); script.Clear(); return; }
@@ -61,7 +67,8 @@ namespace PrKit.Events
             ICallbacks cb = null;
             try { cb = new Last.Battle.EventCallBacks().Cast<ICallbacks>(); }
             catch (Exception) { }
-            integ.SetScriptName($"snes_event_vm_{Scripts}");
+            startedInPlayer = FieldMaps.MainGameState == SubSceneManagerMainGame.State.Player;
+            integ.SetScriptName($"{ScriptName}_{Scripts}");
             integ.Execute(json, cb, true);
             playing = true;
             playedFrame = Time.frameCount;
@@ -77,6 +84,11 @@ namespace PrKit.Events
             battleError = null;
             nameKept = null;
         }
+
+        // the script it plays, ended with the game it belongs to: the interpreter outlives the title screen, and the rest of
+        // the script would run in the next game (a fade, a window, a system call that finds no field)
+        public string EndScript() =>
+            playing && MapScripts.Current?.StartsWith(ScriptName + "_", StringComparison.Ordinal) == true ? InterpreterCores.EndAll() : null;
 
         // --- primitives ---------------------------------------------------------------------------------------
 
@@ -143,7 +155,9 @@ namespace PrKit.Events
                 case "actor_hide":
                     {
                         int e = Entity(vm, ins.Arg("obj"));
-                        if (e != NoEntity && OnField(e)) script.Puppet(e, new List<PrScriptBuilder.Op> { PrScriptBuilder.Make(ins.Prim == "actor_show" ? "Show" : "Hide") }, true);
+                        if (e == NoEntity || !OnField(e)) return null;
+                        SnesEventRouter.SentOff(e, ins.Prim == "actor_hide");
+                        script.Puppet(e, new List<PrScriptBuilder.Op> { PrScriptBuilder.Make(ins.Prim == "actor_show" ? "Show" : "Hide") }, true);
                         return null;
                     }
                 case "wait":
@@ -204,13 +218,11 @@ namespace PrKit.Events
                         if (driver.SeFade is { } se) FadePlayingSounds(se.Volume, se.Seconds);
                     });
                 case "starting_jobs":
-#if FF5_BUILD
-                    if (p.TryOps(ins.Addr, Room?.Id ?? -1, out var setup) && setup.StartingJobs.Length > 0)
+                    if (StartJobs != null && p.TryOps(ins.Addr, Room?.Id ?? -1, out var setup) && setup.StartingJobs.Length > 0)
                     {
                         Splice(vm, ins);
-                        return SyncThen(() => Ff5.StartingJobs.Apply(setup.StartingJobs, Log));
+                        return SyncThen(() => StartJobs(setup.StartingJobs, Log));
                     }
-#endif
                     Note(ins.Prim);
                     return null;
                 case "sound":
@@ -311,6 +323,13 @@ namespace PrKit.Events
             else if (ops.Main.Count > 0 || ops.Blocks.Count > 0)
                 script.AddRaw(ops.Main, ops.Blocks, $"SNES {ins.Name} {ins.Addr:X6}");
             Write(vm, ops.Bits);
+            if (ops.Ends)
+            {
+                Landing = null;
+                vm.Stop("the remaster's own script goes on");
+                try { EndingBegan?.Invoke(); }
+                catch (Exception e) { Hooks.WarnOnce("ending-began", e); }
+            }
             return true;
         }
 
@@ -339,6 +358,8 @@ namespace PrKit.Events
             SnesEventRouter.Settle();
             Landing = SnesEventRunner.PlayerCell() is { } cell ? (warp.SnesMap, ins.Arg("x"), ins.Arg("y"), cell) : null;
             SnesRoomSong.Entered(warp.SnesMap, true);
+            // the warp's own ops (the vehicle it says the party arrives on), then those another command keeps for the arrival
+            if (vm.Package.TryOps(ins.Addr, -1, out var own)) script.AddRaw(own.Main, own.Blocks, $"SNES {ins.Name} {ins.Addr:X6}");
             if (afterWarp.Remove(ins.Addr, out var ops))
                 script.AddRaw(ops.Main, ops.Blocks, $"SNES arrival {ins.Addr:X6}");
         }
@@ -356,6 +377,7 @@ namespace PrKit.Events
                 {
                     if (npc.ShowBit != bit || !Room.Entities.TryGetValue(vm.Dialect.NpcFirst + npc.Index, out var e) || !OnField(e)) continue;
                     if (!SnesEventRouter.Stage(e, on)) continue;        // (not there: nothing to hide)
+                    SnesEventRouter.SentOff(e, !on);
                     script.Puppet(e, new List<PrScriptBuilder.Op> { PrScriptBuilder.Make(on ? "Show" : "Hide") }, true, $"SNES NPC {npc.Index} show bit {bit:X3}");
                     done = true;
                 }
@@ -383,6 +405,7 @@ namespace PrKit.Events
                 return null;
             }
             int stage = 0, frame = 0, from = -1;
+            bool off = false;
             return new SnesEventWait(() =>
             {
                 frame++;
@@ -391,12 +414,20 @@ namespace PrKit.Events
                     case 0:
                         Pump();
                         if (!Idle) return false;
+                        // off what the party rides first, as the remaster's own scenes do before a map change
+                        if (!off && Quantity(vm, "riding") is int ridden && ridden > 0 && vm.Package.RideOff.TryGetValue(ridden, out var down))
+                        {
+                            off = true;
+                            script.AddRaw(down.Main, down.Blocks, $"SNES {ins.Name} {ins.Addr:X6}: off vehicle {ridden}");
+                            return false;
+                        }
                         var ep = Object.FindObjectOfType<MainGame>()?.eventProcedure;
                         if (ep == null) return frame > 600;
                         from = FieldMaps.Active?.Revision ?? -1;
                         var ld = new LoadData();
                         ld.NextMapData(w.PrMap, w.Point, ViewType.Normal);
                         SnesRoomSong.Leaving(w.SnesMap);
+                        if (ins.Arg("parent") == 0) WorldReturn.Keep();
                         ep.EventGotoMap(ld, false, false);
                         Log?.Invoke($"warp: SNES map {w.SnesMap} -> PR map {w.PrMap} point {w.Point}");
                         stage = 1; frame = 0;
@@ -498,6 +529,8 @@ namespace PrKit.Events
             int e = Entity(vm, ins.Object);
             if (e == NoEntity || ins.Actions == null || !OnField(e)) return;
             var (dx, dy) = Steps(vm, ins.Actions);
+            string seen = Array.FindLast(ins.Actions, a => a.Name == "show" || a.Name == "hide").Name;
+            if (seen != null) SnesEventRouter.SentOff(e, seen == "hide");
             if (!SnesEventRouter.Stage(e, ins.Actions.Any(a => a.Name == "show"), dx, dy)) return;
             var body = new List<PrScriptBuilder.Op>();
             foreach (var a in ins.Actions)
@@ -605,7 +638,7 @@ namespace PrKit.Events
                         return false;
                     default:
                         // back on the field and its scripts settled
-                        if (Object.FindObjectOfType<FieldMap>()?.fieldController == null || MapScripts.Busy) return frame > 1800;
+                        if (FieldMaps.Controller == null || MapScripts.Busy) return frame > 1800;
                         w.Value = lost ? 1 : 0;
                         return true;
                 }
@@ -618,12 +651,18 @@ namespace PrKit.Events
         // the package's state compares (SnesEventPackage.Compare), read from the PR's own data:
         //   gil                 the party's gil
         //   riding              the transportation the player rides (transportation.csv id; 0 on foot or dashing)
-        //   vehicle_x:<id>      a transportation's cell on its map (OwnedTransportationList), x or y; null while the
-        //   vehicle_y:<id>      player has none of it
+        //   vehicle_x:<id>,..   a transportation's cell on its map (OwnedTransportationList), x or y: of the first of these
+        //   vehicle_y:<id>,..   that stands on one, else of the first the player has; null while there is none
         //   fit:<id>            1 while PR character <id> is in the party and can act (PartyState)
         //   held_monster:<n>    the monster party member n (0-3) caught and holds (PR monster id; 0: none)
         //   facing              the way the player faces, in the SNES games' order (0 up, 1 right, 2 down, 3 left)
         internal static int WalkFacing = -1;    // a test walker's case (SnesEventWalker): the way the party is taken to face
+        // a game whose player picks who walks for the party (its PortHosts.cs): who walks while a scene plays, before each of
+        // its scripts, and the player's pick again once the event is over
+        internal static Action<PrScriptBuilder> BeforeScript = null;
+        internal static Action AfterEvent = null;
+
+        internal static Action<int[], Action<string>> StartJobs = null;   // the party's first jobs, in a game that has jobs (its PortHosts.cs)
 
         public int? Quantity(SnesEventVm vm, string name)
         {
@@ -634,7 +673,7 @@ namespace PrKit.Events
                 if (name == "facing")
                 {
                     if (WalkFacing >= 0) return WalkFacing;     // a walker case says which way the party faces
-                    var pl = Object.FindObjectOfType<FieldMap>()?.fieldController?.player;
+                    var pl = FieldMaps.Controller?.player;
                     if (pl == null) return null;
                     var v = pl.GetNormalizedDirectionVector();
                     if (Mathf.Abs(v.x) > Mathf.Abs(v.y)) return v.x > 0 ? 1 : 3;
@@ -642,7 +681,7 @@ namespace PrKit.Events
                 }
                 if (name == "riding")
                 {
-                    var fc = Object.FindObjectOfType<FieldMap>()?.fieldController;
+                    var fc = FieldMaps.Controller;
                     if (fc?.player == null) return null;
                     // the controller's current transportation stays the last one ridden: the player's move state says
                     // whether it is ridden now
@@ -651,18 +690,14 @@ namespace PrKit.Events
                         || ms == Last.Entity.Field.FieldPlayerConstants.MoveState.Dush) return 0;
                     return fc.transportation?.CurrentTransportation?.id ?? 0;
                 }
-                if (name.StartsWith("vehicle_", StringComparison.Ordinal) && name.Length > 10 && name[9] == ':'
-                    && int.TryParse(name.Substring(10), out int id))
+                if (name.StartsWith("vehicle_", StringComparison.Ordinal) && name.Length > 10 && name[9] == ':')
                 {
-                    var list = UserDataManager.Instance()?.OwnedTransportationList;
-                    if (list == null) return null;
-                    foreach (var t in list.ToArray())
-                    {
-                        if (t == null || t.Id != id) continue;
-                        var pos = t.Position;
-                        return Mathf.RoundToInt(name[8] == 'x' ? pos.x : pos.y);
-                    }
-                    return null;
+                    var ids = name.Substring(10).Split(',').Select(s => int.TryParse(s, out int id) ? id : -1).ToList();
+                    var t = UserDataManager.Instance()?.OwnedTransportationList?.ToArray()
+                        .Where(v => v != null && ids.Contains(v.Id)).OrderBy(v => v.MapId < 0).ThenBy(v => ids.IndexOf(v.Id)).FirstOrDefault();
+                    if (t == null) return null;
+                    var pos = t.Position;
+                    return Mathf.RoundToInt(name[8] == 'x' ? pos.x : pos.y);
                 }
             }
             catch (Exception e) { Log?.Invoke($"quantity {name}: {e.Message}"); }

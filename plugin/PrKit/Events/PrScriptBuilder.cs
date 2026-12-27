@@ -78,6 +78,21 @@ namespace PrKit.Events
         }
         int raws;
 
+        // the entities this script's puppet blocks play (the characters and the party's places are negative ids)
+        public IEnumerable<int> Puppets
+        {
+            get
+            {
+                foreach (var (_, block) in blocks)
+                    foreach (var o in block)
+                        if (o.Mnemonic == "SetPuppet" && o.I.Length > 1 && o.I[1] is not string) yield return Convert.ToInt32(o.I[1]);
+            }
+        }
+
+        // does it run this SysCall (its first word)?
+        public bool Calls(string command) => main.Exists(o => o.Mnemonic == "SysCall" && o.S.Length > 0 &&
+            (o.S[0] ?? "").StartsWith(command, StringComparison.Ordinal));
+
         public void Clear()
         {
             main.Clear();

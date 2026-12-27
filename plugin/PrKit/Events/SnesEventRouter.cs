@@ -272,7 +272,7 @@ namespace PrKit.Events
             if (!now && (UnityEngine.Time.frameCount - addedFrame < 10 || SnesEventRunner.Busy && settled == FieldMaps.Active?.Revision)) return;
             addedFrame = UnityEngine.Time.frameCount;
             if (MapScripts.Busy && !SnesEventRunner.Busy) return;     // the room's own load script places its objects first
-            var fc = UnityEngine.Object.FindObjectOfType<global::FieldMap>()?.fieldController;
+            var fc = FieldMaps.Controller;
             if (fc?.entityList == null) return;
             int snes = Current()?.SnesMap ?? -1;
             var there = OnField(true);
@@ -280,7 +280,7 @@ namespace PrKit.Events
             {
                 var id = e?.Property?.EntityId ?? 0;
                 var a = list.Find(x => x.Entity == id);
-                if (a == null || a.ShowBit < 0 || staged.Contains(id)) continue;   // (cutscene actors: shown and hidden by the event)
+                if (a == null || a.ShowBit < 0 || staged.Contains(id) || sentOff.Contains(id)) continue;   // (shown and hidden by the event)
                 bool show = a.SnesMap == snes && (SnesEventRunner.State == null || SnesEventRunner.State.Bit(a.ShowBit)) && !Doubled(p, prMap, a, there);
                 var go = e.gameObject;
                 if (go != null && go.activeSelf != show) go.SetActive(show);
@@ -290,13 +290,23 @@ namespace PrKit.Events
         // the objects that weren't on the field and an event of this room visit brought on: its own from then on
         static readonly HashSet<int> staged = new HashSet<int>();
 
+        // the objects an event of this room visit took off the field: off until the room loads again, whatever their switch
+        // says, as on the SNES (it reads the switches when a map loads). Without this an added NPC the event hid, with its
+        // switch still on, was back as soon as the event was over (the wolf of Quelb twice on one cell; Bal's gate guards)
+        static readonly HashSet<int> sentOff = new HashSet<int>();
+        public static void SentOff(int entity, bool off)
+        {
+            if (entity <= 0) return;
+            if (off) sentOff.Add(entity); else sentOff.Remove(entity);
+        }
+
         // An event is about to play an object: false when it isn't on the field (its NPC's switch is off), and the event
         // doesn't bring it on (`shows`). The game waits for a move of such an object for good, so its steps are made
         // here at once, unseen, as on the SNES. One it brings on is made ready for the script's Show.
         public static bool Stage(int entity, bool shows, int dx = 0, int dy = 0)
         {
             if (entity <= 0 || staged.Contains(entity)) return true;
-            var fc = UnityEngine.Object.FindObjectOfType<global::FieldMap>()?.fieldController;
+            var fc = FieldMaps.Controller;
             if (fc?.entityList == null) return true;
             foreach (var e in fc.entityList)
             {
@@ -318,6 +328,7 @@ namespace PrKit.Events
         }
 
         const int NpcObject = 6;      // a PR map object's type: an NPC
+        const int DoorObject = 3;     // ... a door (GotoMap)
 
         // The party is in a room and its own load script is done: the remaster's NPCs whose SNES NPCs all have their
         // switch off are taken off, as the SNES leaves them out when it loads a map (a boss beaten, a guard who left), and
@@ -331,12 +342,12 @@ namespace PrKit.Events
             try
             {
                 int visit = FieldMaps.Active?.Revision ?? -1;
-                if (settled != visit) staged.Clear();
+                if (settled != visit) { staged.Clear(); sentOff.Clear(); }
                 settled = visit;
                 ShowAdded(MapScripts.MapId, true);
                 if (p.InitFirst < 0) return;
                 if (Here() is not { } here) return;
-                var fc = UnityEngine.Object.FindObjectOfType<global::FieldMap>()?.fieldController;
+                var fc = FieldMaps.Controller;
                 if (fc?.entityList == null) return;
                 var gone = new List<int>();
                 foreach (var e in fc.entityList)
@@ -358,7 +369,7 @@ namespace PrKit.Events
         // the PR entity ids of the objects on the field now (shown: without the hidden ones), or null off the field
         public static HashSet<int> OnField(bool shown = false, bool steppedOn = false)
         {
-            var fc = UnityEngine.Object.FindObjectOfType<global::FieldMap>()?.fieldController;
+            var fc = FieldMaps.Controller;
             if (fc?.entityList == null) return null;
             var ids = new HashSet<int>();
             foreach (var e in fc.entityList)
@@ -396,7 +407,7 @@ namespace PrKit.Events
                     // The VM runs one event at a time and asks nothing of the field meanwhile, as the SNES: an object that
                     // is one of the SNES's triggers (or a door on a step trigger's cell: the event took the step) waits,
                     // or its own script would start inside the event's. Any other object's action is the PR's own.
-                    if (Current() is { } now && now.Pr.Triggers.Exists(t => t.EntityId > 0 && t.EntityId == eid))
+                    if (Current() is { } now && now.Pr.Triggers.Exists(t => IsFor(t, __0, now.Pr)))
                     {
                         LastRoute = $"map {MapScripts.MapId}: object {oid} entity {eid} while the VM's event runs: held";
                         return false;
@@ -412,7 +423,7 @@ namespace PrKit.Events
                 // the PR entity's EntityId (the room's own numbering, the same at runtime); a runtime ObjectId is a layer index,
                 // not the tiled object id, so only an explicit object_id property matches it
                 var hits = here.Value.Pr.Triggers.Where(t => (t.PropObjectId > 0 && t.PropObjectId == oid) ||
-                                                             (t.EntityId > 0 && t.EntityId == eid)).ToList();
+                                                             IsFor(t, __0, here.Value.Pr)).ToList();
                 if (hits.Count == 0)
                 {
                     return PrOwn(here.Value.Pr, eid, $"object {oid} entity {eid} has no SNES trigger on SNES map {here.Value.SnesMap}");
@@ -446,6 +457,22 @@ namespace PrKit.Events
                 return false;
             }
             catch (Exception e) { Hooks.WarnOnce("snesev-route", e); return true; }
+        }
+
+        // Whether a trigger is tied to the PR object that acts: by the object's entity id. The remaster gives most doors and
+        // some of its event objects none (0): those go by the cell they stand on (a stand-in's can be beside its NPC's).
+        static bool IsFor(SnesEventPackage.Trigger t, Last.Entity.Field.FieldEntity who, SnesEventPackage.PrRoom pr)
+        {
+            var prop = who.Property;
+            if (t.EntityId > 0) return t.EntityId == prop.EntityId;
+            if (t.EntityId != 0 || prop.EntityId != 0) return false;
+            int type = (int)prop.ObjectType;
+            if (t.Pass ? type != DoorObject : !t.StandIn || type == DoorObject || type == NpcObject) return false;
+            var fc = FieldMaps.Controller;
+            if (fc == null) return false;
+            var cell = SnesEventRunner.CellOf(fc, who.transform.position);
+            var (x, y) = pr.SnesCell(cell.X, cell.Y);
+            return Math.Abs(x - t.X) + Math.Abs(y - t.Y) <= (t.StandIn ? 1 : 0);
         }
 
         // the SNES map has nothing for this object now: the PR's own action, unless the porter cut it (FrontEnd.maps
@@ -522,7 +549,7 @@ namespace PrKit.Events
             // a show bit below the game's first NPC switch is no switch: always shown. FF VI's start at 0x300; a package
             // that carries the new game's NPC switches (init_bits: FF V's, from 0x200) says where its own start. (With
             // 0x300 for FF V, an NPC under switch 0x100 counted as shown whatever its switch said, and took the talk
-            // from the story variant on its cell that was: Career Day's event 1677 never started.)
+            // from the story variant on its cell that was, whose event never started.)
             var pkg = SnesEventRunner.Package;
             int first = pkg != null && pkg.InitFirst >= 0 ? pkg.InitFirst : 0x300;
             return npc == null || s == null || npc.ShowBit < first || s.Bit(npc.ShowBit);
@@ -542,10 +569,11 @@ namespace PrKit.Events
                 prevSnes = known ? choice.Value.SnesMap : -1;
                 prevCell = known && stood is { } s && s.Revision == lastRevision ? choice.Value.Pr.SnesCell(s.X, s.Y) : null;
                 if (LeftFrom is { } left) (prevSnes, prevCell, LeftFrom) = (left.SnesMap, (left.X, left.Y), null);
+                WorldReturn.Arrived(prevSnes, prevCell);
                 if (f.Value.MapId != arrivedPr) arrivedPr = arrivedSnes = -1;
                 lastRevision = f.Value.Revision;
                 events.Clear();     // a room load reads the NPCs' events from the map again
-                if (settled != lastRevision) staged.Clear();
+                if (settled != lastRevision) { staged.Clear(); sentOff.Clear(); }
                 // a room the running scene warped into: the scene goes on there; its entrance event isn't started over it
                 // (the SNES calls it from inside the warp when the warp's flags ask; not modelled yet)
                 entranceDue = !SnesEventRunner.Busy;

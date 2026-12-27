@@ -44,6 +44,18 @@ namespace PrKit
             return $"ended {name} (it waited at: {where})";
         }
 
+        // A script that ended without the interpreter letting go of it: an error in what the game does after a script (it
+        // tries again every frame) leaves it "working", and it takes no script after that. -> the script's name, or null;
+        // ask when nothing has run for some frames. free: let go of it, for a test run's next case
+        public static string Held(bool free = false)
+        {
+            var integ = Last.Interpreter.Integrator.Instance;
+            if (integ == null || !integ.working || MapScripts.MainCoreAlive(integ)) return null;
+            string name = integ.scriptName;
+            if (free) integ.ExitAll();
+            return name;
+        }
+
         // --- skipmoves: a scene's walk that never ends in a headless run -------------------------------------
         // A puppet core's Move / MoveTo / PlayAnim (Last.Interpreter.Instructions.Puppet) starts a walk or a one-shot
         // animation and the core waits until it ends. In a test run some never do (Zozo's sc_e_0307_1: four NPCs

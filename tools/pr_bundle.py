@@ -14,6 +14,11 @@ import lzma
 import struct
 import sys
 
+try:
+    import lz4.block as _lz4        # a modder's PC has it (UnityPy brings it): the same bytes, some hundred times as fast
+except ImportError:
+    _lz4 = None                     # a player's: lz4_block below
+
 
 def lz4_block(src, size):
     """One LZ4 block (no frame), `size` bytes out."""
@@ -63,6 +68,13 @@ def decompress(data, size, kind):
     if kind == 0:
         return bytes(data)
     if kind in (2, 3):
+        if _lz4:
+            try:
+                out = _lz4.decompress(data, uncompressed_size=size)
+                if len(out) == size:
+                    return out
+            except _lz4.LZ4BlockError:
+                pass                # (not a block of this size: lz4_block says so in this module's own words)
         return lz4_block(data, size)
     if kind == 1:   # LZMA: 5 property bytes, then the raw stream
         d = data[0]
