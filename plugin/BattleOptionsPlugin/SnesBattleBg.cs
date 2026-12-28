@@ -16,6 +16,7 @@ namespace BattleOptions
     // The battle prefab holds its SpriteRenderer's sprite directly, so ArtSwap's asset lookup
     // does not reach it. This opt-in renderer replaces that sprite after the battle is created.
     // g_bg_ffX_XX.png is kept separate from party/enemy ArtSwap layers.
+    // A place a mod shows in colors of its own keeps them here: the picture passes through BackdropLooks.Repainted.
     static class SnesBattleBg
     {
         internal static int Mode;
@@ -581,12 +582,14 @@ namespace BattleOptions
                 Color32[] picture = null;
                 if (whole)
                 {
-                    if (!natives.TryGetValue(file, out picture)) natives[file] = picture = Unstage(tex.GetPixels32(), Layout.Lines);
+                    if (!natives.TryGetValue(file, out var own)) natives[file] = own = Unstage(tex.GetPixels32(), Layout.Lines);
+                    picture = BackdropLooks.Repainted(own);
+                    modColors = !ReferenceEquals(picture, own);
                     if (wholeTex == null)
                         wholeTex = new Texture2D(SnesArtBuild.BackgroundWidth, SnesArtBuild.BackgroundHeight, TextureFormat.RGBA32, false)
                         { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp, name = "snes picture 1:1", hideFlags = HideFlags.HideAndDontSave };
                 }
-                var shown = whole ? wholeTex : tex;
+                var shown = whole ? wholeTex : InModColors(tex);
                 var made = Sprite.Create(shown, new Rect(0, 0, shown.width, shown.height),
                     new Vector2(0.5f, sprite.pivot.y / rect.height), sprite.pixelsPerUnit, 0, SpriteMeshType.FullRect);
                 made.name = sprite.name;
@@ -618,6 +621,31 @@ namespace BattleOptions
         }
 
         static string pictureName = "", pictureDrawn = "";
+        static bool modColors;          // the picture shown is in the colors a mod gives this place
+        static Texture2D colored;
+
+        // A picture that isn't drawn line by line (the scrolling sky), in the mod's colors: a copy, while it shows.
+        static Texture2D InModColors(Texture2D own)
+        {
+            modColors = false;
+            if (!GameFeatures.HasSnesArt) return own;
+            var px = PaintedTextures.Pixels(own);
+            var painted = BackdropLooks.Repainted(px);
+            if (ReferenceEquals(painted, px)) return own;
+            modColors = true;
+            colored = new Texture2D(own.width, own.height, TextureFormat.RGBA32, false)
+            { filterMode = own.filterMode, wrapMode = own.wrapMode, name = own.name + " (mod)", hideFlags = HideFlags.HideAndDontSave };
+            colored.SetPixels32(painted);
+            colored.Apply(false, true);
+            return colored;
+        }
+
+        static void DropColored()
+        {
+            if (colored != null) Object.Destroy(colored);
+            colored = null;
+        }
+
         static Color32[] wholeSource;
         static bool camerasPending;
 
@@ -626,7 +654,7 @@ namespace BattleOptions
         static void Report(string when)
         {
             var drawn = wholePicture ? $"SNES picture 1:1 from row {pictureTop} (window at battle row {windowRow:0.#})" : pictureDrawn;
-            Status = $"{pictureName}: {drawn}; {layers.Describe()}; {layout.Count} actors placed at {when}, {snesFeetPlaced} on SNES feet" +
+            Status = $"{pictureName}: {drawn}{(modColors ? " in the mod's colors" : "")}; {layers.Describe()}; {layout.Count} actors placed at {when}, {snesFeetPlaced} on SNES feet" +
                 (camerasPending ? " (battle cameras not on yet)" : feetPending ? " (enemies still undrawn)" : "");
             Kit.Info($"[{GameFeatures.ArtSystem.ToLowerInvariant()} background] {Status}");
         }
@@ -652,6 +680,7 @@ namespace BattleOptions
             catch (Exception) { }   // gone with the swap
             layers.Show();
             if (replacement != null) Object.Destroy(replacement);
+            DropColored();
             renderer = null;
             original = replacement = null;
         }
@@ -677,6 +706,7 @@ namespace BattleOptions
             if (renderer != null && renderer.sprite == replacement) renderer.sprite = original;
             if (replacement != null) ClearBattleTargets();
             if (replacement != null) Object.Destroy(replacement);
+            DropColored();
             renderer = null;
             original = replacement = null;
         }

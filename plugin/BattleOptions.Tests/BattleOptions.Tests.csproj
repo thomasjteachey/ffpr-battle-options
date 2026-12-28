@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Offline checks of rules that need no game (nor its files): dotnet run -c Release, from this folder.
+       .github/workflows/tests.yml runs them for every pull request. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <RollForward>Major</RollForward>
+    <LangVersion>12</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\PrKit\ArtClaims.cs" Link="ArtClaims.cs" />
+    <Compile Include="..\BattleOptionsPlugin\ModTiles.cs" Link="ModTiles.cs" />
+  </ItemGroup>
+</Project>

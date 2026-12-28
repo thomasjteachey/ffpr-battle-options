@@ -32,7 +32,7 @@ namespace BattleOptions
     public class Plugin : BasePlugin
     {
         public const string Guid = "prmod.battleoptions";
-        public const string Version = "0.5.90";
+        public const string Version = "0.5.91";
         internal static FeatureHost Features;
 
         public override void Load()
