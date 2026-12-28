@@ -311,6 +311,9 @@ the three switches is Off until you turn it on, and Off gives the Pixel Remaster
 
 ## Build
 
+Needs the .NET SDK (8 or newer): the plugin runs on .NET 6 (BepInEx's runtime), but its source is C# 12, so the
+.NET 6 and 7 SDKs can't build it.
+
     cd plugin/BattleOptionsPlugin
     dotnet build -c Release -p:PrGame=ff1 -p:GameDir="<the game's folder>"
 

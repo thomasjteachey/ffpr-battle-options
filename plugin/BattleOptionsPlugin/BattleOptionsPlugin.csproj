@@ -6,6 +6,10 @@
   </PropertyGroup>
   <!-- the kit: plugin/PrKit/*.cs, the game's BepInEx + interop references (pr/MODDING.md) -->
   <Import Project="..\PrKit\PrKit.props" />
+  <PropertyGroup>
+    <!-- a fixed C# version: "latest" is C# 14 on the .NET 10 SDK, which doesn't compile the kit for net6.0 -->
+    <LangVersion>12</LangVersion>
+  </PropertyGroup>
   <ItemGroup>
     <!-- Per-game builds can leave generated sources under obj/game; never compile them as plugin code. -->
     <Compile Remove="obj/**/*.cs" />
