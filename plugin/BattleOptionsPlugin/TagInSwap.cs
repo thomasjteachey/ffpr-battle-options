@@ -84,7 +84,15 @@ namespace BattleOptions
         public static bool NoRunIn_Prefix(FF6BattlePlayerAnimatorBase __instance)
         {
             if (step != Step.Joining) return true;
-            try { if (__instance.BattlePlayerEntity is { } body) PutAt(body, new Vector3(away.x, 0f, 0f)); }
+            try
+            {
+                var off = new Vector3(away.x, 0f, 0f);
+                if (__instance.BattlePlayerEntity is { } body)
+                {
+                    PutAt(body, off);
+                    if (body.Shadow != null) body.Shadow.transform.localPosition += off;
+                }
+            }
             catch (Exception e) { Hooks.WarnOnce("tag in run-in", e); }
             return false;
         }
