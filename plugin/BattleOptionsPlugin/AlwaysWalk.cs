@@ -9,20 +9,20 @@ using UnityEngine;
 namespace BattleOptions
 {
     // Always Walk Animation: everyone on the field steps in place while they stand still, as in the early Dragon
-    // Quests (the user, 2026-12-27). Off by default; all six games.
+    // Quests (the user, 2026-12-27), and at the same pace while they walk or dash. Off by default; all six games.
     //
     // The game can do this itself for a townsperson (FieldNonPlayerController.MoveStamp: the walk of the way they
     // face, played as a loop), but a loop shows in the character's state, and that state is read: a scene waits for
     // IsPlayingAnim to end or for GetAnimLoopCount to change (Puppet.PlayAnim, PlayAnimationInstruction), and a
     // townsperson only turns back after a chat while nothing plays (FieldNonPlayerController.Setup and its kin). So
     // nothing of the game's is changed here. The step is only drawn: once the game has placed everybody
-    // (LateUpdate), a standing character's renderer gets the walk's other pictures, by the game's own last step of
+    // (LateUpdate), a standing or walking character's renderer gets the walk's other pictures, by the game's own last step of
     // showing a frame (FieldCharaEntity.UpdateSprite: head, shadow and the shader's rows). The game compares the
     // picture on the renderer with the one it wants, so its next animation shows as always.
     //
     // Who steps: a character whose animation is one of the four walks the game stands people on (Default, WalkB, WalkL,
-    // WalkR and their other foot, "-S"), made to be linked to movement (AnimationPlayMode.LinkToMovement), and at rest on
-    // its last frame. Checked against every field character of the six games (mo_ff*, 2026-12-27): that is each person and
+    // WalkR and their other foot, "-S"), made to be linked to movement (AnimationPlayMode.LinkToMovement), and playing or at
+    // rest on its last frame. Checked against every field character of the six games (mo_ff*, 2026-12-27): that is each person and
     // walking creature; animals, flames, save points and other things run loops of their own and poses have other
     // names. A few effects are linked to movement too (a crystal's shard, FF V's chocobo riders in flight ...): they
     // have no four-way walk and three or more pictures, and stay as they are.
@@ -32,7 +32,7 @@ namespace BattleOptions
         internal static bool On => Settings.AlwaysWalk?.Value == true;
 
         const float PoseTime = 0.2f;        // each picture, as the townspeople the games themselves have marching (FF IV's, for one)
-        const float Settle = 0.1f;          // still for this long: not the frame between two tiles
+        const float Settle = 0.1f;          // standing for this long: not the moment between two gestures
         const int GatherFrames = 15;
 
         sealed class Pose
@@ -84,6 +84,7 @@ namespace BattleOptions
                 }
                 spent += (System.Diagnostics.Stopwatch.GetTimestamp() - from) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
                 ticks++;
+                if (traceLeft > 0) Trace();
             }
             catch (Exception e) { errors++; Hooks.WarnOnce("always walk", e); }
         }
@@ -118,10 +119,10 @@ namespace BattleOptions
             float timer = e.moveTimer;
             bool moving = e.moveTime > 0f && timer != w.Timer;   // a step the game has paused (a message) counts as standing
             w.Timer = timer;
-            var anim = moving ? null : e.spriteAnimLastField;
-            if (anim == null || !AtRest(anim) || e == null || !e.gameObject.activeInHierarchy || !OnFoot(w)) { w.Still = 0f; w.At = -1; return; }
+            var anim = e.spriteAnimLastField;
+            if (anim == null || !Walks(anim, moving) || e == null || !e.gameObject.activeInHierarchy || !OnFoot(w)) { w.Still = 0f; w.At = -1; return; }
             w.Still += Time.deltaTime;
-            if (w.At < 0 && w.Still < Settle) return;
+            if (w.At < 0 && w.Still < Settle && !anim.IsPlay) return;   // walking joins the beat at once
             if (w.Anim is null || w.Anim.Pointer != anim.Pointer) { w.Anim = anim; w.Cycles.Clear(); w.At = -1; }
             var sr = anim.SpriteRenderer;
             var now = sr == null ? null : sr.sprite;
@@ -138,14 +139,17 @@ namespace BattleOptions
             if (Draw(w, anim, sr, cycle[at])) w.At = at;
         }
 
+        // Walking: the walk plays, linked to movement; at one pace for everybody, however fast they move. The game shows one
+        // step a tile, so a dashing leader's feet raced while their followers kept the beat (the user, 2026-12-28).
         // Standing as the game leaves a character: the walk stopped on its last frame. After a step it is still linked to
         // movement; after a turn (LookAt, CueAnimation) it is the same walk in mode One. A walk that still plays while
         // nobody moves is a paused step (a message), or one the game keeps on its last frame.
-        static bool AtRest(SpriteAnimLastFieldEntity anim)
+        // Moved without a walk (pushed, carried): left alone.
+        static bool Walks(SpriteAnimLastFieldEntity anim, bool moving)
         {
             var mode = anim.playingMode;
             if (anim.IsPlay) return mode == AnimationPlayMode.LinkToMovement;
-            return (mode == AnimationPlayMode.LinkToMovement || mode == AnimationPlayMode.One)
+            return !moving && (mode == AnimationPlayMode.LinkToMovement || mode == AnimationPlayMode.One)
                 && anim.nowAnimTime >= anim.AnimTime * 0.99f;   // else a frame that is held on purpose
         }
 
@@ -239,6 +243,53 @@ namespace BattleOptions
         }
 
         // --- test ---------------------------------------------------------------------------------------------
+
+        // how long each picture stays up, as drawn, for the party on the field (bo alwayswalk trace <frames>)
+        sealed class Seen { public IntPtr Picture; public bool Flip; public string Way; public float Held; public bool Whole; public readonly List<float> Times = new List<float>(); }
+        static readonly Dictionary<string, Seen> seen = new Dictionary<string, Seen>();
+        static int traceLeft;
+
+        internal static string StartTrace(int frames) { seen.Clear(); traceLeft = frames; return $"always walk trace: {frames} frames"; }
+
+        static void Trace()
+        {
+            traceLeft--;
+            foreach (var w in walkers.Values)
+            {
+                if (w.Entity is null || w.Entity == null) continue;
+                var name = w.Player is not null ? "leader" : w.Entity.gameObject.name;
+                if (w.Player is null && !name.StartsWith("PartyFollower", StringComparison.Ordinal)) continue;
+                var anim = w.Entity.SpriteAnimLastField;
+                var sr = anim?.SpriteRenderer;
+                if (sr?.sprite == null) continue;
+                var way = w.Entity.gameObject.activeInHierarchy ? anim.SelectedKey?.Replace("-S", "") : null;
+                if (!seen.TryGetValue(name, out var s) || s.Way != way)
+                {
+                    // out of sight, or turned: the picture that cuts short is no whole one
+                    if (s == null) seen[name] = s = new Seen();
+                    s.Way = way; s.Whole = false; s.Held = 0f; s.Picture = sr.sprite.Pointer; s.Flip = sr.flipX;
+                }
+                if (way == null) continue;
+                if (s.Picture != sr.sprite.Pointer || s.Flip != sr.flipX)
+                {
+                    if (s.Whole) s.Times.Add(s.Held);
+                    s.Whole = true; s.Held = 0f; s.Picture = sr.sprite.Pointer; s.Flip = sr.flipX;
+                }
+                s.Held += Time.deltaTime;
+            }
+        }
+
+        internal static string DescribeTrace()
+        {
+            var sb = new StringBuilder($"always walk trace: {traceLeft} frames left");
+            foreach (var (name, s) in seen)
+            {
+                float sum = 0f, least = float.MaxValue, most = 0f;
+                foreach (var x in s.Times) { sum += x; least = Math.Min(least, x); most = Math.Max(most, x); }
+                sb.Append(s.Times.Count == 0 ? $"; {name}: one picture" : $"; {name}: {s.Times.Count} pictures, {sum / s.Times.Count:0.000} s each ({least:0.000} to {most:0.000})");
+            }
+            return sb.ToString();
+        }
 
         static string Leader()
         {

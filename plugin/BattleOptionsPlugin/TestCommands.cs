@@ -637,6 +637,8 @@ namespace BattleOptions
                 if (args.Length == 3 && args[0] == "followers" && args[1] == "leader" && int.TryParse(args[2], out int lead)) return PartyFollowers.Lead(lead);
                 if (args.Length >= 1 && args[0] == "alwayswalk")
                 {
+                    if (args.Length >= 2 && args[1] == "trace")
+                        return args.Length >= 3 && int.TryParse(args[2], out int traced) ? AlwaysWalk.StartTrace(traced) : AlwaysWalk.DescribeTrace();
                     if (args.Length >= 2) Settings.Set(Settings.AlwaysWalk, args[1] == "on");
                     return AlwaysWalk.Describe();
                 }
