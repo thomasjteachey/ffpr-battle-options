@@ -142,7 +142,8 @@ namespace BattleOptions
 
             float height = panel.GetComponentInParent<Canvas>()?.rootCanvas?.GetComponent<RectTransform>()?.rect.height ?? 0f;
             float size = Mathf.Round((height > 0f ? height : 1080f) * 36f / 1080f), pad = size * 0.8f;
-            float wide = size * 6.2f, art = size * 3.4f, high = art + size * 1.3f;   // one fighter: room for the hand beside the sprite
+            // one fighter: room for the hand beside a sprite as large as on the field; its picture has empty space over the head
+            float wide = size * 6.2f, art = size * 3.6f, spare = size * 0.6f, high = art + size * 1.3f - spare;
             columns = Math.Min(choices.Count, 5);
             int rows = (choices.Count + columns - 1) / columns;
             window = MissablesWindow.Box(root, "Window", new Vector2(0.5f, 0.62f), new Vector2(0.5f, 0.62f));
@@ -173,9 +174,9 @@ namespace BattleOptions
                 image.sprite = sprite;
                 image.enabled = sprite != null;
                 float tall = sprite != null ? sprite.rect.height : 24f, times = Mathf.Max(1f, Mathf.Floor(art / tall));   // whole pixels
-                picture.anchorMin = picture.anchorMax = new Vector2(0.5f, 1f);
+                picture.anchorMin = picture.anchorMax = new Vector2(0.5f, 0f);
                 picture.pivot = new Vector2(0.5f, 0f);
-                picture.anchoredPosition = new Vector2(0f, -art);
+                picture.anchoredPosition = new Vector2(0f, size * 1.3f);
                 picture.sizeDelta = new Vector2((sprite != null ? sprite.rect.width : 24f) * times, tall * times);
                 cells.Add((cell, image, Label(cell, "HP", size * 1.3f, sample, size)));
             }
