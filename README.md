@@ -16,7 +16,7 @@ Extra Options asks before deleting a file or replacing an occupied destination; 
 starts on **Cancel**, so press Right to pick Delete (or Copy) first. Turn the actions off with
 **Save File Actions** under Config → Extra Options → Menus and Text.
 
-The Extra Options page has five submenus: Battle, Enemy Info, Exploration, Graphics, and Menus and Text. Each one shows only the rows your game and mods have.
+The Extra Options page has six submenus including Battle, Multipliers, Enemy Info, Exploration, Graphics, and Menus and Text. Each one shows only the rows your game and mods have.
 
 ### In the Config list itself
 
@@ -36,6 +36,24 @@ The Extra Options page has five submenus: Battle, Enemy Info, Exploration, Graph
 | **Combat Log** | Off / On | Timestamped actions show who acted, what they used, and the targets. Results include damage, critical hits, misses, healing, MP costs, status changes, and KOs. Identical enemies get letter suffixes. In battle, choose **Combat Log** on the Row page of the commands (where Row is: FF VI and V's Row, FF IV's Change). A finger moves entry by entry with the D-pad; the right stick, mouse wheel and scrollbar scroll, Page Up / Page Down move a screenful, Home and End jump to the oldest or newest entry. While it is open the battle menu's finger is grey and waits. Cancel closes the log. The window follows the selected interface, font, and window color; its text is a little larger since 0.5.67. |
 | **Battle Summary** | Off / On | All but FF II: with the victory screen, a small window lists each party member with four totals for that battle: **Damage** dealt to enemies, **Healing** (HP they restored to the party, themselves included), damage **Taken**, and their **Top Hit**. The numbers are the ones the battle showed, so a hit for more than an enemy had left counts in full; poison, Regen and other numbers nobody caused count only as damage taken. The window uses the game's window frame and font (Interface Style and Window Color included), sits at the bottom left clear of the game's own result windows, and closes with the victory screen. It works with Combat Log off. |
 | **Tag In** | Off / On | FF VI only, the one game that lets you choose your party. While the story lets you change the party (after you first pick one in Narshe, then once you have an airship), the Defend page of the battle commands also has **Tag In**: it uses the character's turn to trade them for someone outside the party. The one who leaves jumps off the screen and the other jumps in, with an empty ATB gauge. The window shows each one's sprite and HP; while you choose, time stands still if Battle Mode is Wait or Pause. The trade is for that battle only: afterwards your party is as it was, and everyone keeps the HP, MP and lasting status effects they ended with. The experience goes to those still standing in the fight at its end. Not in the Colosseum, Cyan's dream, the final battle, or while riding Magitek armor; characters who are KO'd or petrified can't come in. |
+
+### Multipliers
+
+Each row starts at **100%**. Use Left and Right to choose a percentage from 25% to 1000%.
+Rewards also have a 0% choice. Only the settings that apply to your game appear.
+
+| Party | Enemies | Effect |
+| --- | --- | --- |
+| Party Max HP | Enemy Max HP | Scales maximum and current HP in battle. A KO stays a KO. |
+| Party Max MP | Enemy Max MP | Scales maximum and current MP in battle. Spell costs stay the same. FF I and III use spell charges for the party. |
+| Party Damage | Enemy Damage | Scales damage dealt by that side, leaving healing alone. |
+| Party ATB Speed | Enemy ATB Speed | Changes how fast that side’s gauges fill in FF IV, V and VI. |
+
+HP and MP return to the party’s usual scale after battle. For example, at 200% HP a character
+who starts at 60/100 enters battle at 120/200. Leaving at 80/200 puts them back at 40/100.
+
+**EXP Gain**, **ABP Gain** (FF V), **Magic AP Gain** (FF VI) and **Gil Gain** change battle
+rewards. EXP is scaled before the game shares it among party members. FF II has no EXP row.
 
 ### Enemy Info
 

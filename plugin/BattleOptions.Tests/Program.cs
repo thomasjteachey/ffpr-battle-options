@@ -15,11 +15,43 @@ static class Program
 
     static int Main()
     {
+        Check("Multipliers preserve normal values, zero rewards and safe limits", Rates);
+        Check("Battle HP and MP round-trip, including KO and spent MP", Pools);
         Check("SNES Tiles: a mod's own room is left alone, every other room gets them", Rooms);
         Check("SNES Tiles: a claim made or given back while the room is up", ClaimChanges);
         Check("SNES Tiles: a sheet the mod repainted, in any room", Sheets);
         Console.WriteLine(failed == 0 ? "all passed" : $"{failed} failed");
         return failed;
+    }
+
+    static void Rates()
+    {
+        Is(MultiplierRules.Scale(17, 100) == 17, "default");
+        Is(MultiplierRules.Scale(7, 150) == 11, "fractional reward");
+        Is(MultiplierRules.Scale(7, 0) == 0 && MultiplierRules.Scale(0, 500) == 0, "no reward");
+        Is(MultiplierRules.Scale(1, 25) == 1, "positive minimum");
+        Is(MultiplierRules.Scale(int.MaxValue, 1000) == int.MaxValue, "overflow");
+        Is(Array.IndexOf(MultiplierRules.Rates, 0) < 0 && MultiplierRules.Rewards[0] == 0, "zero only for rewards");
+    }
+
+    static void Pools()
+    {
+        foreach (int percent in MultiplierRules.Rates)
+        {
+            for (int hp = 0; hp <= 103; hp++)
+            {
+                var pool = new MultiplierRules.Pool(hp, 103, percent);
+                Is(pool.Start <= pool.Max && (pool.Start == 0) == (hp == 0), "bounds");
+                Is(pool.After(pool.Start) == hp, "unchanged return");
+                Is(pool.After(0) == 0, "empty on return");
+            }
+            var empty = new MultiplierRules.Pool(0, 0, percent);
+            Is(empty.Max == 0 && empty.Start == 0, "no MP");
+        }
+        var mp = new MultiplierRules.Pool(30, 60, 200);
+        Is(mp.Start == 60 && mp.Max == 120 && mp.After(40) == 20, "cost");
+        var hurt = new MultiplierRules.Pool(0, 100, 50);
+        Is(hurt.After(25) == 50, "revive");
     }
 
     static void Check(string what, Action run)
