@@ -103,7 +103,9 @@ def bepinex(path=None):
         path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "bin", BEPINEX_NAME)
         if not os.path.isfile(path):
             os.makedirs(os.path.dirname(path), exist_ok=True)
-            with urllib.request.urlopen(BEPINEX_URL, timeout=120) as r, open(path + ".part", "wb") as f:
+            # the site answers 403 to Python's default client name
+            request = urllib.request.Request(BEPINEX_URL, headers={"User-Agent": "first-install/1.0"})
+            with urllib.request.urlopen(request, timeout=120) as r, open(path + ".part", "wb") as f:
                 f.write(r.read())
             os.replace(path + ".part", path)
     with open(path, "rb") as f:
