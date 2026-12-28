@@ -121,6 +121,7 @@ namespace BattleOptions
             // Extra Battle Speed: every battle, times Auto-Battle Speed's multiplier while auto-battle is on
             PrKit.AutoBattleSpeed.Battle = () => Settings.BattleSpeed?.Value ?? 1f;
             PrKit.AutoBattleSpeed.Apply(harmony, "[bo]");
+            BattleInput.Apply(harmony);
             // High Contrast Map: the kit's world minimap redraw (PrKit/HighContrastMinimap.cs)
             PrKit.HighContrastMinimap.Current = () => Settings.HighContrastMap?.Value ?? false;
             // Extra Options' switch decides for every mod that draws it (a seed's high contrast minimap flag too)
