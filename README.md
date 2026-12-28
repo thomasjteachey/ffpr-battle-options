@@ -223,19 +223,32 @@ are the SNES's own dark, and Tule's roofs cover the party again (0.5.66).
 
 - **Metalliguy SNES** battle backgrounds (FF V): art by metalliguy ([metalliguyAU](https://www.nexusmods.com/finalfantasy5pixelremaster/mods/12) on Nexus Mods), bundled in `BepInEx/BattleOptions/snes_art_ff5/bg_pack` with its own [CREDITS.txt](packs/snes_art_ff5/bg_pack/CREDITS.txt). Not covered by this repository's MIT license.
 - Fonts: see [the font credits](plugin/BattleOptionsPlugin/Fonts/README.md).
+- [BepInEx](https://github.com/BepInEx/BepInEx) (LGPL 2.1), included unchanged in the FirstInstall zips: its license, source and the
+  projects it carries are in [BepInEx-LICENSE.txt](tools/BepInEx-LICENSE.txt), which is in those zips too.
 
 ## Install
 
-1. BepInEx 6 for Unity IL2CPP games, x64, in the game folder (a bleeding-edge build from
-   builds.bepinex.dev; made with 6.0.0-be.697). Start the game once so BepInEx sets itself up.
-2. Use the build for the game you're installing into. Put its `BattleOptions` folder (with
-   `BattleOptions.PR.dll`) in `BepInEx/plugins`.
+**No BepInEx in the game folder yet?** Download your game's `ExtraOptions-FF<number>-FirstInstall-<version>.zip` from the
+[latest release](../../releases/latest). It has BepInEx in it already.
 
-Steam Deck / Linux (Proton): BepInEx only starts with this in the game's Steam launch options:
+1. Extract the zip into the game folder, the one with the game's exe, keeping its folders. `winhttp.dll`,
+   `doorstop_config.ini` and the `dotnet` folder must end up right beside the exe.
+2. Steam Deck and Linux only: in Steam, right-click the game > Properties > General and put this in Launch Options, or
+   BepInEx doesn't start:
 
-    WINEDLLOVERRIDES="winhttp=n,b" %command%
+       WINEDLLOVERRIDES="winhttp=n,b" %command%
 
-Remove it by deleting `BepInEx/plugins/BattleOptions`.
+3. Start the game. The first start takes a few minutes and needs the internet, since BepInEx sets itself up.
+   The settings are in the game's Config menu, under Configuration > Extra Options.
+
+**BepInEx is there already, or you're updating?** Take the smaller zip for your game (`ExtraOptions-PR-<version>.zip` is
+FF VI's, `ExtraOptions-FF<number>-PR-<version>.zip` the others') and extract it into the game folder, over the old version.
+
+**Installing BepInEx yourself?** Take the **win-x64** build of BepInEx 6 for Unity IL2CPP, on Steam Deck and Linux too. The game is a
+Windows program there as well (Proton runs it), so BepInEx's linux-x64 build can't load into it. The mod is made with
+[6.0.0-be.697 win-x64](https://builds.bepinex.dev/projects/bepinex_be/697/BepInEx-Unity.IL2CPP-win-x64-6.0.0-be.697%2B5362580.zip).
+
+Remove the mod by deleting `BepInEx/plugins/BattleOptions`.
 
 ### Missables
 
