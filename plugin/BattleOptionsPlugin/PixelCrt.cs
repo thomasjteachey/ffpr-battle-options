@@ -392,6 +392,9 @@ namespace BattleOptions
             // its place for a few frames, which drew unscaled (the user, 12-10, Deck: the leader a frame too
             // big, two leaders overlapped).
             n += ScaleActors(cam, fc.residentPartyEntityList);
+            // Party Followers' own characters, in none of the game's lists: left at the camera's size they had rows
+            // and columns doubled or dropped (the user, 12-28, Deck: Edgar behind Celes on the World of Balance).
+            foreach (var follower in PartyFollowers.OnScreen()) n += ScaleActor(cam, follower);
             return n;
         }
 
