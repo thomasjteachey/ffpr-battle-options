@@ -32,7 +32,7 @@ namespace BattleOptions
         internal static bool On => Settings.AlwaysWalk?.Value == true;
 
         const float PoseTime = 0.2f;        // each picture, as the townspeople the games themselves have marching (FF IV's, for one)
-        const float Settle = 0.1f;          // still for this long: not the frame between two tiles
+        const float Settle = 0.1f;          // standing for this long: not the moment between two gestures
         const int GatherFrames = 15;
 
         sealed class Pose
@@ -122,7 +122,7 @@ namespace BattleOptions
             var anim = e.spriteAnimLastField;
             if (anim == null || !Walks(anim, moving) || e == null || !e.gameObject.activeInHierarchy || !OnFoot(w)) { w.Still = 0f; w.At = -1; return; }
             w.Still += Time.deltaTime;
-            if (w.At < 0 && w.Still < Settle) return;
+            if (w.At < 0 && w.Still < Settle && !anim.IsPlay) return;   // walking joins the beat at once
             if (w.Anim is null || w.Anim.Pointer != anim.Pointer) { w.Anim = anim; w.Cycles.Clear(); w.At = -1; }
             var sr = anim.SpriteRenderer;
             var now = sr == null ? null : sr.sprite;
@@ -245,7 +245,7 @@ namespace BattleOptions
         // --- test ---------------------------------------------------------------------------------------------
 
         // how long each picture stays up, as drawn, for the party on the field (bo alwayswalk trace <frames>)
-        sealed class Seen { public IntPtr Picture; public bool Flip; public float Held; public bool Whole; public readonly List<float> Times = new List<float>(); }
+        sealed class Seen { public IntPtr Picture; public bool Flip; public string Way; public float Held; public bool Whole; public readonly List<float> Times = new List<float>(); }
         static readonly Dictionary<string, Seen> seen = new Dictionary<string, Seen>();
         static int traceLeft;
 
@@ -256,15 +256,23 @@ namespace BattleOptions
             traceLeft--;
             foreach (var w in walkers.Values)
             {
-                if (w.Entity is null || w.Entity == null || !w.Entity.gameObject.activeInHierarchy) continue;
+                if (w.Entity is null || w.Entity == null) continue;
                 var name = w.Player is not null ? "leader" : w.Entity.gameObject.name;
                 if (w.Player is null && !name.StartsWith("PartyFollower", StringComparison.Ordinal)) continue;
-                var sr = w.Entity.SpriteAnimLastField?.SpriteRenderer;
+                var anim = w.Entity.SpriteAnimLastField;
+                var sr = anim?.SpriteRenderer;
                 if (sr?.sprite == null) continue;
-                if (!seen.TryGetValue(name, out var s)) seen[name] = s = new Seen { Picture = sr.sprite.Pointer, Flip = sr.flipX };
+                var way = w.Entity.gameObject.activeInHierarchy ? anim.SelectedKey?.Replace("-S", "") : null;
+                if (!seen.TryGetValue(name, out var s) || s.Way != way)
+                {
+                    // out of sight, or turned: the picture that cuts short is no whole one
+                    if (s == null) seen[name] = s = new Seen();
+                    s.Way = way; s.Whole = false; s.Held = 0f; s.Picture = sr.sprite.Pointer; s.Flip = sr.flipX;
+                }
+                if (way == null) continue;
                 if (s.Picture != sr.sprite.Pointer || s.Flip != sr.flipX)
                 {
-                    if (s.Whole) s.Times.Add(s.Held);   // the first one was up before the trace began
+                    if (s.Whole) s.Times.Add(s.Held);
                     s.Whole = true; s.Held = 0f; s.Picture = sr.sprite.Pointer; s.Flip = sr.flipX;
                 }
                 s.Held += Time.deltaTime;
