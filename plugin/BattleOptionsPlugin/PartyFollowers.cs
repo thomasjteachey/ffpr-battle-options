@@ -647,6 +647,13 @@ namespace BattleOptions
             }
         }
 
+        // the followers drawn now (PixelCrt puts them on the world map's pixel grid with the leader)
+        internal static IEnumerable<FieldEntity> OnScreen()
+        {
+            foreach (var f in followers)
+                if (f.Shown && f.Entity != null) yield return f.Entity;
+        }
+
         // --- test ---------------------------------------------------------------------------------------------
 
         internal static string Describe()
@@ -741,6 +748,7 @@ namespace BattleOptions
         internal static void AfterLeader(Last.Entity.Field.FieldPlayer player) { }
         internal static void RestoreLeader() { }
         internal static bool TestRawFloors;
+        internal static System.Collections.Generic.IEnumerable<Last.Entity.Field.FieldEntity> OnScreen() => System.Array.Empty<Last.Entity.Field.FieldEntity>();
         internal static string Describe() => "party followers: not in this game";
         internal static string Beside() => "party followers: not in this game";
         internal static string Poison(int slot) => "party followers: not in this game";
