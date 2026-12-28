@@ -306,7 +306,7 @@ namespace BattleOptions
 
         // A label's size as it is drawn now, in the parent's units. Best fit reports the size it settled on in
         // pixels (Text scales its font sizes by the canvas's scale factor before it generates).
-        static float Drawn(UiText label, RectTransform parent)
+        internal static float Drawn(UiText label, RectTransform parent)
         {
             float units = label.fontSize;
             if (label.resizeTextForBestFit)
@@ -345,7 +345,7 @@ namespace BattleOptions
             if (note != null) census = note.ToString();
         }
 
-        static bool IsNumber(string text)
+        internal static bool IsNumber(string text)
         {
             bool digit = false;
             foreach (char c in text)
