@@ -640,6 +640,7 @@ namespace BattleOptions
                     if (args.Length >= 2) Settings.Set(Settings.AlwaysWalk, args[1] == "on");
                     return AlwaysWalk.Describe();
                 }
+                if (args.Length == 3 && args[0] == "followers" && args[1] == "floors") { PartyFollowers.TestRawFloors = args[2] == "off"; return $"followers: floors {args[2]}"; }
                 if (args.Length >= 1 && args[0] == "followers") return args.Length > 1 && args[1] == "talk" ? PartyFollowers.Beside() : PartyFollowers.Describe();
                 if (args.Length == 3 && args[0] == "resolution" && TestRun.Headless &&
                     int.TryParse(args[1], out int width) && int.TryParse(args[2], out int height) &&

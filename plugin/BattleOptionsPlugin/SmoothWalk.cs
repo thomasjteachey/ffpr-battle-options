@@ -295,6 +295,7 @@ namespace BattleOptions
             PixelCrt.Player = __instance;
             try
             {
+                PartyFollowers.RestoreLeader();
                 SnesMaps.RestoreStepDepth();
                 UpdateCalls++;
                 if (logLeft > 0) Sample(__instance);   // before this frame's move: the last frame's

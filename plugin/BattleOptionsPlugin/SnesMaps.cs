@@ -141,6 +141,9 @@ namespace BattleOptions
             stepVisual = visual;
         }
 
+        // how much deeper than the entity its sprite is drawn now
+        internal static float StepDepth => stepVisual != null ? appliedStepZ - nativeStepZ : 0f;
+
         internal static void RestoreStepDepth()
         {
             var visual = stepVisual;
