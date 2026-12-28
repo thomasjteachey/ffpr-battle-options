@@ -26,7 +26,8 @@ namespace BattleOptions
     {
         enum Step { None, Waiting, Leaving, Joining, Entering }
 
-        const float JumpSeconds = 0.55f, JumpHeight = 0.45f;   // height: a share of the way across
+        const float JumpSeconds = 0.55f;
+        const float JumpHeight = 0.45f, JumpHighest = 40f;     // a share of the way across; a pincer's is long
         const float WaitLimit = 45f, JoinLimit = 12f;          // s: give the swap up
 
         static Step step;
@@ -362,7 +363,7 @@ namespace BattleOptions
         {
             if (body == null) return;
             float t = Mathf.Clamp01(along);
-            float up = t <= 0f || t >= 1f ? 0f : 4f * t * (1f - t) * Mathf.Abs(away.x) * JumpHeight;
+            float up = t <= 0f || t >= 1f ? 0f : 4f * t * (1f - t) * Mathf.Min(Mathf.Abs(away.x) * JumpHeight, JumpHighest);
             PutAt(body, new Vector3(away.x * t, up, 0f));
             // The shadow goes along under them, on the ground. The game puts it back every frame at this base, mirrored
             // with the picture.
@@ -370,7 +371,11 @@ namespace BattleOptions
             var picture = body.CharacterSR?.transform;
             if (anim == null || picture == null) return;
             if (shadeOf != body.Pointer) { shadeOf = body.Pointer; shadeHome = anim.shadowBasePosition; }
-            anim.shadowBasePosition = shadeHome + new Vector3((picture.localScale.x < 0f ? -away.x : away.x) * t, 0f, 0f);
+            bool mirrored = picture.localScale.x < 0f;
+            var ground = shadeHome + new Vector3((mirrored ? -away.x : away.x) * t, 0f, 0f);
+            anim.shadowBasePosition = ground;
+            if (mirrored) ground.x = -ground.x;
+            if (body.Shadow != null) body.Shadow.transform.localPosition = ground;   // in this frame too
         }
 
         static readonly string[] JumpFrames = { "HandsUp_00", "Win_00", "Default_00" };   // the first one they have
