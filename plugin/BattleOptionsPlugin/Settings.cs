@@ -111,7 +111,7 @@ namespace BattleOptions
                 "false: the game's own movement; Extra Options leaves walking speed and vsync alone, for use with another mod that sets them. " +
                 "Config menu: Smooth Walking.");
             AlwaysWalk = cfg.Bind("Settings", "AlwaysWalk", false,
-                "Characters on the field step in place while they stand still, the party, its followers and everyone else, as in the early Dragon Quest games. " +
+                "Characters on the field keep stepping while they stand still, at the same steady pace as while they move: the party, its followers and everyone else, as in the early Dragon Quest games. " +
                 "Poses and other animations in scenes play as they are. Config menu: Always Walk Animation.");
             Missables = cfg.Bind("Settings", "Missables", false,
                 "A list on the main menu (Shortcut) of what can still be missed: chests, hidden items, enemies, allies and events the story closes for good. It never names anything still ahead. Config menu: Missables.");
@@ -244,7 +244,7 @@ namespace BattleOptions
         internal const string SmoothWalkingName = "Smooth Walking";
         internal const string SmoothWalkingHelp = "The party moves evenly on the field, without stutter. Off uses the game's own movement, or another mod's.";
         internal const string AlwaysWalkName = "Always Walk Animation";
-        internal const string AlwaysWalkHelp = "Everyone on the field, townspeople too, keeps stepping in place while standing still.";
+        internal const string AlwaysWalkHelp = "Everyone on the field, townspeople too, keeps stepping at one steady pace, standing still or moving.";
         internal const string PartyFollowersName = "Party Followers";
         internal const string PartyFollowersHelp = "The rest of the party walks behind the leader on the field. They step back inside the leader for dialogue and events.";
         internal const string MissablesName = "Missables";
