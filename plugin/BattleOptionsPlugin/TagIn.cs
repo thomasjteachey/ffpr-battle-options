@@ -314,6 +314,7 @@ namespace BattleOptions
                 case "active" or "wait":   // the battle mode of this session (the save's stays)
                     if (SystemConfig.Instance() is { } mode) mode._ATBBattleType_k__BackingField = what == "wait" ? ATBBattleType.Wait : ATBBattleType.Active;
                     break;
+                case "hp": testHp = args.Length > 2 && args[2] != "off" ? args[2] : null; break;
                 case "open": Open(); break;
                 case "up": Move(0, -1); break;
                 case "down": Move(0, 1); break;
@@ -364,7 +365,7 @@ namespace BattleOptions
             string why = fight ? Blocked(battle) : "no battle";
             return $"tag in {(On ? "on" : "off")}, hooks {hooked}, {(why == "" ? "party can change" : "not here: " + why)}; " +
                    $"acting {Acting()?.ownedCharacterData?.Name ?? "nobody"}; page {controller?.stateMachine?.Current} entries {string.Join(", ", names)}; focused {Focused(controller)?.Id}; " +
-                   $"window {(open ? $"open on {picked + 1} of {choices.Count}: {string.Join(" / ", choices.Select(c => c.Name + (Down(c.Parameter) ? " (down)" : "")))} {string.Join(" ", cells.Select(c => $"[{(c.Art.sprite != null ? $"{c.Art.sprite.name} {c.Art.sprite.rect.width:F0}x{c.Art.sprite.rect.height:F0}" : "no sprite")} {c.Hp.text}]"))}" : "closed")}; " +
+                   $"window {(open ? $"open on {picked + 1} of {choices.Count}: {string.Join(" / ", choices.Select(c => c.Name + (Down(c.Parameter) ? " (down)" : "")))} {string.Join(" ", cells.Select(c => $"[{(c.Art.sprite != null ? $"{c.Art.sprite.name} {c.Art.sprite.rect.width:F0}x{c.Art.sprite.rect.height:F0}" : "no sprite")} {c.Hp.text}]"))}, hp size {(cells.Count > 0 ? cells[0].Hp.fontSize : 0)} {(cells.Count > 0 ? cells[0].Hp.font?.name : "")}, {columns} across, misfits: {(Misfits() is { Length: > 0 } bad ? bad : "none")}" : "closed")}; " +
                    $"atb {SystemConfig.Instance()?.ATBBattleType}, time waited {TimeWaited}, acts held {ActsHeld}, time held {TimeHeld}; step {step}, swaps {Swaps}, last {LastSwap}";
         }
 
@@ -382,7 +383,7 @@ namespace BattleOptions
                 var conditions = new List<int>();
                 for (int i = 0; q.CurrentConditionList != null && i < q.CurrentConditionList.Count; i++) conditions.Add(q.CurrentConditionList[i].Id);
                 parts.Add($"{p.ownedCharacterData.Name} hp {q.CurrentHP} mp {q.CurrentMP} at {at.x:F0},{at.y:F0} pose {body?.GetAnimator()?.GetState()} " +
-                          $"off by {Drawn(body?.TryCast<BattlePlayerEntity>())} side {body?.transform.parent?.name}*{body?.transform.localScale.x:F0} row {p.corps?.Id} gauge {atb?.GetAtbGaugeByUnitData(p):F0} conds [{string.Join(" ", conditions)}]");
+                          $"off by {Drawn(body?.TryCast<BattlePlayerEntity>())} side {body?.transform.parent?.name}*{body?.transform.localScale.x:F0} row {p.corps?.Id} gauge {atb?.GetAtbGaugeByUnitData(p):F0} sprite {body?.TryCast<BattlePlayerEntity>()?.SpriteAnimBattle?.SelectedKey}/{body?.CharacterSR?.Sprite?.name} conds [{string.Join(" ", conditions)}]");
             }
             return string.Join(" | ", parts);
         }
