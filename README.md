@@ -158,6 +158,9 @@ Beside a mod that colors or redraws rooms itself (T-Edition), those rooms keep t
 the game's other rooms get the SNES tiles as always. In the same way, an SNES battle background takes the mod's colors
 in a place the mod recolored (0.5.91).
 
+In FF VI, 0.5.95 restores the floor in front of Terra as she falls in the Narshe mines.
+If you use a separate layout pack, update that pack too.
+
 SNES Tiles needs no ROM: the tile art comes with the mod. A table (`snes_tiles.bin`) says which SNES
 tile each cell of each Pixel Remaster field map and world map shows, and `snes_tiles_art.bin` beside
 it holds those tiles with their palettes and their animation, drawn once from the SNES games. The
