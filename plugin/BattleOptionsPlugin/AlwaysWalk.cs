@@ -31,7 +31,7 @@ namespace BattleOptions
     {
         internal static bool On => Settings.AlwaysWalk?.Value == true;
 
-        const float PoseTime = 16f / 60f;   // each picture, as Dragon Quest's
+        const float PoseTime = 0.2f;        // each picture, as the townspeople the games themselves have marching (FF IV's, for one)
         const float Settle = 0.1f;          // still for this long: not the frame between two tiles
         const int GatherFrames = 15;
 
@@ -240,6 +240,15 @@ namespace BattleOptions
 
         // --- test ---------------------------------------------------------------------------------------------
 
+        static string Leader()
+        {
+            var p = FieldMaps.Controller?.player;
+            if (p == null) return "none";
+            var sr = p.SpriteAnimLastField?.SpriteRenderer;
+            return $"{(walkers.ContainsKey(p.Pointer) ? "listed" : "NOT listed")}, {(p.gameObject.activeInHierarchy ? "active" : "hidden")}, move state {(int)p.moveState}, " +
+                   $"at {p.transform.localPosition.x:0},{p.transform.localPosition.y:0}, picture {(sr?.sprite != null ? sr.sprite.name : "none")} {(sr != null && sr.enabled ? "drawn" : "not drawn")} alpha {(sr != null ? sr.color.a : 0f):0.##}";
+        }
+
         internal static string Describe()
         {
             int shown = 0, stepping = 0;
@@ -257,7 +266,7 @@ namespace BattleOptions
                              $"{anim?.PlayingMode} play {anim?.IsPlay} {anim?.nowAnimTime:0.##}/{anim?.AnimTime:0.##} move {e.moveTimer:0.##}/{e.moveTime:0.##} " +
                              $"picture {(sr?.sprite != null ? sr.sprite.name : "none")}{(sr != null && sr.flipX ? " flipped" : "")} head {(head?.sprite != null ? head.sprite.name : "none")}");
             }
-            var text = $"always walk {(On ? "on" : "off")}: stepping {stepping} of {shown} shown, drawn {drawn}, stood again {stood}, errors {errors}, {(ticks > 0 ? spent / ticks : 0):0.###} ms a frame{lines}";
+            var text = $"always walk {(On ? "on" : "off")}: stepping {stepping} of {shown} shown, drawn {drawn}, stood again {stood}, errors {errors}, {(ticks > 0 ? spent / ticks : 0):0.###} ms a frame; leader {Leader()}{lines}";
             spent = 0; ticks = 0;
             return text;
         }
