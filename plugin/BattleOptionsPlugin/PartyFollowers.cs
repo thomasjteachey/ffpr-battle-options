@@ -99,6 +99,101 @@ namespace BattleOptions
             if (!dressed) dressed = Dress(fc);
             float t = Progress(player, pos);
             for (int i = 0; i < followers.Count; i++) Place(fc, followers[i], i, t, pos);
+            Floors(player, pos);
+        }
+
+        // --- who is in front ----------------------------------------------------------------------------------
+        // The game draws by floor first and by row only within one: a floor is 100 deep (MapUtility.GetOnLayerZOrderByLayer:
+        // Upper 149, Ground 249), a row 2 (FieldController.UpdateVisualInstancePosition). So where the line crosses a floor
+        // switch (Narshe's stairs, the user's Deck 2026-12-27) whoever is still on the upper floor was drawn over the
+        // head of the one a tile below them. Of two that overlap, the lower on the screen is in front: they are drawn
+        // at the nearer floor of the two. The leader's own place is the game's: only their sprite moves, until their
+        // next update (as SnesMaps.ApplyStepDepth).
+        sealed class Drawn
+        {
+            public Follower Who;   // null: the leader
+            public Vector3 At;
+            public float Own;
+        }
+
+        internal static bool TestRawFloors;   // a test's look at the fault: everyone at their own floor's depth
+        const float SpriteHeight = 24f;
+        static readonly List<Drawn> drawn = new List<Drawn>();
+        static Transform raised;
+        static float raisedFrom, raisedTo;
+
+        static bool Overlap(Vector3 front, Vector3 back) =>
+            back.y > front.y && back.y - front.y < SpriteHeight && Math.Abs(back.x - front.x) < Tile;
+
+        static void Floors(FieldPlayer player, Vector3 pos)
+        {
+            RestoreLeader();
+            drawn.Clear();
+            foreach (var f in followers)
+            {
+                if (f.Slot < 0 || !f.Shown || f.Entity == null) continue;
+                var at = f.Entity.transform.localPosition;
+                drawn.Add(new Drawn { Who = f, At = at, Own = at.z });
+            }
+            if (drawn.Count == 0 || TestRawFloors) return;
+            pos.z += SnesMaps.StepDepth;
+            drawn.Add(new Drawn { At = pos, Own = pos.z });
+            drawn.Sort((a, b) => b.At.y.CompareTo(a.At.y));   // from the back (the top of the screen) to the front
+            for (int i = 1; i < drawn.Count; i++)
+                for (int j = 0; j < i; j++)
+                    if (drawn[j].At.z < drawn[i].At.z && Overlap(drawn[i].At, drawn[j].At)) drawn[i].At.z = drawn[j].At.z;
+            foreach (var d in drawn)
+            {
+                if (d.At.z == d.Own) continue;
+                if (d.Who != null) d.Who.Entity.transform.localPosition = d.At;
+                else RaiseLeader(player, d.At.z - d.Own);
+            }
+        }
+
+        static void RaiseLeader(FieldPlayer player, float by)
+        {
+            var visual = player.SpriteRenderer?.transform.parent;
+            if (visual == null || visual == player.transform) return;
+            var at = visual.localPosition;
+            raisedFrom = at.z;
+            at.z += by;
+            visual.localPosition = at;
+            raisedTo = at.z;
+            raised = visual;
+        }
+
+        // before the leader's update, and before SnesMaps puts its own step depth back
+        internal static void RestoreLeader()
+        {
+            var visual = raised;
+            raised = null;
+            if (visual == null) return;
+            var at = visual.localPosition;
+            if (!Mathf.Approximately(at.z, raisedTo)) return;   // the game has placed it again
+            at.z = raisedFrom;
+            visual.localPosition = at;
+        }
+
+        // for a test: every pair that overlaps is drawn with the lower one in front
+        static string Order(FieldPlayer player)
+        {
+            var all = new List<(string Name, Vector3 At, float Z)>();
+            void Add(string name, FieldSpriteEntity e)
+            {
+                if (e?.SpriteRenderer != null) all.Add((name, e.transform.localPosition, e.SpriteRenderer.transform.position.z));
+            }
+            Add("leader", player);
+            foreach (var f in followers) if (f.Entity != null && f.Shown) Add(f.Entity.gameObject.name, f.Entity);
+            var bad = new StringBuilder();
+            int pairs = 0;
+            foreach (var front in all)
+                foreach (var back in all)
+                {
+                    if (!Overlap(front.At, back.At)) continue;
+                    pairs++;
+                    if (front.Z >= back.Z) bad.Append($" {back.Name} ({back.Z:0.##}) over {front.Name} ({front.Z:0.##})");
+                }
+            return $"order {(bad.Length == 0 ? "ok" : "WRONG:" + bad)}, {pairs} overlap{(pairs == 1 ? "" : "s")}, leader raised {(raised != null ? raisedTo - raisedFrom : 0f):0.##}";
         }
 
         // walking or dashing on their own feet, on a map seen from above
@@ -558,7 +653,7 @@ namespace BattleOptions
             sb.Append($"shown {shown} of {count} ({why}), steps {steps.Count}, made {madeCount}, resets {resets}, scripts {scripts} (last: {scriptWhy}), flashed {flashed}, ");
             sb.Append($"state {FieldMaps.MainGameState}, map {map}, view {(fc != null ? fc.MapViewType.ToString() : "-")}");
             var p = fc?.player;
-            if (p != null) sb.Append($"\n leader {Look(p)} key {p.GetCurrentAnimKey()} move {(int)p.moveState}");
+            if (p != null) sb.Append($"\n {Order(p)}\n leader {Look(p)} key {p.GetCurrentAnimKey()} move {(int)p.moveState}");
             foreach (var f in followers)
                 if (f.Entity != null) sb.Append($"\n {f.Entity.gameObject.name} slot {f.Slot} {(f.Entity.gameObject.activeInHierarchy ? "shown" : "hidden")} {Look(f.Entity)} key {f.Key ?? "stand"} now {(f.Asset != IntPtr.Zero ? f.Entity.GetCurrentAnimKey() : "-")}");
             return sb.ToString();
@@ -632,6 +727,8 @@ namespace BattleOptions
     {
         internal static bool Offered => false;
         internal static void AfterLeader(Last.Entity.Field.FieldPlayer player) { }
+        internal static void RestoreLeader() { }
+        internal static bool TestRawFloors;
         internal static string Describe() => "party followers: not in this game";
         internal static string Beside() => "party followers: not in this game";
         internal static string Poison(int slot) => "party followers: not in this game";
