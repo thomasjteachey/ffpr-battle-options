@@ -17,8 +17,8 @@ namespace BattleOptions
     // It waits for the action that is playing to end, then holds the battle for the second or so it takes: no new action
     // starts (UpdateExection) and no gauge, cast or status timer runs (the ATB update), as inside an action. The game's
     // own way to bring a fighter in mid-battle does the joining (EventCommand.InBattlePlayer, which Shadow or Gau come
-    // in by), with our jump in place of its run. The new one joins before the old one is taken off the list, so a swap by
-    // the last one standing is never a moment with nobody left, which the game would call a defeat.
+    // in by), with our jump in place of its own (NoRunIn_Prefix). The new one joins before the old one is taken off the
+    // list, so a swap by the last one standing is never a moment with nobody left, which the game would call a defeat.
     //
     // The one who leaves keeps their HP, MP and lasting statuses (saved the way the end of a battle saves the party) and
     // can be tagged in again. Actions already aimed at them go to whoever took their place.
@@ -35,6 +35,8 @@ namespace BattleOptions
         static BattlePlayerEntity leaverBody, joinerBody;
         static OwnedCharacterData incoming;
         static Vector3 home, away;   // the spot in the party, and the way off the screen from there
+        static IntPtr shadeOf;       // whose shadow is being moved, and where it belongs
+        static Vector3 shadeHome;
         static int place;            // in the party's list
         static readonly Dictionary<IntPtr, BattlePlayerData> replaced = new();   // this battle's leavers, and who took their place
         static readonly List<BattlePlayerData> gone = new();   // the leavers themselves, kept so that no new fighter gets their address
@@ -75,6 +77,16 @@ namespace BattleOptions
             if (replaced.Count == 0) return;
             try { Retarget(battleActData); }
             catch (Exception e) { Hooks.WarnOnce("tag in target", e); }
+        }
+
+        // The game gives everyone who joins its own way in (Gau's leap on the Veldt: an effect that carries the picture to
+        // where the body stood when it had loaded, which for ours is halfway through the jump). Ours waits off the screen.
+        public static bool NoRunIn_Prefix(FF6BattlePlayerAnimatorBase __instance)
+        {
+            if (step != Step.Joining) return true;
+            try { if (__instance.BattlePlayerEntity is { } body) PutAt(body, new Vector3(away.x, 0f, 0f)); }
+            catch (Exception e) { Hooks.WarnOnce("tag in run-in", e); }
+            return false;
         }
 
         // ---- the steps ----------------------------------------------------------------------------------------------
@@ -146,9 +158,6 @@ namespace BattleOptions
             step = Step.Leaving;
             since = 0f;
             Strike(leaverBody);
-            if (TestRun.Running)
-                Kit.Info($"[tag in] jumps from {home.x:F0},{home.y:F0} by {away.x:F0}; shadow under {leaverBody.Shadow?.transform.parent?.name}, " +
-                         $"moved by {leaverBody.shadowMoveObjcet?.name} at {leaverBody.shadowMoveObjcet?.transform.localPosition.ToString()}");
         }
 
         static void Leave(BattlePlugManager battle)
@@ -213,6 +222,13 @@ namespace BattleOptions
                 TakeOff(battle, leaver, leaverBody);
                 replaced[leaver.Pointer] = joiner;
                 gone.Add(leaver);
+                // in the gauges' table at once: the ATB update that would add them is held, and a monster waiting to act
+                // looks everyone up in it
+                if (battle.BattleProgress?.TryCast<BattleProgressATB>() is { } atb)
+                {
+                    atb.AddGaugeStatus();
+                    atb.ChangeATBGaugeByUnitData(joiner, 0f);
+                }
                 RetargetAll(battle);
 
                 var animator = joinerBody.GetAnimator();
@@ -264,6 +280,7 @@ namespace BattleOptions
                 }
                 catch (Exception e) { Hooks.WarnOnce("tag in stop", e); }
             }
+            shadeOf = IntPtr.Zero;
             leaver = joiner = null;
             leaverBody = joinerBody = null;
             incoming = null;
@@ -304,16 +321,28 @@ namespace BattleOptions
             return new Vector3(to - from, 0f, 0f);
         }
 
+        // The game adds this to the body's place in its next update; ours is on the screen in this frame too, or the new
+        // one would be seen standing at the spot before the jump
+        static void PutAt(BattlePlayerEntity body, Vector3 offset)
+        {
+            body.UpdateMovePos(BattleSpriteEntity.MovePostionType.Event, offset);
+            if (body.moveObject != null) body.moveObject.transform.localPosition = body.GetTotalMovePos();
+        }
+
         // Along the jump: 0 at their spot, 1 off the screen
         static void Offset(BattlePlayerEntity body, float along)
         {
             if (body == null) return;
             float t = Mathf.Clamp01(along);
             float up = t <= 0f || t >= 1f ? 0f : 4f * t * (1f - t) * Mathf.Abs(away.x) * JumpHeight;
-            body.UpdateMovePos(BattleSpriteEntity.MovePostionType.Event, new Vector3(away.x * t, up, 0f));
-            // the shadow goes along under them, on the ground
-            var shade = body.shadowMoveObjcet != null ? body.shadowMoveObjcet.transform : null;
-            if (shade != null) shade.localPosition = new Vector3(away.x * t, shade.localPosition.y, shade.localPosition.z);
+            PutAt(body, new Vector3(away.x * t, up, 0f));
+            // The shadow goes along under them, on the ground. The game puts it back every frame at this base, mirrored
+            // with the picture.
+            var anim = body.SpriteAnimBattle;
+            var picture = body.CharacterSR?.transform;
+            if (anim == null || picture == null) return;
+            if (shadeOf != body.Pointer) { shadeOf = body.Pointer; shadeHome = anim.shadowBasePosition; }
+            anim.shadowBasePosition = shadeHome + new Vector3((picture.localScale.x < 0f ? -away.x : away.x) * t, 0f, 0f);
         }
 
         static readonly string[] JumpFrames = { "HandsUp_00", "Win_00", "Default_00" };   // the first one they have
@@ -338,6 +367,15 @@ namespace BattleOptions
                 anim.AddAnimList(JumpPose, new Sprite[] { frame });
             }
             anim.Play(JumpPose);
+        }
+
+        // tests: how far from its spot a body's picture is drawn
+        static string Drawn(BattlePlayerEntity body)
+        {
+            var picture = body?.CharacterSR?.transform;
+            if (picture == null) return "-";
+            var off = body.transform.InverseTransformPoint(picture.position);
+            return $"{off.x:F0},{off.y:F0}";
         }
 
         static void Stand(BattlePlayerEntity body)

@@ -57,9 +57,10 @@ namespace BattleOptions
             Hook(AccessTools.Method(typeof(BattleActExection), nameof(BattleActExection.UpdateExection)), prefix: nameof(Held_Prefix));
             Hook(AccessTools.DeclaredMethod(typeof(BattleProgressATBFF6), nameof(BattleProgressATBFF6.Update)), prefix: nameof(HeldTime_Prefix));
             Hook(AccessTools.DeclaredMethod(typeof(BattleProgressATBFF6), nameof(BattleProgressATBFF6.SetActData)), prefix: nameof(SetActData_Prefix));
+            Hook(AccessTools.DeclaredMethod(typeof(FF6BattlePlayerAnimatorBase), nameof(FF6BattlePlayerAnimatorBase.InBattle)), prefix: nameof(NoRunIn_Prefix));
             BattleLifecycle.Entered += _ => BattleChanged();
             BattleLifecycle.Exited += _ => BattleChanged();
-            Kit.Info($"[tag in] {hooked} of 11 hooks");
+            Kit.Info($"[tag in] {hooked} of 12 hooks");
         }
 
         static void BattleChanged()
@@ -310,6 +311,9 @@ namespace BattleOptions
                     testAllow = args.Length < 3 || args[2] != "off";
                     askedList = IntPtr.Zero;
                     break;
+                case "active" or "wait":   // the battle mode of this session (the save's stays)
+                    if (SystemConfig.Instance() is { } mode) mode._ATBBattleType_k__BackingField = what == "wait" ? ATBBattleType.Wait : ATBBattleType.Active;
+                    break;
                 case "open": Open(); break;
                 case "up": Move(0, -1); break;
                 case "down": Move(0, 1); break;
@@ -321,9 +325,6 @@ namespace BattleOptions
                 case "bench":
                     return string.Join("; ", Bench(battle).Select(c => $"{c.Id}:{c.Name} status {c.characterStatusId} hp {c.Parameter.CurrentHP} mp {c.Parameter.CurrentMP} down {Down(c.Parameter)}"));
                 case "why": return battle == null ? "no battle" : $"rule: {(WhyNot(battle) is { Length: > 0 } why ? why : "party can change")}";   // the flags as they are now
-                case "ko":   // the first one on the bench is KO'd
-                    if (Bench(battle).FirstOrDefault() is { } down) down.Parameter.CurrentHP = 0;
-                    break;
                 case "owned": return DescribeOwned();
                 case "party": return DescribeParty(battle);
             }
@@ -381,7 +382,7 @@ namespace BattleOptions
                 var conditions = new List<int>();
                 for (int i = 0; q.CurrentConditionList != null && i < q.CurrentConditionList.Count; i++) conditions.Add(q.CurrentConditionList[i].Id);
                 parts.Add($"{p.ownedCharacterData.Name} hp {q.CurrentHP} mp {q.CurrentMP} at {at.x:F0},{at.y:F0} pose {body?.GetAnimator()?.GetState()} " +
-                          $"row {p.corps?.Id} gauge {atb?.GetAtbGaugeByUnitData(p):F0} conds [{string.Join(" ", conditions)}]");
+                          $"off by {Drawn(body?.TryCast<BattlePlayerEntity>())} row {p.corps?.Id} gauge {atb?.GetAtbGaugeByUnitData(p):F0} conds [{string.Join(" ", conditions)}]");
             }
             return string.Join(" | ", parts);
         }
