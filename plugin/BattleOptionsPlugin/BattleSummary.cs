@@ -34,6 +34,7 @@ namespace BattleOptions
         sealed class Tally
         {
             public string Name = "";
+            public int Who;   // the character's id: one who leaves and comes back (Tag In) keeps their line
             public long Dealt, Healed, Taken;
             public int Top;
         }
@@ -86,10 +87,15 @@ namespace BattleOptions
             if (byUnit.TryGetValue(unit.Pointer, out var tally)) return tally;
             if (unit.TryCast<BattleEnemyData>() == null)
             {
-                tally = new Tally { Name = CombatLog.UnitBaseName(unit) };
-                if (tally.Name.Length == 0) tally.Name = "?";
-                party.Add(tally);
-                revision++;
+                int who = unit.TryCast<BattlePlayerData>()?.ownedCharacterData?.Id ?? 0;
+                tally = who > 0 ? party.Find(t => t.Who == who) : null;
+                if (tally == null)
+                {
+                    tally = new Tally { Name = CombatLog.UnitBaseName(unit), Who = who };
+                    if (tally.Name.Length == 0) tally.Name = "?";
+                    party.Add(tally);
+                    revision++;
+                }
             }
             byUnit[unit.Pointer] = tally;
             return tally;
