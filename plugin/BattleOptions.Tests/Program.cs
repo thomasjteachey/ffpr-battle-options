@@ -20,8 +20,25 @@ static class Program
         Check("SNES Tiles: a mod's own room is left alone, every other room gets them", Rooms);
         Check("SNES Tiles: a claim made or given back while the room is up", ClaimChanges);
         Check("SNES Tiles: a sheet the mod repainted, in any room", Sheets);
+        Check("Held Confirm waits for real time at every battle speed", ConfirmDelay);
         Console.WriteLine(failed == 0 ? "all passed" : $"{failed} failed");
         return failed;
+    }
+
+    static void ConfirmDelay()
+    {
+        foreach (int fps in new[] { 30, 60, 120 })
+        foreach (float speed in new[] { 1f, 1.5f, 2f, 4f })
+        {
+            float wait = 0f, real = 1f / fps, scaled = real * speed;
+            for (int frame = 1; frame <= fps; frame++)
+            {
+                float before = BattleInputTiming.BeforeTick(wait, scaled, real);
+                wait = before <= 0.23f ? before + scaled : before;
+                Is((wait >= 0.23f) == (frame * real >= 0.23f), $"{speed}x at {fps} fps, frame {frame}");
+            }
+        }
+        Is(BattleInputTiming.BeforeTick(0.1f, 0f, 0.02f) == 0.1f, "paused");
     }
 
     static void Rates()
