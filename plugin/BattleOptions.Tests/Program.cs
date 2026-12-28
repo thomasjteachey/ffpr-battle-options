@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using BattleOptions;
 using PrKit;
 
@@ -20,9 +21,25 @@ static class Program
         Check("SNES Tiles: a mod's own room is left alone, every other room gets them", Rooms);
         Check("SNES Tiles: a claim made or given back while the room is up", ClaimChanges);
         Check("SNES Tiles: a sheet the mod repainted, in any room", Sheets);
+        Check("SNES Tiles: a switch and trap do not open as a two-cell door", Doors);
         Check("Held Confirm waits for real time at every battle speed", ConfirmDelay);
         Console.WriteLine(failed == 0 ? "all passed" : $"{failed} failed");
         return failed;
+    }
+
+    static void Doors()
+    {
+        var playing = new HashSet<int> { 284, 327 };
+        var native = new HashSet<int>();
+        Is(DoorPair.Matches(playing, native, 284, 43), "normal door");
+        native.Add(327);
+        Is(!DoorPair.Matches(playing, native, 284, 43), "native lower half");
+        native.Clear();
+        native.Add(284);
+        Is(!DoorPair.Matches(playing, native, 284, 43), "native upper half");
+        native.Clear();
+        playing.Add(328);
+        Is(!DoorPair.Matches(playing, native, 284, 43), "wider animation");
     }
 
     static void ConfirmDelay()

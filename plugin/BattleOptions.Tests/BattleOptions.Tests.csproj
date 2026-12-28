@@ -14,5 +14,6 @@
     <Compile Include="..\BattleOptionsPlugin\MultiplierRules.cs" Link="MultiplierRules.cs" />
     <Compile Include="..\PrKit\ArtClaims.cs" Link="ArtClaims.cs" />
     <Compile Include="..\BattleOptionsPlugin\ModTiles.cs" Link="ModTiles.cs" />
+    <Compile Include="..\BattleOptionsPlugin\DoorPair.cs" Link="DoorPair.cs" />
   </ItemGroup>
 </Project>

@@ -820,14 +820,18 @@ namespace BattleOptions
             // the remaster's own frame where that frame differs from its closed one (the leaf swung away). The
             // frame and the arch around the door stay SNES (user's Deck 2026-12-04: handing the cells to the
             // remaster lost the arch, and holding the top on its SNES picture left the top of the door shut).
+            // A switch and a trap can start together in a vertical pair. A native
+            // scene on either half needs the original frames on both cells.
+            var nativeScenes = new HashSet<int>();
+            foreach (var entry in played)
+                if (entry.NativeScene && starting.Contains(entry.Cell)) nativeScenes.Add(entry.Cell);
             var doors = new HashSet<int>();
             if (wide > 0)
                 foreach (int cell in starting)
                 {
                     int below = cell + wide;
-                    bool pair = starting.Contains(below) && !starting.Contains(cell - wide) && !starting.Contains(below + wide);
-                    if (pair && !starting.Contains(cell - 1) && !starting.Contains(cell + 1) &&
-                        !starting.Contains(below - 1) && !starting.Contains(below + 1))
+                    bool pair = DoorPair.Matches(starting, nativeScenes, cell, wide);
+                    if (pair)
                     {
                         doors.Add(cell);
                         doors.Add(below);
@@ -844,7 +848,8 @@ namespace BattleOptions
                 if (!entry.NativeScene && doors.Contains(entry.Cell) && OpenDoor(entry, out var frames, out bool exposesBacking))
                 {
                     int at = redirected.IndexOf(entry);
-                    if (at >= 0) redirected[at] = entry with { Frames = entry.Tile.tileAnimDatas, ReplacementFrames = frames };
+                    entry = entry with { Frames = entry.Tile.tileAnimDatas, ReplacementFrames = frames };
+                    if (at >= 0) redirected[at] = entry;
                     entry.Tile.tileAnimDatas = frames;
                     if (!doorAnimations.TryGetValue(entry.Cell, out var animations))
                         doorAnimations[entry.Cell] = animations = new List<Redirected>();
@@ -1020,6 +1025,9 @@ namespace BattleOptions
         static bool IsDoorOpen(Redirected entry)
         {
             var tile = entry.Tile;
+            // Map teardown may clear a tile's frames before the layer leaves the view.
+            // GetCurrentTileId dereferences that array, even for a stopped animation.
+            if (tile.tileAnimDatas?.Pointer != entry.ReplacementFrames.Pointer) return false;
             int frame = tile.GetCurrentTileId(tile.elapsedMilliSecond);
             return frame != entry.SnesId && frame != entry.NativeId;
         }
