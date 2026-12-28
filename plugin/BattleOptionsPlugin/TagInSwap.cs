@@ -448,6 +448,7 @@ namespace BattleOptions
                 if (current[i] != null && current[i].UntilType != 3 && current[i].UntilType != 19) passing.Add(current[i].Id);
             foreach (int id in passing) conditions.Remove(who, id, false);
             var owned = who.ownedCharacterData;
+            Multipliers.Leave(who.BattleUnitDataInfo.Parameter);
             owned.SetParameter(owned.Parameter);
             new OwnedCharacterClient().SetOwnedCharacter(owned);
 

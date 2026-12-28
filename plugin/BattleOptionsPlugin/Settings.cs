@@ -337,7 +337,7 @@ namespace BattleOptions
         internal const string WindowChannelHelp = "Mix the custom window colour, 0 to 31 as in the SNES games. Changing it turns Window Color to Custom.";
         internal static readonly string[] WindowColorChoices = { "Default", "Custom" };
         internal const string ExtraOptionsName = "Extra Options";
-        internal const string ExtraOptionsHelp = "Open the Extra Options mod's settings: battle, enemy info, exploration, graphics, and menus and text.";
+        internal const string ExtraOptionsHelp = "Open the Extra Options mod's settings for battles, multipliers, enemy info, exploration, graphics, menus and text.";
         // the page's submenus; each one's help line is the names of its rows (ConfigMenu.GroupHelp)
         internal const string BattleGroupName = "Battle", EnemyGroupName = "Enemy Info", ExplorationGroupName = "Exploration",
             GraphicsGroupName = "Graphics", MenusGroupName = "Menus and Text";
