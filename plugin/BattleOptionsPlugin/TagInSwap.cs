@@ -86,9 +86,9 @@ namespace BattleOptions
             if (step != Step.Joining) return true;
             try
             {
-                var off = new Vector3(away.x, 0f, 0f);
                 if (__instance.BattlePlayerEntity is { } body)
                 {
+                    var off = WayOut(body.transform);
                     PutAt(body, off);
                     if (body.Shadow != null) body.Shadow.transform.localPosition += off;
                 }
@@ -214,6 +214,19 @@ namespace BattleOptions
             EndSwap("the game didn't bring them in");
         }
 
+        // What the start of a side attack gives a fighter (BattleController.SetSideAttack), from the one who leaves: the
+        // side of the screen they belong to and the way they face there (one side is mirrored)
+        static void TakeSide(BattlePlayerData to, BattlePlayerEntity body)
+        {
+            body.transform.SetParent(leaverBody.transform.parent, false);
+            body.StartSideAttackDirection = leaverBody.StartSideAttackDirection;
+            if (body.CharacterSR != null && leaverBody.CharacterSR != null)
+                body.CharacterSR.SetSideAttack(leaverBody.CharacterSR.SideAttackDirection);
+            to.CurrentUnitPositionType = leaver.CurrentUnitPositionType;
+            to.SetInitDirection(leaver.CurrentDirection);
+            body.transform.localScale = leaverBody.transform.localScale;
+        }
+
         // The new one is in the fight: the old one goes, and the new one starts to jump in
         static void Joined()
         {
@@ -227,7 +240,6 @@ namespace BattleOptions
                 Prepare(battle, joiner);
                 var party = battle.BattleStatusControl.BattleStatusControlInfo.BattlePlayerDatasList;
                 if (party.Remove(joiner)) party.Insert(Math.Clamp(place, 0, party.Count), joiner);
-                TakeOff(battle, leaver, leaverBody);
                 replaced[leaver.Pointer] = joiner;
                 gone.Add(leaver);
                 // in the gauges' table at once: the ATB update that would add them is held, and a monster waiting to act
@@ -241,8 +253,18 @@ namespace BattleOptions
 
                 var animator = joinerBody.GetAnimator();
                 animator.ChangeState(Pose.Custom);
-                home = PartyHome.Home(joiner, joinerBody, animator.TryCast<FF6BattlePlayerAnimatorBase>());
+                // the row they stood in: a back attack turns the rows round and a pincer puts everyone in front, at the start
+                // of the battle only
+                if (joiner.corps != null && leaver.corps != null) joiner.corps.Id = leaver.corps.Id;
+                // Side and pincer attacks also give everyone a side and a spot of their own then. In the others the spot is
+                // the row's and the place's.
+                if (battle.BattlePopPlug?.GetResult() is BattlePopPlug.PreeMptiveState.SideAttack or BattlePopPlug.PreeMptiveState.EnemySideAttack)
+                    TakeSide(joiner, joinerBody);
+                else
+                    home = PartyHome.Home(joiner, joinerBody, animator.TryCast<FF6BattlePlayerAnimatorBase>());
                 joinerBody.transform.localPosition = home;
+                animator.currentPos = home;
+                TakeOff(battle, leaver, leaverBody);
                 away = WayOut(joinerBody.transform);
                 step = Step.Entering;
                 since = 0f;
@@ -315,7 +337,8 @@ namespace BattleOptions
             return party.Count;
         }
 
-        // From where they stand to just off the nearer side of the screen, in the party's own units
+        // From where they stand to just off the nearer side of the screen, in their own units (mirrored on one side of a
+        // side attack)
         static Vector3 WayOut(Transform body)
         {
             var camera = EnemyAtb.CameraFor(body.gameObject.layer);
@@ -323,10 +346,7 @@ namespace BattleOptions
             var at = camera.WorldToViewportPoint(body.position);
             float side = at.x >= 0.5f ? 1.08f : -0.08f;
             var edge = camera.ViewportToWorldPoint(new Vector3(side, at.y, at.z));
-            var parent = body.parent;
-            float from = parent != null ? parent.InverseTransformPoint(body.position).x : body.position.x;
-            float to = parent != null ? parent.InverseTransformPoint(edge).x : edge.x;
-            return new Vector3(to - from, 0f, 0f);
+            return new Vector3(body.InverseTransformPoint(edge).x, 0f, 0f);
         }
 
         // The game adds this to the body's place in its next update; ours is on the screen in this frame too, or the new

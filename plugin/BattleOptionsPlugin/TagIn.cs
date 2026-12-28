@@ -382,7 +382,7 @@ namespace BattleOptions
                 var conditions = new List<int>();
                 for (int i = 0; q.CurrentConditionList != null && i < q.CurrentConditionList.Count; i++) conditions.Add(q.CurrentConditionList[i].Id);
                 parts.Add($"{p.ownedCharacterData.Name} hp {q.CurrentHP} mp {q.CurrentMP} at {at.x:F0},{at.y:F0} pose {body?.GetAnimator()?.GetState()} " +
-                          $"off by {Drawn(body?.TryCast<BattlePlayerEntity>())} row {p.corps?.Id} gauge {atb?.GetAtbGaugeByUnitData(p):F0} conds [{string.Join(" ", conditions)}]");
+                          $"off by {Drawn(body?.TryCast<BattlePlayerEntity>())} side {body?.transform.parent?.name}*{body?.transform.localScale.x:F0} row {p.corps?.Id} gauge {atb?.GetAtbGaugeByUnitData(p):F0} conds [{string.Join(" ", conditions)}]");
             }
             return string.Join(" | ", parts);
         }
@@ -394,8 +394,8 @@ namespace BattleOptions
             var all = user?.GetOwnedCharactersClone(false);
             var party = user?.GetCorpsListClone();
             if (all == null || party == null) return "no party";
-            var slots = new List<int>();
-            for (int i = 0; i < party.Count; i++) slots.Add(party[i].CharacterId);
+            var slots = new List<string>();
+            for (int i = 0; i < party.Count; i++) slots.Add($"{party[i].CharacterId} {party[i].Id}");
             var parts = new List<string>();
             for (int i = 0; i < all.Count; i++)
                 parts.Add($"{all[i].Id}:{all[i].Name} hp {all[i].Parameter.CurrentHP} mp {all[i].Parameter.CurrentMP} exp {all[i].CurrentExp} conds {all[i].Parameter.CurrentConditionList?.Count ?? 0}");
