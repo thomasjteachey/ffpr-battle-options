@@ -97,11 +97,12 @@ namespace BattleOptions
         }
 
         // The Extra Options page's submenus, in menu order: where in the game a row's setting shows
-        enum Group { Battle, EnemyInfo, Exploration, Graphics, Menus }
+        enum Group { Battle, EnemyInfo, Exploration, Graphics, Menus, Multipliers }
 
         static readonly (Group Group, string Key, string Name)[] Groups =
         {
             (Group.Battle, "Battle", Words.BattleGroupName),
+            (Group.Multipliers, "Multipliers", "Multipliers"),
             (Group.EnemyInfo, "EnemyInfo", Words.EnemyGroupName),
             (Group.Exploration, "Exploration", Words.ExplorationGroupName),
             (Group.Graphics, "Graphics", Words.GraphicsGroupName),
@@ -109,7 +110,7 @@ namespace BattleOptions
         };
 
         // Our rows, each submenu's in menu order: submenu, type, boolean setting (null for the background mode), name, help, offered
-        static (Group Group, int Type, Func<BepInEx.Configuration.ConfigEntry<bool>> Entry, string Name, string Help, Func<bool> Offered)[] OurRows = new (Group, int, Func<BepInEx.Configuration.ConfigEntry<bool>>, string, string, Func<bool>)[]
+        static readonly List<(Group Group, int Type, Func<BepInEx.Configuration.ConfigEntry<bool>> Entry, string Name, string Help, Func<bool> Offered)> OurRows = new()
         {
             (Group.Battle, BattleSpeedType, () => null, Words.BattleSpeedName, Words.BattleSpeedHelp, () => PrKit.AutoBattleSpeed.Hooked),
             (Group.Battle, AutoSpeedType, () => null, Words.AutoSpeedName, Words.AutoSpeedHelp, () => PrKit.AutoBattleSpeed.Hooked),
@@ -155,6 +156,13 @@ namespace BattleOptions
             (Group.Menus, FreeRespecType, () => Settings.FreeRespec, Words.FreeRespecName, Words.FreeRespecHelp, () => BnwEspers),
         };
 
+        static ConfigMenu()
+        {
+            int type = Multipliers.FirstType;
+            foreach (var rate in Multipliers.Rows)
+                OurRows.Add((Group.Multipliers, type++, () => null, rate.Name, rate.Help, () => rate.Entry != null && rate.Available));
+        }
+
         static string KeyOf(int type) => type switch
         {
             SnesBackgroundsType => Settings.SnesBackgroundMode.Definition.Key,
@@ -166,7 +174,7 @@ namespace BattleOptions
             TypewriterType => Settings.TypewriterSpeed.Definition.Key,
             WindowColorType => Settings.WindowColor.Definition.Key,
             WindowRedType or WindowGreenType or WindowBlueType => Channel(type).Definition.Key,
-            _ => OurRows[OurRow(type)].Entry().Definition.Key,
+            _ => Multipliers.Row(type)?.Entry.Definition.Key ?? OurRows[OurRow(type)].Entry().Definition.Key,
         };
 
         static int GroupOf(int type)
@@ -179,6 +187,7 @@ namespace BattleOptions
         static string GroupHelp(int type)
         {
             var group = Groups[GroupOf(type)].Group;
+            if (group == Group.Multipliers) return "Adjust party and enemy stats, damage and battle rewards. 100% is normal.";
             var names = new List<string>();
             foreach (var r in OurRows)
                 if (r.Group == group && r.Type != WindowRedType && r.Type != WindowGreenType && r.Type != WindowBlueType && r.Offered())
@@ -201,7 +210,7 @@ namespace BattleOptions
         static int OurRow(int type)
         {
             var rows = OurRows;
-            for (int i = 0; i < rows.Length; i++) if (rows[i].Type == type) return i;
+            for (int i = 0; i < rows.Count; i++) if (rows[i].Type == type) return i;
             return -1;
         }
 
@@ -584,6 +593,15 @@ namespace BattleOptions
             {
                 int t = TypeOf(__0);
                 if (t == BattleMode && GameFeatures.HasAtb) ModeChoices(__instance, __0);
+                else if (Multipliers.Row(t) is { } rate)
+                {
+                    var names = __0.NameList;
+                    if (names == null) return;
+                    names.Clear();
+                    foreach (int value in rate.Choices) names.Add(value + "%");
+                    __0.targetIndex = Array.IndexOf(rate.Choices, rate.Percent);
+                    __0.SetArrowChangeText(names[__0.targetIndex]);
+                }
                 else if (t == SnesBackgroundsType)
                 {
                     var names = __0.NameList;
@@ -801,6 +819,11 @@ namespace BattleOptions
                     bool pause = __0.targetIndex == PauseChoice;
                     if (pause || BnwNatb) KeepWait();
                     Settings.Set(Settings.Pause, pause);
+                }
+                else if (Multipliers.Row(t) is { } rate)
+                {
+                    int index = __0.targetIndex;
+                    if ((uint)index < rate.Choices.Length) Settings.Set<int>(rate.Entry, rate.Choices[index]);
                 }
                 else if (t == SnesBackgroundsType) Settings.Set(Settings.SnesBackgroundMode, Words.BackgroundModeAt(__0.targetIndex));
                 else if (t == InterfaceStyleType)
