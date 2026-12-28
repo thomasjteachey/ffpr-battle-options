@@ -320,6 +320,10 @@ namespace BattleOptions
                 case "focus": return FocusCommand();
                 case "bench":
                     return string.Join("; ", Bench(battle).Select(c => $"{c.Id}:{c.Name} status {c.characterStatusId} hp {c.Parameter.CurrentHP} mp {c.Parameter.CurrentMP} down {Down(c.Parameter)}"));
+                case "why": return battle == null ? "no battle" : $"rule: {(WhyNot(battle) is { Length: > 0 } why ? why : "party can change")}";   // the flags as they are now
+                case "ko":   // the first one on the bench is KO'd
+                    if (Bench(battle).FirstOrDefault() is { } down) down.Parameter.CurrentHP = 0;
+                    break;
                 case "owned": return DescribeOwned();
                 case "party": return DescribeParty(battle);
             }

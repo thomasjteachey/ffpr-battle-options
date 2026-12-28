@@ -49,7 +49,8 @@ namespace BattleOptions
         internal const int BattleSummaryType = 7131;
         internal const int PartyFollowersType = 7132;
         internal const int SmoothWalkingType = 7135;
-        internal const int TagInType = 7136;
+        internal const int AlwaysWalkType = 7136;
+        internal const int TagInType = 7137;
         // the Extra Options page's submenus (Groups): a row that opens one, GroupType + its Group
         internal const int GroupType = 7180;
         internal const int MissablesType = 7133;
@@ -131,6 +132,7 @@ namespace BattleOptions
 
             (Group.Exploration, EncounterFrequencyType, () => null, Words.EncounterFrequencyName, Words.EncounterFrequencyHelp, () => RandomEncounterFrequency.Available),
             (Group.Exploration, SmoothWalkingType, () => Settings.SmoothWalking, Words.SmoothWalkingName, Words.SmoothWalkingHelp, () => SmoothWalk.Hooked),
+            (Group.Exploration, AlwaysWalkType, () => Settings.AlwaysWalk, Words.AlwaysWalkName, Words.AlwaysWalkHelp, () => true),
             (Group.Exploration, PartyFollowersType, () => Settings.PartyFollowers, Words.PartyFollowersName, Words.PartyFollowersHelp, () => PartyFollowers.Offered),
             (Group.Exploration, MissablesType, () => Settings.Missables, Words.MissablesName, Words.MissablesHelp, () => Missables.Offered),
             (Group.Exploration, NewGamePlusType, () => Settings.NewGamePlus, Words.NewGamePlusName, Words.NewGamePlusHelp, () => !GameFeatures.OtherGame),

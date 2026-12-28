@@ -23,6 +23,7 @@ namespace BattleOptions
     //  * New Game+: a new game with a finished file's levels, abilities, items and gil (NewGamePlus.cs)
     //  * Enemy Status Glow: a pulsing outline on an enemy under Haste, Stop, Slow, Protect, Shell or Reflect (EnemyGlow.cs)
     //  * SNES Graphics (FF4/5/6): the original SNES sprites and monsters (SnesArt.cs)
+    //  * Always Walk Animation: everyone on the field steps in place while standing still (AlwaysWalk.cs)
     //  * Smooth Walking, on by default: the field walk's stutter (SmoothWalk.cs: whole pixels a frame, the step
     //    timer in whole frames, no time lost between tiles, vsync on 60/120 Hz screens)
     // The rows: ConfigMenu.cs. The choices live in BepInEx/config/prmod.battleoptions.cfg
@@ -32,7 +33,7 @@ namespace BattleOptions
     public class Plugin : BasePlugin
     {
         public const string Guid = "prmod.battleoptions";
-        public const string Version = "0.5.88";
+        public const string Version = "0.5.89";
         internal static FeatureHost Features;
 
         public override void Load()
@@ -99,6 +100,7 @@ namespace BattleOptions
             Features.Add(new ClassicMenuInput());
             if (PartyFollowers.Offered) Features.Add(new PartyFollowers());   // moved from SmoothWalk's hook on the leader
             Features.Add(new SmoothWalk());  // the field walk's stutter (its hook also serves the CRT Filter and Party Followers)
+            Features.Add(new AlwaysWalk());  // characters step in place while they stand (drawn from LateUpdate)
             Features.Add(new SnesWalkCycle());   // FF VI's SNES party sprites walk on the SNES's frame schedule
             Features.Add(new SnesShadows());     // SNES party sprites: no remaster shadow under them (FF VI map, FF V battle)
             Features.Add(new SnesArt());     // game-specific NES or SNES graphics pack
@@ -168,6 +170,7 @@ namespace BattleOptions
 #endif
             try { Plugin.Features?.Get<BattleWindowStyle>()?.Tick(); }
             catch (Exception e) { Hooks.WarnOnce("retro menus", e); }
+            AlwaysWalk.Tick();
             if (TestRun.Headless) ClassicMenuLayout.RecordFrame(BattleWindowStyle.MenuRoot());
         }
         void OnGUI() => Plugin.Features?.OnGUI();
