@@ -32,6 +32,7 @@ namespace BattleOptions
     // table lists only the cells where the repaint cannot match the SNES (workshop tools/snes_tile_hybrid.py). A
     // texture SnesRepaint shows is known by the PR texture it was painted from, and the copy made here starts from
     // the painted pixels.
+    // A room or a texture a mod draws itself is left alone (ModTiles).
     static class SnesMaps
     {
         const int TileSize = 16;
@@ -118,6 +119,7 @@ namespace BattleOptions
         static bool enabled, dirty, showPr;
         static string status = "not loaded";
         static int mapId = -1;
+        static readonly ModTiles mods = new();
         static Transform stepVisual;
         static float nativeStepZ, appliedStepZ;
 
@@ -235,7 +237,7 @@ namespace BattleOptions
                 dirty = true;
             }
             int nextMap = MapScripts.MapId;
-            if (nextMap != mapId)
+            if (mods.Look(nextMap) || nextMap != mapId)
             {
                 RestoreCells();
                 ShowEffects();
@@ -248,6 +250,7 @@ namespace BattleOptions
                 looks.Clear();
                 dirty = true;
             }
+            if (mods.Settling) return;
             try
             {
                 // A layer whose tiles are not the table's turns its texture down and asks for another pass.
@@ -519,7 +522,7 @@ namespace BattleOptions
         {
             if (source == null || table == null || (rom == null && art == null)) return null;
             if (!table.Atlases.TryGetValue($"{source.name}#{mapId}", out var atlas) ||
-                source.width != atlas.Width || source.height != atlas.Height || mismatched.Contains(atlas)) return null;
+                source.width != atlas.Width || source.height != atlas.Height || mismatched.Contains(atlas) || !mods.Free(source.name)) return null;
             if (!usable.TryGetValue(atlas, out bool ok))
             {
                 ok = true;
@@ -1501,7 +1504,7 @@ namespace BattleOptions
         internal static Texture SourceOf(Texture texture) =>
             texture != null && copies.TryGetValue(texture.GetInstanceID(), out var source) ? source : null;
         internal static string Summary() =>
-            $"redirect: {status}; enabled {enabled}; {bindings.Count} materials, {redirected.Count} cells redirected";
+            $"redirect: {status}; enabled {enabled}; {bindings.Count} materials, {redirected.Count} cells redirected{mods.Describe()}";
 
         internal static string Harness(string[] args)
         {
@@ -1540,7 +1543,7 @@ namespace BattleOptions
                    $"{redirected.Count} cells redirected ({still} the PR animates); {held.Count} held; {moving} moving pictures; " +
                    $"{hiddenEffects.Count} PR effects hidden; {plained.Count} layers without water highlights; " +
                    $"{recoloured.Count} cameras on the SNES backdrop{Backdrops()}; " +
-                   $"{(enabled && mismatched.Count > 0 ? "layout differs from the table's; " : "")}textures [{string.Join(", ", names)}]";
+                   $"{(enabled && mismatched.Count > 0 ? "layout differs from the table's; " : "")}textures [{string.Join(", ", names)}]{mods.Describe()}";
         }
 
         // What the map is drawing right now: every layer's tile id per cell, and each texture in use

@@ -33,6 +33,7 @@ namespace BattleOptions
     // where one picture per slot cannot match the SNES (a shadow on the sand, a cliff's edges): it starts its copy
     // of the texture from the painted one (Base), and the painted copy's moving pictures go on in its copy too
     // (Follow), but in the slots it draws its own pictures into. A material showing SnesMaps' copy is left alone.
+    // So is a room or a texture a mod draws itself (ModTiles).
     static class SnesRepaint
     {
         internal const string FileName = "snes_repaint.bin";
@@ -108,6 +109,7 @@ namespace BattleOptions
         static Data data;
         static bool enabled, dirty, showPr;
         static int mapId = -1, framesSinceApply;
+        static readonly ModTiles mods = new();
         static string status = "not loaded";
 
         // A zero-length file is the mode withdrawn: a release that drops the repaint for a game ships it empty, since
@@ -145,7 +147,7 @@ namespace BattleOptions
             if (!enabled) return;
             var material = __instance.meshRenderer?.sharedMaterial;
             var source = material?.mainTexture;
-            if (source == null || !chosen.TryGetValue(source.GetInstanceID(), out var choice) || choice.Entry == null) return;
+            if (source == null || !mods.Free(source.name) || !chosen.TryGetValue(source.GetInstanceID(), out var choice) || choice.Entry == null) return;
             if (painted.TryGetValue((source.GetInstanceID(), RoomOf(choice.Entry)), out var known) && known.Texture != null)
             {
                 material.mainTexture = known.Texture;
@@ -178,11 +180,12 @@ namespace BattleOptions
                 dirty = true;
             }
             int nextMap = MapScripts.MapId;
-            if (nextMap != mapId)
+            if (mods.Look(nextMap) || nextMap != mapId)
             {
                 mapId = nextMap;
                 dirty = true;
             }
+            if (mods.Settling) return;
             try
             {
                 if (dirty || ++framesSinceApply >= ApplyEveryFrames)
@@ -380,9 +383,10 @@ namespace BattleOptions
         }
 
         // The painted copy of a PR texture for this room, made the first time a layer shows it; null if the file has
-        // nothing for it.
+        // nothing for it, or a mod draws it itself.
         static Painted PaintedFor(Texture source)
         {
+            if (!mods.Free(source.name)) return null;
             int id = source.GetInstanceID();
             byte[] pixels = null;
             if (!chosen.TryGetValue(id, out var choice))
@@ -681,7 +685,7 @@ namespace BattleOptions
                 if (paint.Motion != null) moving += paint.Motion.X.Length;
             }
             return $"SNES tiles (repaint): {status}; enabled {enabled}; map {MapScripts.MapId}; {shown.Count} materials repainted; " +
-                   $"{plained.Count} without water highlights; {moving} moving pictures; textures [{string.Join(", ", names)}]" +
+                   $"{plained.Count} without water highlights; {moving} moving pictures; textures [{string.Join(", ", names)}]{mods.Describe()}" +
                    (SnesArt.TilesRedirected ? $"; {SnesMaps.Summary()}" : "");
         }
 
