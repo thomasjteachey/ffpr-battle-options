@@ -572,7 +572,7 @@ namespace BattleOptions
         static int cameraFrame = -1;
         static Camera[] cameras = Array.Empty<Camera>();
 
-        static Camera CameraFor(int layer)
+        internal static Camera CameraFor(int layer)
         {
             if (Time.frameCount != cameraFrame)
             {

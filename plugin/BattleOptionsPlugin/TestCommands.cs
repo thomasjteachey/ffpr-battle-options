@@ -633,6 +633,9 @@ namespace BattleOptions
                 if (args.Length >= 3 && args[0] == "missables" && args[1] == "flags") return Missables.TestFlags(args);
                 if (args.Length >= 1 && args[0] == "missables") return args.Length > 1 ? MissablesWindow.Test(args[1]) : Missables.Describe();
                 if (args.Length >= 1 && args[0] == "summary") return BattleSummary.Describe(args.Length >= 2 && args[1] == "labels");
+#if FF6_BUILD
+                if (args.Length >= 1 && args[0] == "tagin") return TagIn.Test(args);
+#endif
                 if (args.Length == 3 && args[0] == "followers" && args[1] == "poison" && int.TryParse(args[2], out int ill)) return PartyFollowers.Poison(ill);
                 if (args.Length == 3 && args[0] == "followers" && args[1] == "leader" && int.TryParse(args[2], out int lead)) return PartyFollowers.Lead(lead);
                 if (args.Length >= 1 && args[0] == "alwayswalk")
@@ -795,6 +798,7 @@ namespace BattleOptions
                     else if (args[1] == "turnorder") Settings.Set(Settings.TurnOrder, on);
                     else if (args[1] == "summary") Settings.Set(Settings.BattleSummary, on);
                     else if (args[1] == "combatlog") Settings.Set(Settings.CombatLog, on);
+                    else if (args[1] == "tagin" && Settings.TagIn != null) Settings.Set(Settings.TagIn, on);
                     else if (args[1] == "followers" && Settings.PartyFollowers != null) Settings.Set(Settings.PartyFollowers, on);
                     else if (args[1] == "missables") Settings.Set(Settings.Missables, on);
                     else if (args[1] == "ngplus") Settings.Set(Settings.NewGamePlus, on);
