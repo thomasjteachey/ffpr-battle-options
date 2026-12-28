@@ -1,0 +1,73 @@
+using System;
+using BattleOptions;
+using PrKit;
+
+namespace PrKit
+{
+    // the one thing ArtClaims asks of the kit's Kit.cs, which needs BepInEx
+    static class Kit { internal static string ModName = "the mod"; }
+}
+
+// Each check prints PASS or FAIL; the exit code is the number that failed.
+static class Program
+{
+    static int failed;
+
+    static int Main()
+    {
+        Check("SNES Tiles: a mod's own room is left alone, every other room gets them", Rooms);
+        Check("SNES Tiles: a claim made or given back while the room is up", ClaimChanges);
+        Check("SNES Tiles: a sheet the mod repainted, in any room", Sheets);
+        Console.WriteLine(failed == 0 ? "all passed" : $"{failed} failed");
+        return failed;
+    }
+
+    static void Check(string what, Action run)
+    {
+        ArtClaims.Reset(table: true);
+        try { run(); Console.WriteLine("PASS " + what); }
+        catch (Exception e) { failed++; Console.WriteLine($"FAIL {what}: {e.Message}"); }
+    }
+
+    static void Is(bool ok, string what) { if (!ok) throw new Exception(what); }
+
+    // what the mod's own copy of the kit does, then this plugin's side of the table again
+    static void Mod(params string[] claims)
+    {
+        ArtClaims.Reset("the mod");
+        ArtClaims.Serve(claims, "rooms");
+        ArtClaims.Reset();
+    }
+
+    static void Rooms()
+    {
+        Mod(ArtClaims.OfRoom(471), ArtClaims.OfRoom(473));
+        var tiles = new ModTiles();
+        Is(tiles.Look(22) && tiles.Free("map057") && !tiles.Settling, "the game's room: SNES Tiles, at once");
+        Is(!tiles.Look(22), "the same room is no news");
+        Is(tiles.Look(471) && tiles.Room == "the mod" && !tiles.Free("map176"), "the mod's room: left alone");
+        Is(!tiles.Settling, "nothing to wait for on the way in");
+        Is(tiles.Look(473) && !tiles.Free("map178") && !tiles.Settling, "from one of the mod's rooms to another");
+        Is(tiles.Look(22) && tiles.Free("map057") && tiles.Settling, "out again: a frame for the mod to put the game's sheet back");
+        Is(!tiles.Look(22) && !tiles.Settling, "one frame, no more");
+        Is(new ModTiles().Look(471), "a painter switched on in the mod's room asks as well");
+    }
+
+    static void ClaimChanges()
+    {
+        var tiles = new ModTiles();
+        Is(tiles.Look(471) && tiles.Free("map176"), "nobody's room yet (this plugin can load before the mod)");
+        Mod(ArtClaims.OfRoom(471));
+        Is(tiles.Look(471) && !tiles.Free("map176"), "claimed since");
+        Mod();
+        Is(tiles.Look(471) && tiles.Free("map176") && tiles.Settling, "given back: the sheet is the game's a frame later");
+    }
+
+    static void Sheets()
+    {
+        Mod(ArtClaims.OfAtlas("map024"));
+        var tiles = new ModTiles();
+        tiles.Look(5);
+        Is(tiles.Room == null && !tiles.Free("map024") && !tiles.Free("MAP024") && tiles.Free("map025"), "the sheet, and no other");
+    }
+}
