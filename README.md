@@ -137,7 +137,7 @@ when the mod is loaded and checks the layout before changing tiles. A pack can i
 
 Beside a mod that colors or redraws rooms itself (T-Edition), those rooms keep the mod's look with SNES Tiles on, and
 the game's other rooms get the SNES tiles as always. In the same way, an SNES battle background takes the mod's colors
-in a place the mod recolored (0.5.92).
+in a place the mod recolored (0.5.91).
 
 SNES Tiles needs no ROM: the tile art comes with the mod. A table (`snes_tiles.bin`) says which SNES
 tile each cell of each Pixel Remaster field map and world map shows, and `snes_tiles_art.bin` beside
