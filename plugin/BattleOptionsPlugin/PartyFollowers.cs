@@ -296,6 +296,11 @@ namespace BattleOptions
                 if (f.Key == null && f.Facing == facing) return;
                 f.Key = null;
                 f.Facing = facing;
+                // End the walk first: LookAt leaves a walk alone that is still playing the way it wants to face, so the
+                // follower stood on the step's last drawn frame. The remaster's walks end on the standing one, so it only
+                // showed with the SNES party sprites: SnesWalkCycle ends a step down or right on the stride (seen in game:
+                // 25 of 47 stops, all down or right). The user, 2026-12-27.
+                e.SpriteAnimLastField?.Stop(1f);
                 e.LookAt(facing, true);
             }
             else
@@ -560,8 +565,15 @@ namespace BattleOptions
             var p = fc?.player;
             if (p != null) sb.Append($"\n leader {Look(p)} key {p.GetCurrentAnimKey()} move {(int)p.moveState}");
             foreach (var f in followers)
-                if (f.Entity != null) sb.Append($"\n {f.Entity.gameObject.name} slot {f.Slot} {(f.Entity.gameObject.activeInHierarchy ? "shown" : "hidden")} {Look(f.Entity)} key {f.Key ?? "stand"} now {(f.Asset != IntPtr.Zero ? f.Entity.GetCurrentAnimKey() : "-")}");
+                if (f.Entity != null) sb.Append($"\n {f.Entity.gameObject.name} slot {f.Slot} {(f.Entity.gameObject.activeInHierarchy ? "shown" : "hidden")} {Look(f.Entity)} key {f.Key ?? "stand"} now {(f.Asset != IntPtr.Zero ? f.Entity.GetCurrentAnimKey() : "-")}{(MidStep(f) ? " MID-STEP" : "")}");
             return sb.ToString();
+        }
+
+        // standing, but not on the walk's last frame (the standing one)
+        static bool MidStep(Follower f)
+        {
+            var anim = f.Asset != IntPtr.Zero && f.Shown && f.Key == null ? f.Entity.SpriteAnimLastField : null;
+            return anim != null && anim.nowAnimTime < anim.AnimTime * 0.99f;
         }
 
         // a test's poison: the member in that party slot, or the next one filled
