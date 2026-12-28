@@ -45,6 +45,10 @@ static class Program
     {
         Is(MultiplierRules.Scale(17, 100) == 17, "default");
         Is(MultiplierRules.Scale(7, 150) == 11, "fractional reward");
+        Is(MultiplierRules.Scale(2998, 200) == 5996, "battle gil payout");
+        Is(MultiplierRules.ScaleMagicPlan((1, 3, 3), 200) == (1, 6, 6), "stack learning with the seed, preserve Morph");
+        Is(MultiplierRules.ScaleMagicPlan((1, 3, 3), 0) == (1, 0, 0), "disable AP without disabling Morph");
+        Is(MultiplierRules.ScaleMagicPlan((1, 0, 0), 200) == (1, 0, 0), "respect disabled seed learning");
         Is(MultiplierRules.Scale(7, 0) == 0 && MultiplierRules.Scale(0, 500) == 0, "no reward");
         Is(MultiplierRules.Scale(1, 25) == 1, "positive minimum");
         Is(MultiplierRules.Scale(int.MaxValue, 1000) == int.MaxValue, "overflow");

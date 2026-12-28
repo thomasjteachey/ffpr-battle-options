@@ -54,6 +54,8 @@ who starts at 60/100 enters battle at 120/200. Leaving at 80/200 puts them back 
 
 **EXP Gain**, **ABP Gain** (FF V), **Magic AP Gain** (FF VI) and **Gil Gain** change battle
 rewards. EXP is scaled before the game shares it among party members. FF II has no EXP row.
+Gil Gain applies to the battle payout and the victory screen. In Worlds Collide, Magic AP Gain
+scales the seed's spell learning points and leaves its Morph gauge gain unchanged.
 
 ### Enemy Info
 
