@@ -77,10 +77,13 @@ namespace BattleOptions
                     optional: site is not ("GetFightStatus" or "GetMagicStatus"));
             partyDamage.Available = enemyDamage.Available = damage.Apply().Success;
 #endif
-            // The result builder receives the totals even in games that inline GetExp and GetGil.
+            // The wallet and victory screen each ask for the total. Scale both reads after
+            // other mods have calculated the payout. The result builder only displays gil.
+            gil.Available = Hooks.Patch(h, typeof(BattleAddExpPlug), "GetGil", typeof(Multipliers),
+                postfix: nameof(Gil), priority: Priority.Last);
             var builder = Hooks.TypeByName(Game.Current == PrGame.FF5
                 ? "Serial.FF5.Management.BattleResultProvider" : "Last.Systems.BattleResultProvider");
-            exp.Available = points.Available = gil.Available = Hooks.Patch(h, builder, "Genelate", typeof(Multipliers),
+            exp.Available = points.Available = Hooks.Patch(h, builder, "Genelate", typeof(Multipliers),
                 prefix: nameof(Rewards), finalizer: nameof(RestorePoints), priority: Priority.Last);
         }
 
@@ -134,12 +137,51 @@ namespace BattleOptions
         }
 #endif
 
-        public static void Rewards(ref int __1, ref int __2, BattleSkillUpInformation __4, out int? __state)
+        public static void Gil(BattleAddExpPlug __instance, ref int __result)
+        {
+            if (gil.Percent == 100 || !Hooks.IsA<BattleAddExpPlug>(__instance)) return;
+            int original = __result;
+            __result = MultiplierRules.Scale(original, gil.Percent);
+            if (TestRun.Running) Kit.Info($"[multipliers] gil {original}->{__result}");
+        }
+
+#if FF6_BUILD
+        // Each mod embeds its own PrKit. A mod like Worlds Collide can already have
+        // separated learning and display from Morph before our late prefix runs.
+        // Update that battle's existing plan so its learning hook and BNW's result
+        // callback see the same points. Never write to the seed's Morph input.
+        static bool ScaleMagicPlan(BattleSkillUpInformation skill)
+        {
+            var builder = AccessTools.Method(typeof(BattleResultProvider), "Genelate");
+            var patches = Harmony.GetPatchInfo(builder);
+            if (patches == null) return false;
+            foreach (var patch in patches.Prefixes)
+            {
+                var hooks = patch.PatchMethod.DeclaringType;
+                if (hooks?.FullName != "PrKit.BattleResultHooks") continue;
+                var context = AccessTools.Field(hooks, "current")?.GetValue(null);
+                if (context == null) continue;
+                var type = context.GetType();
+                if (AccessTools.PropertyGetter(type, "SkillUp")?.Invoke(context, null) is not BattleSkillUpInformation active ||
+                    active.Pointer != skill.Pointer ||
+                    AccessTools.PropertyGetter(type, "MagicPointPlan")?.Invoke(context, null) is not ValueTuple<int, int, int> plan)
+                    continue;
+                var scaled = MultiplierRules.ScaleMagicPlan(plan, points.Percent);
+                AccessTools.Method(type, "SetMagicPoints").Invoke(context,
+                    new object[] { scaled.Morph, scaled.Learning, scaled.Display });
+                if (TestRun.Running)
+                    Kit.Info($"[multipliers] learning {plan.Item2}->{scaled.Learning}, display {scaled.Display}, morph {scaled.Morph}");
+                return true;
+            }
+            return false;
+        }
+#endif
+
+        public static void Rewards(ref int __1, int __2, BattleSkillUpInformation __4, out int? __state)
         {
             __state = null;
-            int oldExp = __1, oldGil = __2;
+            int oldExp = __1;
             __1 = MultiplierRules.Scale(__1, exp.Percent);
-            __2 = MultiplierRules.Scale(__2, gil.Percent);
             if (__4 != null && points.Percent != 100)
             {
                 if (Game.Current == PrGame.FF5)
@@ -149,12 +191,23 @@ namespace BattleOptions
                 }
                 else
                 {
+#if FF6_BUILD
+                    try
+                    {
+                        if (ScaleMagicPlan(__4))
+                        {
+                            if (TestRun.Running) Kit.Info($"[multipliers] EXP {oldExp}->{__1}, gil {__2}");
+                            return;
+                        }
+                    }
+                    catch (Exception e) { Hooks.WarnOnce("multipliers.magic-plan", e); return; }
+#endif
                     __state = __4.MagicPoint;
                     __4.MagicPoint = MultiplierRules.Scale(__4.MagicPoint, points.Percent);
                 }
             }
             if (TestRun.Running)
-                Kit.Info($"[multipliers] EXP {oldExp}->{__1}, gil {oldGil}->{__2}, points {__state}->{(Game.Current == PrGame.FF5 ? __4?.AP : __4?.MagicPoint)}");
+                Kit.Info($"[multipliers] EXP {oldExp}->{__1}, gil {__2}, points {__state}->{(Game.Current == PrGame.FF5 ? __4?.AP : __4?.MagicPoint)}");
         }
 
         public static void RestorePoints(BattleSkillUpInformation __4, int? __state)
