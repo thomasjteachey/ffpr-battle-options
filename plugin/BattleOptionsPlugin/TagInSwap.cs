@@ -46,7 +46,7 @@ namespace BattleOptions
 
         // ---- holding the battle -------------------------------------------------------------------------------------
 
-        internal static int ActsHeld, TimeHeld;   // frames (tests)
+        internal static int ActsHeld, TimeHeld, TimeWaited;   // frames (tests)
 
         public static bool Held_Prefix()
         {
@@ -55,8 +55,15 @@ namespace BattleOptions
             return false;
         }
 
+        // Battle Mode Wait: time stands still in the game's sub-menus, and our window is one. The game asks
+        // BattleUIManager.IsWaiting inside this update, which is too short to hook.
         public static bool HeldTime_Prefix()
         {
+            if (open && SystemConfig.Instance()?.ATBBattleType == ATBBattleType.Wait)
+            {
+                TimeWaited++;
+                return false;
+            }
             if (!Holding) return true;
             TimeHeld++;
             return false;
@@ -81,9 +88,15 @@ namespace BattleOptions
             if (leaverBody == null) { EndSwap("no body"); return; }
             step = Step.Waiting;
             since = 0f;
-            // the turn is used: the command window goes to whoever is next, the gauge starts over
+            // the turn is used: the command window goes to whoever is next, the gauge starts over (and stays empty while
+            // they wait to leave, or the window would come back to them)
             battle.BattleProgress?.Remove(who);
             BattleUtility.RemoveActReady(who, false, false, false);
+            if (battle.BattleProgress?.TryCast<BattleProgressATB>() is { } atb)
+            {
+                atb.ChangeATBGaugeByUnitData(who, 0f);
+                atb.SetNotUpdateATBGaugeUnit(who);
+            }
             battle.InstantiateManager.LoadPlayerAsset(next.characterStatusId, next.JobId);
             Kit.Info($"[tag in] {who.ownedCharacterData.Name} out, {next.Name} in");
         }
@@ -127,14 +140,15 @@ namespace BattleOptions
             var acts = battle.BattleActExection;
             if (acts == null || acts.GetStatingAct() || !BattleUtility.IsStagingEnd() || !battle.EventCommand.InBattleActionIsOver()) return;
             if (leaverBody == null) { EndSwap("no body"); return; }
-            var animator = leaverBody.GetAnimator()?.TryCast<FF6BattlePlayerAnimatorBase>();
             home = leaverBody.transform.localPosition;
             away = WayOut(leaverBody.transform);
             place = Place(battle, leaver);
             step = Step.Leaving;
             since = 0f;
             Strike(leaverBody);
-            if (animator != null && TestRun.Running) Kit.Info($"[tag in] jumps from {home.x:F0},{home.y:F0} by {away.x:F0}");
+            if (TestRun.Running)
+                Kit.Info($"[tag in] jumps from {home.x:F0},{home.y:F0} by {away.x:F0}; shadow under {leaverBody.Shadow?.transform.parent?.name}, " +
+                         $"moved by {leaverBody.shadowMoveObjcet?.name} at {leaverBody.shadowMoveObjcet?.transform.localPosition.ToString()}");
         }
 
         static void Leave(BattlePlugManager battle)
@@ -190,7 +204,7 @@ namespace BattleOptions
             try
             {
                 var battle = BattlePlugManager.Instance();
-                joiner = battle.EventCommand.GetPlayerData(incoming.Id);
+                joiner = Fighter(battle, incoming.Id);
                 joinerBody = joiner != null ? Body(battle, joiner) : null;
                 if (joiner == null || joinerBody == null) { GiveUpJoining(battle); return; }
                 Prepare(battle, joiner);
@@ -243,6 +257,7 @@ namespace BattleOptions
                 try
                 {
                     var battle = BattlePlugManager.Instance();
+                    if (leaver != null) battle?.BattleProgress?.TryCast<BattleProgressATB>()?.RemoveNotUpdateATBGaugeUnit(leaver);
                     if (battle != null && battle.IsBattle())
                         foreach (var body in new[] { leaverBody, joinerBody })
                             if (body != null && was != Step.Waiting) { Offset(body, 0f); Stand(body); }
@@ -259,6 +274,14 @@ namespace BattleOptions
 
         static BattlePlayerEntity Body(BattlePlugManager battle, BattlePlayerData who) =>
             battle?.EventCommand?.GetPlayerEntity(who.ownedCharacterData.Id)?.TryCast<BattlePlayerEntity>();
+
+        // by character id (EventCommand.GetPlayerData goes by another one)
+        static BattlePlayerData Fighter(BattlePlugManager battle, int id)
+        {
+            foreach (var p in battle.GetPlayerUnits())
+                if (p?.ownedCharacterData != null && p.ownedCharacterData.Id == id) return p;
+            return null;
+        }
 
         static int Place(BattlePlugManager battle, BattlePlayerData who)
         {
@@ -288,20 +311,33 @@ namespace BattleOptions
             float t = Mathf.Clamp01(along);
             float up = t <= 0f || t >= 1f ? 0f : 4f * t * (1f - t) * Mathf.Abs(away.x) * JumpHeight;
             body.UpdateMovePos(BattleSpriteEntity.MovePostionType.Event, new Vector3(away.x * t, up, 0f));
+            // the shadow goes along under them, on the ground
+            var shade = body.shadowMoveObjcet != null ? body.shadowMoveObjcet.transform : null;
+            if (shade != null) shade.localPosition = new Vector3(away.x * t, shade.localPosition.y, shade.localPosition.z);
         }
 
-        static readonly string[] JumpPoses = { "HandsUp_00", "Win_00", "Default_00" };
+        static readonly string[] JumpFrames = { "HandsUp_00", "Win_00", "Default_00" };   // the first one they have
+        const string JumpPose = "BattleOptions.TagIn";   // an animation of our own, of that one frame
 
-        // The pose of the jump, held against the game's own (it would show them standing)
+        // The pose of the jump, held against the game's own (it would show them standing). An animation the body doesn't
+        // know throws in every battle update, so ours is added first.
         static void Strike(BattlePlayerEntity body)
         {
             var animator = body?.GetAnimator();
             if (animator == null) return;
             if (animator.GetState() != Pose.Custom) animator.ChangeState(Pose.Custom);
-            var sprites = body.SpriteAnimBattle?.battleCharaSpriteList;
-            if (sprites == null) return;
-            foreach (var pose in JumpPoses)
-                if (sprites.ContainsKey(pose)) { body.SpriteAnimBattle.Play(pose); return; }
+            var anim = body.SpriteAnimBattle;
+            var frames = anim?.battleCharaSpriteList;
+            if (frames == null || anim.animList == null || anim.SelectedKey == JumpPose) return;
+            if (!anim.animList.ContainsKey(JumpPose))
+            {
+                Sprite frame = null;
+                foreach (var name in JumpFrames)
+                    if (frame == null && frames.ContainsKey(name)) frame = frames[name];
+                if (frame == null) return;
+                anim.AddAnimList(JumpPose, new Sprite[] { frame });
+            }
+            anim.Play(JumpPose);
         }
 
         static void Stand(BattlePlayerEntity body)
@@ -346,7 +382,11 @@ namespace BattleOptions
 
             battle.BattleStatusControl.BattleStatusControlInfo.BattlePlayerDatasList.Remove(who);
             battle.BattleActExection.RemoveAct(who, false);
-            battle.BattleProgress?.TryCast<BattleProgressATB>()?.RemoveData(who);
+            if (battle.BattleProgress?.TryCast<BattleProgressATB>() is { } atb)
+            {
+                atb.RemoveData(who);
+                atb.RemoveNotUpdateATBGaugeUnit(who);
+            }
             who.SetIsRemove();
             if (body == null) return;
             body.SetPlay(false);

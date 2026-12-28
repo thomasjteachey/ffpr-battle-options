@@ -12,22 +12,24 @@ using MenuKey = Il2CppSystem.Input.Key;
 
 namespace BattleOptions
 {
-    // Tag In's window: who can come in, with their level, HP and MP, in the look of the battle's own windows. Up and Down
-    // pick, Action calls them in, Cancel goes back to the commands. Whoever is KO'd or petrified is grey.
+    // Tag In's window: who can come in, each as their battle sprite with their HP under it (the user, 12-28: no title, no
+    // names), in the look of the battle's own windows. The arrows pick, Action calls them in, Cancel goes back to the
+    // commands. Whoever is KO'd or petrified is grey.
     sealed partial class TagIn
     {
         static bool open;
         static readonly FreshKeys keys = new();   // the press that chose Tag In doesn't also choose who comes in
         static readonly List<OwnedCharacterData> choices = new();
         static IntPtr actor;                      // whose turn it is; the window closes when it ends (a KO, a battle's end)
-        static int picked, held;
+        static int picked, columns = 1;
+        static Vector2Int held;                   // the arrow held down: across, down
         static float repeatAt;
 
         static GameObject panel, panelMenu;
         static RectTransform window, handAnchor;
         static Image backing, back, frame;
         static Last.UI.Cursor hand;
-        static readonly List<Text[]> lines = new();
+        static readonly List<(RectTransform Cell, Image Art, Text Hp)> cells = new();
         static readonly List<IntPtr> ownSized = new();
 
         static readonly Color Gray = new(0.55f, 0.55f, 0.6f);
@@ -42,7 +44,7 @@ namespace BattleOptions
             actor = who.Pointer;
             picked = Math.Max(0, choices.FindIndex(c => !Down(c.Parameter)));
             open = true;
-            held = 0;
+            held = default;
             keys.Spend();
         }
 
@@ -51,7 +53,7 @@ namespace BattleOptions
             if (panel != null) UnityEngine.Object.Destroy(panel);
             panel = null;
             hand = null;
-            lines.Clear();
+            cells.Clear();
             foreach (var pointer in ownSized) RetroMenuFonts.OwnSized.Remove(pointer);
             ownSized.Clear();
             if (!open) return;
@@ -60,9 +62,15 @@ namespace BattleOptions
             MenuKeys.ModalClosed();
         }
 
-        static void Move(int by)
+        static void Move(int across, int down)
         {
-            if (choices.Count > 0) picked = (picked + by + choices.Count) % choices.Count;
+            int count = choices.Count;
+            if (count == 0) return;
+            if (count <= columns) { across += down; down = 0; }   // one row: up and down go along it too
+            if (across != 0) picked = (picked + across + count) % count;
+            if (down == 0) return;
+            int rows = (count + columns - 1) / columns;
+            picked = Math.Min((picked / columns + down + rows) % rows * columns + picked % columns, count - 1);
         }
 
         static void Choose()
@@ -85,22 +93,25 @@ namespace BattleOptions
                 parent == null || !menu.activeInHierarchy) { Close(); return; }
             if (panel == null || panelMenu != menu) Create(menu, parent);
             if (keys.Pressed(MenuKey.Cancel)) { Close(); return; }
-            ReadUpDown();
+            ReadArrows();
             int clicked = Clicked();
             if (clicked >= 0) picked = clicked;
             Draw();
             if (clicked >= 0 || keys.Pressed(MenuKey.Action)) Choose();
         }
 
-        static void ReadUpDown()
+        static void ReadArrows()
         {
-            int way = keys.Held(MenuKey.Up) ? -1 : keys.Held(MenuKey.Down) ? 1 : 0;
-            if (way == 0) { held = 0; return; }
-            if (way != held) { held = way; repeatAt = Time.unscaledTime + 0.3f; Move(way); }
-            else if (Time.unscaledTime >= repeatAt) { repeatAt = Time.unscaledTime + 0.09f; Move(way); }
+            var way = keys.Held(MenuKey.Left) ? new Vector2Int(-1, 0) : keys.Held(MenuKey.Right) ? new Vector2Int(1, 0)
+                : keys.Held(MenuKey.Up) ? new Vector2Int(0, -1) : keys.Held(MenuKey.Down) ? new Vector2Int(0, 1) : default;
+            if (way == default) { held = default; return; }
+            if (way != held) { held = way; repeatAt = Time.unscaledTime + 0.3f; }
+            else if (Time.unscaledTime >= repeatAt) repeatAt = Time.unscaledTime + 0.09f;
+            else return;
+            Move(way.x, way.y);
         }
 
-        // the line the mouse has just clicked, or -1
+        // the one the mouse has just clicked, or -1
         static int Clicked()
         {
             var mouse = Mouse.current;
@@ -108,15 +119,15 @@ namespace BattleOptions
             var canvas = panel.GetComponentInParent<Canvas>()?.rootCanvas;
             var camera = canvas == null || canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;
             var at = mouse.position.ReadValue();
-            for (int i = 0; i < lines.Count; i++)
-                if (RectTransformUtility.RectangleContainsScreenPoint(lines[i][0].rectTransform.parent.Cast<RectTransform>(), at, camera)) return i;
+            for (int i = 0; i < cells.Count; i++)
+                if (RectTransformUtility.RectangleContainsScreenPoint(cells[i].Cell, at, camera)) return i;
             return -1;
         }
 
         static void Create(GameObject menu, RectTransform parent)
         {
             if (panel != null) UnityEngine.Object.Destroy(panel);
-            lines.Clear();
+            cells.Clear();
             hand = null;
             panelMenu = menu;
             panel = new GameObject("BattleOptions Tag In") { layer = parent.gameObject.layer };
@@ -130,9 +141,12 @@ namespace BattleOptions
             shield.raycastTarget = true;
 
             float height = panel.GetComponentInParent<Canvas>()?.rootCanvas?.GetComponent<RectTransform>()?.rect.height ?? 0f;
-            float size = Mathf.Round((height > 0f ? height : 1080f) * 36f / 1080f), line = size * 1.45f;
+            float size = Mathf.Round((height > 0f ? height : 1080f) * 36f / 1080f), pad = size * 0.8f;
+            float wide = size * 6.2f, art = size * 3.4f, high = art + size * 1.3f;   // one fighter: room for the hand beside the sprite
+            columns = Math.Min(choices.Count, 5);
+            int rows = (choices.Count + columns - 1) / columns;
             window = MissablesWindow.Box(root, "Window", new Vector2(0.5f, 0.62f), new Vector2(0.5f, 0.62f));
-            window.sizeDelta = new Vector2(size * 28f, line * (choices.Count + 1.2f) + size * 1.6f);
+            window.sizeDelta = new Vector2(wide * columns + pad * 2f, high * rows + pad * 2f);
             var backingRect = EnemyAtb.Part(window, "Backing", new Color(0.03f, 0.04f, 0.10f), out backing);
             backingRect.offsetMin = new Vector2(4f, 4f);
             backingRect.offsetMax = new Vector2(-4f, -4f);
@@ -147,37 +161,46 @@ namespace BattleOptions
                 sample = label;
                 if (label.gameObject.activeInHierarchy && !string.IsNullOrWhiteSpace(label.text)) break;
             }
-            float top = size * 0.8f;
-            var head = Line(window, "Title", top, line, size);
-            Label(head, "Text", 0f, 1f, TextAnchor.MiddleLeft, sample, size * 1.1f).text = Words.TagInTitle;
+            var battle = BattlePlugManager.Instance();
             for (int i = 0; i < choices.Count; i++)
             {
-                var row = Line(window, choices[i].Name, top + line * (1.2f + i), line, size * 2.4f);
-                lines.Add(new[]
-                {
-                    Label(row, "Name", 0f, 0.3f, TextAnchor.MiddleLeft, sample, size),
-                    Label(row, "Level", 0.3f, 0.46f, TextAnchor.MiddleLeft, sample, size),
-                    Label(row, "HP", 0.46f, 0.76f, TextAnchor.MiddleRight, sample, size),
-                    Label(row, "MP", 0.76f, 1f, TextAnchor.MiddleRight, sample, size),
-                });
+                var cell = MissablesWindow.Box(window, choices[i].Name, new Vector2(0f, 1f), new Vector2(0f, 1f));
+                float left = pad + wide * (i % columns), top = pad + high * (i / columns);
+                cell.offsetMin = new Vector2(left, -top - high);
+                cell.offsetMax = new Vector2(left + wide, -top);
+                var picture = EnemyAtb.Part(cell, "Sprite", Color.white, out var image);
+                var sprite = Look(battle, choices[i]);
+                image.sprite = sprite;
+                image.enabled = sprite != null;
+                float tall = sprite != null ? sprite.rect.height : 24f, times = Mathf.Max(1f, Mathf.Floor(art / tall));   // whole pixels
+                picture.anchorMin = picture.anchorMax = new Vector2(0.5f, 1f);
+                picture.pivot = new Vector2(0.5f, 0f);
+                picture.anchoredPosition = new Vector2(0f, -art);
+                picture.sizeDelta = new Vector2((sprite != null ? sprite.rect.width : 24f) * times, tall * times);
+                cells.Add((cell, image, Label(cell, "HP", size * 1.3f, sample, size)));
             }
             handAnchor = MissablesWindow.Box(window, "Hand", Vector2.zero, Vector2.zero);
         }
 
-        static RectTransform Line(RectTransform parent, string name, float down, float height, float left)
+        // how a fighter stands in battle (the sprite the game would bring them in with)
+        static Sprite Look(BattlePlugManager battle, OwnedCharacterData who)
         {
-            var row = MissablesWindow.Box(parent, name, new Vector2(0f, 1f), Vector2.one);
-            row.offsetMin = new Vector2(left, -down - height);
-            row.offsetMax = new Vector2(-height * 0.8f, -down);
-            return row;
+            try
+            {
+                var sprites = battle.InstantiateManager.LoadPlayerMotions(who.characterStatusId, who.JobId, default);
+                return sprites != null && sprites.ContainsKey("Default_00") ? sprites["Default_00"] : null;
+            }
+            catch (Exception e) { Hooks.WarnOnce("tag in sprite", e); return null; }
         }
 
-        static Text Label(RectTransform row, string name, float low, float high, TextAnchor anchor, Text sample, float size)
+        // a label along the bottom of its fighter's place
+        static Text Label(RectTransform cell, string name, float height, Text sample, float size)
         {
-            var rect = EnemyAtb.NewText(row, name, anchor, out var label);
-            rect.anchorMin = new Vector2(low, 0f);
-            rect.anchorMax = new Vector2(high, 1f);
-            rect.offsetMin = rect.offsetMax = Vector2.zero;
+            var rect = EnemyAtb.NewText(cell, name, TextAnchor.MiddleCenter, out var label);
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = new Vector2(1f, 0f);
+            rect.offsetMin = Vector2.zero;
+            rect.offsetMax = new Vector2(0f, height);
             label.supportRichText = false;
             label.resizeTextForBestFit = false;
             RetroMenuFonts.OwnSized.Add(label.Pointer);   // sized here: the menu-font feature leaves it alone
@@ -195,17 +218,15 @@ namespace BattleOptions
         static void Draw()
         {
             if (panel.transform.GetSiblingIndex() != panel.transform.parent.childCount - 1) panel.transform.SetAsLastSibling();
-            for (int i = 0; i < lines.Count && i < choices.Count; i++)
+            for (int i = 0; i < cells.Count && i < choices.Count; i++)
             {
                 var p = choices[i].Parameter;
-                Write(lines[i][0], choices[i].Name);
-                Write(lines[i][1], $"LV {p.ConfirmedLevel()}");
-                Write(lines[i][2], $"HP {p.CurrentHP}/{p.ConfirmedMaxHp()}");
-                Write(lines[i][3], $"MP {p.CurrentMP}/{p.ConfirmedMaxMp()}");
+                Write(cells[i].Hp, $"{p.CurrentHP}/{p.ConfirmedMaxHp()}");
                 var color = Down(p) ? Gray : Color.white;
-                foreach (var label in lines[i]) if (label.color != color) label.color = color;
+                if (cells[i].Hp.color != color) cells[i].Hp.color = color;
+                if (cells[i].Art.color != color) cells[i].Art.color = color;
             }
-            if (picked < lines.Count) MissablesWindow.PointAt(ref hand, handAnchor, lines[picked][0].rectTransform);
+            if (picked < cells.Count) MissablesWindow.PointAt(ref hand, handAnchor, cells[picked].Art.rectTransform);
         }
 
         static void Write(Text label, string text) { if (label.text != text) label.text = text; }

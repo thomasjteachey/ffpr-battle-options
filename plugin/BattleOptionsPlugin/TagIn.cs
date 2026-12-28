@@ -54,13 +54,12 @@ namespace BattleOptions
             Hook(AccessTools.Method(typeof(Controller), "_SettingClick_b__41_0"), prefix: nameof(Click_Prefix));
             foreach (var name in new[] { nameof(Content.SetCommandNameText), nameof(Content.UpdateView) })
                 Hook(AccessTools.Method(typeof(Content), name, new[] { typeof(Command) }), postfix: nameof(Name_Postfix));
-            Hook(AccessTools.Method(typeof(BattleUIManager), nameof(BattleUIManager.IsWaiting)), postfix: nameof(IsWaiting_Postfix));
             Hook(AccessTools.Method(typeof(BattleActExection), nameof(BattleActExection.UpdateExection)), prefix: nameof(Held_Prefix));
             Hook(AccessTools.DeclaredMethod(typeof(BattleProgressATBFF6), nameof(BattleProgressATBFF6.Update)), prefix: nameof(HeldTime_Prefix));
             Hook(AccessTools.DeclaredMethod(typeof(BattleProgressATBFF6), nameof(BattleProgressATBFF6.SetActData)), prefix: nameof(SetActData_Prefix));
             BattleLifecycle.Entered += _ => BattleChanged();
             BattleLifecycle.Exited += _ => BattleChanged();
-            Kit.Info($"[tag in] {hooked} of 12 hooks");
+            Kit.Info($"[tag in] {hooked} of 11 hooks");
         }
 
         static void BattleChanged()
@@ -299,14 +298,6 @@ namespace BattleOptions
             return contents != null && index >= 0 && index < contents.Count ? contents[index]?.TargetCommand : null;
         }
 
-        // Battle Mode Wait: time stands still in the game's sub-menus, and this is one
-        public static void IsWaiting_Postfix(ref bool __result)
-        {
-            if (open) { __result = true; WaitAsked++; }
-        }
-
-        internal static int WaitAsked;   // tests
-
         // ---- tests ("bo tagin ...") ---------------------------------------------------------------------------------
 
         internal static string Test(string[] args)
@@ -320,8 +311,10 @@ namespace BattleOptions
                     askedList = IntPtr.Zero;
                     break;
                 case "open": Open(); break;
-                case "up": Move(-1); break;
-                case "down": Move(1); break;
+                case "up": Move(0, -1); break;
+                case "down": Move(0, 1); break;
+                case "left": Move(-1, 0); break;
+                case "right": Move(1, 0); break;
                 case "ok": Choose(); break;
                 case "cancel": Close(); break;
                 case "focus": return FocusCommand();
@@ -366,8 +359,8 @@ namespace BattleOptions
             string why = fight ? Blocked(battle) : "no battle";
             return $"tag in {(On ? "on" : "off")}, hooks {hooked}, {(why == "" ? "party can change" : "not here: " + why)}; " +
                    $"acting {Acting()?.ownedCharacterData?.Name ?? "nobody"}; page {controller?.stateMachine?.Current} entries {string.Join(", ", names)}; focused {Focused(controller)?.Id}; " +
-                   $"window {(open ? $"open on {picked + 1} of {choices.Count}: {string.Join(" / ", choices.Select(c => c.Name + (Down(c.Parameter) ? " (down)" : "")))}" : "closed")}; " +
-                   $"waiting asked {WaitAsked}, acts held {ActsHeld}, time held {TimeHeld}; step {step}, swaps {Swaps}, last {LastSwap}";
+                   $"window {(open ? $"open on {picked + 1} of {choices.Count}: {string.Join(" / ", choices.Select(c => c.Name + (Down(c.Parameter) ? " (down)" : "")))} {string.Join(" ", cells.Select(c => $"[{(c.Art.sprite != null ? $"{c.Art.sprite.name} {c.Art.sprite.rect.width:F0}x{c.Art.sprite.rect.height:F0}" : "no sprite")} {c.Hp.text}]"))}" : "closed")}; " +
+                   $"atb {SystemConfig.Instance()?.ATBBattleType}, time waited {TimeWaited}, acts held {ActsHeld}, time held {TimeHeld}; step {step}, swaps {Swaps}, last {LastSwap}";
         }
 
         static string DescribeParty(BattlePlugManager battle)
