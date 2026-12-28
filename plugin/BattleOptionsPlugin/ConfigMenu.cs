@@ -49,6 +49,7 @@ namespace BattleOptions
         internal const int BattleSummaryType = 7131;
         internal const int PartyFollowersType = 7132;
         internal const int SmoothWalkingType = 7135;
+        internal const int TagInType = 7136;
         // the Extra Options page's submenus (Groups): a row that opens one, GroupType + its Group
         internal const int GroupType = 7180;
         internal const int MissablesType = 7133;
@@ -115,6 +116,9 @@ namespace BattleOptions
             (Group.Battle, TurnOrderType, () => Settings.TurnOrder, Words.TurnOrderName, Words.TurnOrderHelp, () => TurnOrder.Offered),
             (Group.Battle, CombatLogType, () => Settings.CombatLog, Words.CombatLogName, Words.CombatLogHelp, () => CombatLog.Available),
             (Group.Battle, BattleSummaryType, () => Settings.BattleSummary, Words.BattleSummaryName, Words.BattleSummaryHelp, () => BattleSummary.Offered),
+#if FF6_BUILD
+            (Group.Battle, TagInType, () => Settings.TagIn, Words.TagInName, Words.TagInHelp, () => TagIn.Offered),
+#endif
 
             (Group.EnemyInfo, EnemyHpType, () => Settings.EnemyHp, Words.EnemyHpName, Words.EnemyHpHelp, () => true),
             (Group.EnemyInfo, EnemyMpType, () => Settings.EnemyMp, Words.EnemyMpName, Words.EnemyMpHelp, () => true),

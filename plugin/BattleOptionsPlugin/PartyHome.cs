@@ -118,7 +118,7 @@ namespace BattleOptions
         }
 
         // the spot the walk home goes to, as StartResetMovePosition asks for it (the SNES layout's when it shows)
-        static Vector3 Home(BattlePlayerData data, BattlePlayerEntity actor, FF6BattlePlayerAnimatorBase animator)
+        internal static Vector3 Home(BattlePlayerData data, BattlePlayerEntity actor, FF6BattlePlayerAnimatorBase animator)
         {
             SnesBattleBg.BeginFormationMove(animator, out var held);
             try { return BattleUtility.GetPositionPlayer(data.corps, actor.corpsIndex); }
