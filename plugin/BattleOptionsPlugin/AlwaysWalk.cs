@@ -73,13 +73,20 @@ namespace BattleOptions
                 var fc = FieldMaps.Controller;
                 if (fc == null) return;                // a battle, the title: whoever steps is out of sight
                 long from = System.Diagnostics.Stopwatch.GetTimestamp();
-                clock += Time.deltaTime;
                 Gather(fc);
+                // Give the field back to the game during dialogue, including choices that outlast the text.
+                // Just skipping Step can leave someone standing on one foot until the next turn.
+                // IsOpen can go false as soon as the text finishes, while the page is still on screen.
+                var message = Last.Message.MessageWindowManager.Instance;
+                bool dialogue = (message != null && (message.IsOpen() || message.currentWindowController?.gameObject.activeInHierarchy == true))
+                    || Last.Message.MessageSelectWindowManager.Instance?.IsOpen() == true
+                    || Last.Management.MessageChoiceWindowManager.Instance?.IsOpen() == true;
+                if (!dialogue) clock += Time.deltaTime;
                 int beat = (int)(clock / PoseTime);
                 foreach (var w in walkers.Values)
                 {
                     if (w.Entity is null) continue;
-                    try { Step(w, beat); }
+                    try { if (dialogue) Stand(w); else Step(w, beat); }
                     catch (Exception e) { errors++; w.Entity = null; Hooks.WarnOnce("always walk: a character", e); }
                 }
                 spent += (System.Diagnostics.Stopwatch.GetTimestamp() - from) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
@@ -222,20 +229,27 @@ namespace BattleOptions
             return true;
         }
 
-        // switched off: whoever was stepping stands again (in the Config menu, so out of sight)
+        static void Stand(Walker w)
+        {
+            w.Still = 0f;
+            if (w.At < 0) return;
+            w.At = -1;
+            if (w.Entity == null) return;
+            var anim = w.Entity.SpriteAnimLastField;
+            var sr = anim?.SpriteRenderer;
+            if (sr == null || w.Anim is null || anim.Pointer != w.Anim.Pointer || anim.SelectedKey != w.Key) return;
+            // Restore only our own picture. A scene may already have turned or posed this character.
+            if (sr.sprite?.Pointer != w.Drawn || sr.flipX != w.DrawnFlip) return;
+            if (!w.Cycles.TryGetValue(w.Key, out var cycle) || cycle == null) return;
+            if (Draw(w, anim, sr, cycle.FindLast(p => p.Key == w.Key) ?? cycle[cycle.Count - 1])) stood++;
+        }
+
+        // switched off in the Config menu
         static void StandAll()
         {
             foreach (var w in walkers.Values)
             {
-                if (w.At < 0 || w.Entity == null) continue;
-                try
-                {
-                    var anim = w.Entity.SpriteAnimLastField;
-                    var sr = anim?.SpriteRenderer;
-                    if (sr == null || w.Anim is null || anim.Pointer != w.Anim.Pointer || anim.SelectedKey != w.Key) continue;
-                    if (!w.Cycles.TryGetValue(w.Key, out var cycle) || cycle == null) continue;
-                    if (Draw(w, anim, sr, cycle.FindLast(p => p.Key == w.Key) ?? cycle[cycle.Count - 1])) stood++;
-                }
+                try { Stand(w); }
                 catch (Exception e) { errors++; Hooks.WarnOnce("always walk: standing again", e); }
             }
             walkers.Clear();
@@ -317,6 +331,8 @@ namespace BattleOptions
                              $"{anim?.PlayingMode} play {anim?.IsPlay} {anim?.nowAnimTime:0.##}/{anim?.AnimTime:0.##} move {e.moveTimer:0.##}/{e.moveTime:0.##} " +
                              $"picture {(sr?.sprite != null ? sr.sprite.name : "none")}{(sr != null && sr.flipX ? " flipped" : "")} head {(head?.sprite != null ? head.sprite.name : "none")}");
             }
+            var m = Last.Message.MessageWindowManager.Instance;
+            lines.Append($"\n window {m?.IsOpen()} field {m?.IsOpenFieldMessage()} active {m?.currentWindowController?.gameObject.activeInHierarchy} playing {m?.isPlaying}");
             var text = $"always walk {(On ? "on" : "off")}: stepping {stepping} of {shown} shown, drawn {drawn}, stood again {stood}, errors {errors}, {(ticks > 0 ? spent / ticks : 0):0.###} ms a frame; leader {Leader()}{lines}";
             spent = 0; ticks = 0;
             return text;
