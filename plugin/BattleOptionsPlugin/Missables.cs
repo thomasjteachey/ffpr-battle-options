@@ -66,15 +66,33 @@ namespace BattleOptions
         internal static int Found { get; private set; }
         internal static int Missed { get; private set; }
 
-        // the lists are the plain games' and Brave New World's: wrong for another mod with a story or chests of its own
-        internal static bool Offered => !GameFeatures.OtherGame && Load();
+        internal static bool Offered => Load();
         internal static bool Wanted => Settings.Missables?.Value == true && Offered;
 
         // --- the data --------------------------------------------------------------------------------------------
 
+        static Dictionary<string, Dictionary<string, string>> modLists;
+
+        // A seed alongside a story mod has different rewards. Only use an exact, single save tag.
+        static string ListName()
+        {
+            string game = Game.Current.ToString().ToLowerInvariant();
+            var tags = GameFeatures.SaveTags;
+            if (tags == null || tags.Count == 0) return game;
+            if (tags.Count != 1) return null;
+            if (modLists == null)
+            {
+                using var stream = typeof(Missables).Assembly.GetManifestResourceStream("BattleOptions.Missables.mods.json");
+                modLists = JsonSerializer.Deserialize<Dictionary<string, Dictionary<string, string>>>(stream);
+            }
+            return modLists.TryGetValue(game, out var mods) && mods.TryGetValue(tags[0], out var list) ? list : null;
+        }
+
         static bool Load()
         {
-            string name = $"BattleOptions.Missables.{(GameFeatures.BraveNewWorld ? "bnw" : Game.Current.ToString().ToLowerInvariant())}.json";
+            string list = ListName();
+            if (list == null) return false;
+            string name = $"BattleOptions.Missables.{list}.json";
             if (loaded == name) return places != null;
             loaded = name;
             places = null;
@@ -538,7 +556,7 @@ namespace BattleOptions
 
         internal static string Describe()
         {
-            if (GameFeatures.OtherGame) return "missables: off, another mod's game";
+            if (ListName() == null) return "missables: off, another mod's game";
             var lines = Build();
             return $"missables: {(Wanted ? "on" : "off")}; found {Found}, missed {Missed}; area {CurrentArea} {AreaName(CurrentArea)}; " +
                 $"{lines.Count} lines; {MissablesWindow.Describe()}" +

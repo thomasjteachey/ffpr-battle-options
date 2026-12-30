@@ -284,7 +284,7 @@ Remove the mod by deleting `BepInEx/plugins/BattleOptions`.
 ### Guide
 
 Turn on **Guide** under **Exploration** and press **Shortcut** on the main menu. If you already used Missables, your setting carries over.
-FF I through VI and Brave New World each use your current save. Nothing is written to it.
+FF I through VI, Brave New World and T-Edition each use your current save. Nothing is written to it.
 
 - **Next step** gives one route hint based on story flags. **Optional paths** suggests detours as they become relevant.
 - **Missable** marks limited opportunities. Gold rows and a field notice warn when a deadline is close. Grey rows are already out of reach. FF I has no permanent missables.
@@ -296,7 +296,9 @@ Use Up and Down to select a row and Left and Right to page. The guide keeps name
 
 [Guides](guides) contains the route and short hints. [Missables](missables) contains the opening and closing conditions, full answers and evidence.
 Run `python tools/missables.py all build` with extracted game files to validate and embed them alongside pickup locations, encounter tables and visit flags.
-Brave New World uses FF VI's route with its [own rules](missables/bnw.json) and game data. The Guide and New Game+ stay hidden in Worlds Collide, Beyond Chaos, T-Edition and Career Day.
+Brave New World uses FF VI's route with its [own rules](missables/bnw.json) and game data.
+[T-Edition](missables/ted.json) uses the FF VI route with its own [hints](guides/ted.json) and tracks the seven World of Balance pub jobs and the banquet Ribbon. It keeps its own New Game+.
+The Guide and New Game+ stay hidden in Worlds Collide, Beyond Chaos and Career Day.
 
 ### New Game+
 

@@ -22,6 +22,7 @@ Brave New World (bnw) changes FF VI, so its list holds only what differs: "like"
 is added, an event stands in for the one of the same id or is added, "without" drops events (with the reason), and
 "plugin_flags" are flags its plugin sets rather than a script. Its files are laid over the game's: --mod with its Magicite
 folder or its release zip, or FFPR_BNW, else the newest release the workshop keeps.
+T-Edition (ted, FFPR_TED) has a standalone list. Its guide supplies hints for those events alongside the base route.
 
 The player reads an event's `how` and a place's name, floors, items and enemies as soon as the place can be entered.
 So `how` says where, what and how, and never tells the story: not who dies, leaves, returns or turns, nor why or when a
@@ -51,9 +52,10 @@ import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
-GAMES = ("ff1", "ff2", "ff3", "ff4", "ff5", "ff6", "bnw")
-MODS = {"bnw": "ff6"}   # a mod with a list of its own: the game it changes
 SPECS = os.path.join(REPO, "missables")
+with open(os.path.join(SPECS, "mods.json"), encoding="utf-8") as f:
+    MODS = {mod: game for game, tags in json.load(f).items() for mod in tags.values()}
+GAMES = ("ff1", "ff2", "ff3", "ff4", "ff5", "ff6", *MODS)
 BUILT = os.path.join(REPO, "plugin", "BattleOptionsPlugin", "Missables")
 KINDS = ("item", "ally", "ability", "scene", "enemy")
 
@@ -681,6 +683,11 @@ def compile_spec(g, spec):
     # Last matching milestone wins. Side trips have independent start and completion conditions.
     with open(os.path.join(REPO, "guides", MODS.get(g.game, g.game) + ".json"), encoding="utf-8") as f:
         guide = json.load(f)
+    override = os.path.join(REPO, "guides", g.game + ".json")
+    if g.game in MODS and os.path.isfile(override):
+        with open(override, encoding="utf-8") as f:
+            for section, hints in json.load(f).items():
+                guide[section].update(hints)
     steps = {}
     for section in ("route", "side"):
         steps[section] = []
