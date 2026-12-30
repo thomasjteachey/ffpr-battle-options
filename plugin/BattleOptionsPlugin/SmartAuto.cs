@@ -305,8 +305,9 @@ namespace BattleOptions
                 int what = choice.Rule == SmartRule.Revive ? ReviveTry : choice.Status;
                 if (choice.Rule != SmartRule.Heal) tries[(targets[0].Pointer, what)] = Tried(targets[0], what) + 1;
             }
-            Note(who, choice.Rule, $"{NameOf(way)} on {string.Join(", ", targets.Select(NameOf))}" +
-                                   (choice.Rule == SmartRule.Heal ? $" (about {choice.Heal} HP)" : ""));
+            if (TestRun.Running)
+                Note(who, choice.Rule, $"{NameOf(way)} on {string.Join(", ", targets.Select(NameOf))}" +
+                                       (choice.Rule == SmartRule.Heal ? $" (about {choice.Heal} HP)" : ""));
             return act;
         }
 
