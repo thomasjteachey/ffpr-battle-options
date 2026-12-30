@@ -1,0 +1,29 @@
+{
+  "hints": {
+    "narshe-thief": "Save on the snowy cliff. Choose the right side for equipment or the left for an early recruit."
+  },
+  "goals": [
+    {
+      "when": "S1:50&!S1:135",
+      "title": "Optional challenges",
+      "hint": "Save before each separate route. In the camp let the guest handle the fighting. In the occupied town try winning a uniformed encounter before changing outfits.",
+      "answer": "The SNES challenge guide suggests using only healing items while Cyan fights, defeating a green soldier without stealing and using Suplex on the train."
+    },
+    {
+      "when": "S1:148",
+      "title": "Training points",
+      "hint": "Review each character's available stones separately. In the details menu select a spell to spend SP or the bonus row to spend an unspent level. You can bank points."
+    },
+    {
+      "when": "S2:97",
+      "title": "Collection sweep",
+      "hint": "Revisit former shops, check auction lots and try arena wagers with a separate save. Check each recruit's equipment and spell list before dividing the party."
+    },
+    {
+      "when": "S2:97&!S2:208",
+      "title": "Training visit",
+      "hint": "Bring the martial artist along while checking small woodland clearings near the snowy town.",
+      "answer": "Take Sabin to Duncan's Cabin."
+    }
+  ]
+}

@@ -43,5 +43,47 @@
     "25": "Rooms beyond the village",
     "27": "Ship on the island",
     "52": "Passage under the manor"
-  }
+  },
+  "goals": [
+    {
+      "when": "S1:34",
+      "title": "A circuit",
+      "hint": "Talk to the child in the village west of the desert. Ride out from the nearby woods, loop around the continent without dismounting and report back.",
+      "answer": "Start at Chocobo Woods near the Village of the Ancients. Ride along the outer coast."
+    },
+    {
+      "when": "S1:34",
+      "title": "Map survey",
+      "hint": "Check circular woods, outlying islands and isolated towns. Step inside each location even if the map shows no treasure.",
+      "answer": "Visit all Chocobo Woods. Sail east to Gysahl and check the secret passage at the inn."
+    },
+    {
+      "when": "S1:78",
+      "title": "Underwater detours",
+      "hint": "Dive near the small island in the southeast. Search the underwater cave, then dive around the southern coast to find a passage to a hidden shop village.",
+      "answer": "Explore the Sunken Cave and use the submerged passage to Doga's Village. Check both walls and side chambers."
+    },
+    {
+      "when": "S1:78",
+      "title": "Spell collection",
+      "hint": "Buy all five lower tiers of summon magic and equip them on a compatible job. The remaining three come from optional battles.",
+      "answer": "Shop in Replito or Doga's Village. The other summons come from the Saronia Catacombs, Lake Dohr and Bahamut's Lair."
+    },
+    {
+      "when": "S1:83&!S1:150",
+      "title": "Behind the falls",
+      "hint": "Hop over the low mountains west of the large walled city. In the town beyond, follow the stream and search behind the waterfall.",
+      "answer": "Visit Falgabard and challenge the old man behind the waterfall."
+    },
+    {
+      "when": "S1:87",
+      "title": "Completion targets",
+      "hint": "Bring one job to 99 and the whole party to level 50. Check for 500 enemies defeated and 500,000 gil earned. Sweep hidden spots as well as chests."
+    },
+    {
+      "when": "S1:87&!S1:94",
+      "title": "Last branches",
+      "hint": "Save separately before crossing the threshold high in the tower. Beyond it, explore all four corners and inspect the chests before returning to the middle."
+    }
+  ]
 }

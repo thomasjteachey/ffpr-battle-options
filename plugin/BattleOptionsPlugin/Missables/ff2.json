@@ -294,5 +294,15 @@
  ],
  "side": [
   ["S1:79&!S1:89", "Revisit the family at the island castle and ask about their order."]
+ ],
+ "goals": [
+  {"title": "Conversation log", "hint": "Show the ring at headquarters, then talk to the leader repeatedly. Learn the words about metal and transport before setting out again.", "when": "S1:5&!S1:16", "soon": "", "answer": "Learn Mythril, Airship and Dreadnought from Hilda. Cid can also teach Airship."},
+  {"title": "Follow-up questions", "hint": "Ask the pilot about air travel. Take the new word back to headquarters and ask about it in the sickroom before heading north.", "when": "S1:16&!S1:26", "soon": "", "answer": "Ask Cid about Airship for Sunfire, then ask the king about Sunfire to learn Goddess Bell."},
+  {"title": "Unmarked grove", "hint": "Walk into the small round patch of woods just south of the eastern keep. Visit it even if you already have transport.", "when": "S1:26", "soon": "", "answer": "Enter Chocobo Forest south of Kashuan Keep."},
+  {"title": "Two linked topics", "hint": "Return to the meeting room and speak to the new person in charge. Ask about the first new word to learn a second one.", "when": "S1:35&!S1:44", "soon": "", "answer": "Learn Dragoons from Gordon and ask him about it to learn Wyverns."},
+  {"title": "Conversation log", "hint": "Talk to both people on the thrones and ask about each new topic. Check the list again before leaving for the southern islands.", "when": "S1:52&!S1:62", "soon": "", "answer": "Learn Mysidia, Mask, Ekmet Teloess and Ultima Tome. Ask Paul about Ekmet Teloess for directions."},
+  {"title": "Last keywords", "hint": "Return to both leaders after each trip. Check for a new word before heading to the next destination.", "when": "S1:72&!S1:80", "soon": "", "answer": "Ask Hilda and Gordon about Cyclone, Palamecia and Jade Passage in sequence."},
+  {"title": "Completion targets", "hint": "Raise one weapon skill and one spell to 16. Check all 15 passwords, every location, 500 enemies defeated and 100,000 gil earned.", "when": "S1:79", "soon": "", "answer": ""},
+  {"title": "Rare encounter", "hint": "Keep encounters on in the upper halls of the last palace, especially near the branching doors. A rare enemy can appear alone.", "when": "S1:80&!monster:124", "soon": "", "answer": "Look for Iron Giant in Pandaemonium. Try floors 5 and 6 first."}
  ]
 }

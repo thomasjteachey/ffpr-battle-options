@@ -684,10 +684,15 @@ def compile_spec(g, spec):
     with open(os.path.join(REPO, "guides", MODS.get(g.game, g.game) + ".json"), encoding="utf-8") as f:
         guide = json.load(f)
     override = os.path.join(REPO, "guides", g.game + ".json")
+    if g.game in MODS:
+        guide["goals"] = []
     if g.game in MODS and os.path.isfile(override):
         with open(override, encoding="utf-8") as f:
             for section, hints in json.load(f).items():
-                guide[section].update(hints)
+                if section == "goals":
+                    guide[section] = hints
+                else:
+                    guide[section].update(hints)
     steps = {}
     for section in ("route", "side"):
         steps[section] = []
@@ -695,6 +700,16 @@ def compile_spec(g, spec):
             if not hint.strip():
                 errors.append(f"{section} {rule}: empty hint")
             steps[section].append([condition(section, rule, needed=section != "route"), hint])
+    # Achievement targets and optional challenges belong to one edition only.
+    # A timed reminder without a reliable completion flag never counts as a lost pickup.
+    goals = steps["goals"] = []
+    for row in guide["goals"]:
+        title, hint = row["title"], row["hint"]
+        if not title.strip() or not hint.strip() or len(hint) > 180:
+            errors.append(f"invalid goal: {title}")
+        goals.append(dict(title=title, hint=hint, when=condition(title, row["when"]),
+                          soon=condition(title, row.get("soon"), needed=False),
+                          answer=row.get("answer", "")))
     if not steps["route"] or steps["route"][0][0]:
         errors.append("route must start with an unconditional hint")
     for place in out:

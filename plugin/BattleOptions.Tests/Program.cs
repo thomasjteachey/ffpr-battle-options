@@ -37,8 +37,8 @@ static class Program
     {
         public static bool Load() => true;
         public static PortChecks Data { get; } = PortChecks.Parse("""
-            {"key_items":[{"id":1,"content":5}],"checks":[
-              {"slot":1,"name":"First","place_text":"Open area","needs":[],"reward_text":"Secret"},
+            {"worlds":[{"open":-1},{"open":22}],"key_items":[{"id":1,"content":5}],"checks":[
+              {"slot":1,"name":"First","place_text":"Open area","worlds":[1,2],"needs":[],"reward_text":"Secret"},
               {"slot":2,"name":"Second","place_text":"Locked area","needs":[1]},
               {"slot":3,"name":"Unknown","place_text":"Unknown area"}]}
             """);
@@ -66,6 +66,9 @@ static class Program
                 var rows = guide.Rows("", null, typeof(TestTrack));
                 Is(rows.Count == 3 && rows.Last().Reveal.Contains("First") && !rows.Last().Reveal.Contains("Secret"), "reachable only");
                 Is(!rows.Last().Hint.Contains("Open area") && rows.Last().Reveal.Contains("? First"), "unknown pickup");
+                Is(rows.Last().Hint.Contains("World 1") && !rows.Last().Hint.Contains("World 2"), "no closed world");
+                TestTrack.Data.Bit = n => n == 22;
+                Is(guide.Rows("", null, typeof(TestTrack)).Last().Hint.Contains("World 2"), "world opened");
                 TestTrack.Data.Give(1, 1);
                 TestTrack.Data.Holds = id => id == 5;
                 rows = guide.Rows("", null, typeof(TestTrack));
@@ -83,21 +86,26 @@ static class Program
                 string meta = Path.Combine(seeds, "a", guide.Metadata);
                 if (guide.Kind == "checks")
                 {
+                    Is(guide.CheckHints.Count == 62 && guide.CheckHints.Values.All(h => !string.IsNullOrWhiteSpace(h)), "check clue coverage");
+                    var example = guide.CheckHints.First();
                     File.WriteAllText(meta, JsonSerializer.Serialize(new { flags = guide.GateFlag }));
                     Directory.CreateDirectory(Path.Combine(root, "baseline"));
-                    File.WriteAllText(Path.Combine(root, "baseline", guide.Checks), """
-                        {"checks":[{"flag":1,"gate":1,"name":"Gated"},{"flag":2,"gate":0,"name":"Free",
+                    File.WriteAllText(Path.Combine(root, "baseline", guide.Checks), $$$"""
+                        {"checks":[{"flag":1,"gate":1,"name":"Gated"},{"flag":2,"gate":0,"name":"{{{example.Key}}}",
                         "places":[{"world":1,"x":12,"y":54,"when":[[1,20,0]]}]},{"flag":-1,"gate":0,"name":"Missing"}]}
                         """);
                     guide.Refresh(root);
                     var rows = guide.Rows(root, (_, _) => 0, null);
-                    Is(rows.Count == 3 && rows.Last().Reveal.Contains("Free") && rows.Last().Hint.Contains("Northwest"), "open, gated, unsupported");
+                    Is(rows.Count == 3 && rows.Last().Reveal.Contains(example.Key) && !rows.Last().Hint.Contains(example.Key) && rows.Last().Hint.Contains(example.Value) && rows.Last().Hint.Contains("Northwest"), "open, gated, unsupported");
                     rows = guide.Rows(root, (bank, i) => i == guide.RecruitBase + 1 || i == 2 ? 1 : 0, null);
                     Is(rows.Count == 3 && rows.Last().Reveal.Contains("Gated") && !rows.Last().Title.Contains("Gated"), "gate unlock and taken");
                     Is(guide.Rows(root, (_, i) => i == 20 ? 1 : 0, null).Count == 2, "moving location");
                 }
                 else
                 {
+                    File.WriteAllText(meta, JsonSerializer.Serialize(new { mode = "normal", flags = "e", effective_flags = "o t r" }));
+                    guide.Refresh(root);
+                    Is(guide.ShuffledRecruits && guide.RunTips().Select(t => t.Title).SequenceEqual(new[] { "Party roles", "Treasure hunt", "Finding recruits" }), "effective flags");
                     int revision = 0;
                     foreach (var mode in new[] { "normal", "katn", "dragonhunt", "ancientcave", "racecave", "speedcave", "late" })
                     {
@@ -105,6 +113,7 @@ static class Program
                         File.SetLastWriteTimeUtc(meta, DateTime.UtcNow.AddMinutes(++revision));
                         guide.Refresh(root);
                         Is(guide.Mode == mode && guide.Story == (mode is "normal" or "katn"), "mode " + mode);
+                        Is(!guide.RunTips().Any(), "no stale seed tips");
                         if (guide.Story) continue;
                         var rows = guide.Rows(root, (bank, i) => i == guide.HuntFlags[0] ? 1 : 0, null);
                         Is(rows.Count > 0 && (mode != "dragonhunt" || rows[0].Count == "1 / 8"), "mode-specific guidance");
@@ -138,6 +147,23 @@ static class Program
             Is(route.GetArrayLength() > 1 && route[0][0].GetString() == "", game + " has a starting hint");
             foreach (var step in route.EnumerateArray())
                 Is(!string.IsNullOrWhiteSpace(step[1].GetString()), game + " route hint");
+            var goals = data.GetProperty("goals").EnumerateArray().ToList();
+            Is(goals.Count > 0, game + " completion goals");
+            foreach (var goal in goals)
+            {
+                string hint = goal.GetProperty("hint").GetString();
+                Is(!string.IsNullOrWhiteSpace(hint) && hint != goal.GetProperty("answer").GetString(), game + " separate answer");
+                Is(!string.IsNullOrWhiteSpace(goal.GetProperty("when").GetString()), game + " gated advice");
+            }
+            if (game == "ff5")
+                for (int i = 220; i <= 227; ++i)
+                    Is(goals.Count(g => g.GetProperty("when").GetString().EndsWith("!S1:" + i)) == 1, "individual piano " + i);
+            if (game == "ff4")
+            {
+                var trips = data.GetProperty("side").EnumerateArray().Select(t => t[0].GetString()).ToList();
+                Is(trips.Contains("S1:87&!S1:75") && trips.Contains("S1:64&S1:87&!S1:91"), "victory flags for optional summons");
+            }
+            Is(goals.Any(g => g.GetProperty("title").GetString() == "River dance") == (game == "ff6"), "edition-specific deadlines");
             foreach (var e in data.GetProperty("events").EnumerateArray())
             {
                 string hint = e.GetProperty("hint").GetString();

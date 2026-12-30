@@ -19,6 +19,7 @@ namespace BattleOptions
         public int RecruitBase { get; set; }
         public int RecruitCount { get; set; }
         public int CheckBank { get; set; }
+        public Dictionary<string, string> CheckHints { get; set; }
         public int HuntBank { get; set; }
         public int[] HuntFlags { get; set; }
 
@@ -40,6 +41,7 @@ namespace BattleOptions
         (string Path, DateTime State, DateTime Metadata) read;
         string mode, flags;
         internal string Mode => mode;
+        internal bool ShuffledRecruits => Kind == "shuffle" && flags != null && Has("r");
         internal bool ShortRun => mode == "katn";
         internal bool Story => Kind == "shuffle" && (mode == "normal" || mode == "katn");
 
@@ -81,7 +83,26 @@ namespace BattleOptions
             }
         }
 
+        internal IEnumerable<Row> RunTips()
+        {
+            if (Kind != "shuffle" || mode == null) yield break;
+            if (Has("o")) yield return new Row("Party roles", "Check each recruit's commands. Put a reliable source of healing in every group before splitting up.");
+            if (Has("t")) yield return new Row("Treasure hunt", "Check shops as well as chests. Compare drops and arena offers before selling your last copy of anything.");
+            if (Has("e")) yield return new Row("Spell lists", "Read the spells and growth bonuses on each stone you find. Swap them between eligible party members as skills are learned.");
+            if (Has("i") || Has("q")) yield return new Row("Equipment", "Check who can wear each piece and inspect elemental effects before relying on automatic equipment.");
+            if (Has("g")) yield return new Row("Terrain", "Try the dance command on different terrain. Check its effects before relying on a familiar routine.");
+            if (ShuffledRecruits) yield return new Row("Finding recruits", "Check each recruitment spot even if a familiar face is already in the party. Try the snowy mines, the mansion and the gaps in the mountains when you can fly.");
+            if (Has("madworld")) yield return new Row("Uneven difficulty", "Check every shop and save before exploring unfamiliar terrain. Nearby fights may vary widely in strength.");
+        }
+
         internal List<Row> Rows(string root, Func<int, int, int> flag, Type track)
+        {
+            var rows = RouteRows(root, flag, track);
+            rows.AddRange(RunTips());
+            return rows;
+        }
+
+        List<Row> RouteRows(string root, Func<int, int, int> flag, Type track)
         {
             if (Kind == "port") return PortRows(track);
             if (mode == null) return new List<Row> { new Row("Seed guide", "Start or load a seed to see guidance for this run.") };
@@ -92,6 +113,7 @@ namespace BattleOptions
                 return new List<Row> {
                     new Row("Hunt progress", "Explore by air and search side rooms in dungeons. Wins count wherever you find the target.",
                         $"{won} / {HuntFlags.Length}"),
+                    new Row("Hunting route", "Sweep the snowy ridge, rainy mountain and theater. Check the buried castle, the split-party cave and the narrow tower. Search both side paths in the tall southern structure."),
                     new Row("Before the last fight", "The last target ends the run. Finish your other goals before taking it on.")
                 };
             }
@@ -151,8 +173,9 @@ namespace BattleOptions
                     if (places.GetArrayLength() > 0 && spots.Count == 0) continue;
                 }
                 string hint = spots.Count == 0 ? "Check the Track menu for this location." : string.Join("\n", spots.Distinct());
-                open.Add(new Row($"Check {open.Count + 1}", hint, spots.FirstOrDefault() ?? "Open",
-                    check.GetProperty("name").GetString() + "\n" + hint));
+                string name = check.GetProperty("name").GetString();
+                if (name != null && CheckHints.TryGetValue(name, out string clue)) hint += "\n" + clue;
+                open.Add(new Row($"Check {open.Count + 1}", hint, spots.FirstOrDefault() ?? "Open", name + "\n" + hint));
             }
             var rows = new List<Row> {
                 new Row("Next step", open.Count > 0 ? "Choose an open check below. Turn on map markers under Track > Checks to find the destinations. Check Objectives for this seed's goals."
@@ -179,7 +202,9 @@ namespace BattleOptions
             var taken = type.GetMethod("Taken");
             var wayTo = type.GetMethod("WayTo");
             var placeText = type.GetMethod("PlaceText");
-            var groups = new Dictionary<string, List<string>>();
+            var groups = new Dictionary<(string Place, string Worlds), List<string>>();
+            var worlds = ((IEnumerable)type.GetField("Worlds").GetValue(data)).Cast<object>().ToArray();
+            var isOpen = type.GetMethod("IsOpen");
             foreach (object check in (IEnumerable)type.GetField("Checks").GetValue(data))
             {
                 var args = new[] { check };
@@ -189,18 +214,23 @@ namespace BattleOptions
                 if (way.GetType().GetField("Reach").GetValue(way).ToString() != "Open") continue;
                 string place = (string)placeText.Invoke(data, args);
                 if (string.IsNullOrWhiteSpace(place)) place = "Elsewhere";
-                if (!groups.TryGetValue(place, out var checks)) groups[place] = checks = new List<string>();
+                var reachable = ((int[])check.GetType().GetField("Worlds").GetValue(check))
+                    .Where(n => n > 0 && n <= worlds.Length && isOpen.Invoke(data, new[] { worlds[n - 1] }) is true);
+                string where = string.Join(" or ", reachable.Distinct().Select(n => $"World {n}"));
+                var key = (place, where);
+                if (!groups.TryGetValue(key, out var checks)) groups[key] = checks = new List<string>();
                 checks.Add((status == null ? "? " : "") + Field(check, "Name"));
             }
-            foreach (var (place, checks) in groups)
+            foreach (var ((place, where), checks) in groups)
             {
-                string hint = "The seed's rules put this destination in reach. Confirm to see the place and checks without the rewards.";
+                string hint = (where.Length > 0 ? $"Reachable in {where}. " : "In reach. ") +
+                    "Confirm to see the place and checks without the rewards.";
                 if (checks.Any(c => c.StartsWith("? "))) hint += " A question mark means the save cannot confirm a pickup.";
                 rows.Add(new Row($"Destination {rows.Count + 1}", hint, $"{checks.Count} in reach", place + "\n" + string.Join("\n", checks)));
             }
-            rows.Insert(0, new Row("Next step", rows.Count > 0 ? "Choose a reachable destination below. Recheck the list after each new key item. Track shows which locks it opens."
+            rows.Insert(0, new Row("Next step", rows.Count > 0 ? "Check nearby shops, pots and chests before tackling reachable fights. Recheck Track after each key item. Use the warp item to regroup and revisit earlier areas."
                 : "Check Track for locks, hints and places with unknown requirements. Review the goal for your seed."));
-            rows.Insert(1, new Row("Run progress", summary));
+            rows.Insert(1, new Row("Run progress", summary + "\nCheck this seed's goal in Track. The same place can have different checks in different worlds."));
             return rows;
         }
     }

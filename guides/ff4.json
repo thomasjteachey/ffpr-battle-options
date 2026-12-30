@@ -31,12 +31,12 @@
     "S1:69": "Explore the invisible paths and side stairs. Save before continuing past the last rest area."
   },
   "side": {
-    "S1:33&!S1:72": "Search the treasury of the first desert castle. Take the unusual collectible to the tiny cave accessible by shallows once you can carry the hovercraft.",
+    "S1:57&!S1:72": "Search the treasury beneath the underground town beyond the damaging floors. Take the unusual collectible to the tiny cave accessible by shallows once you can carry the hovercraft.",
     "S1:57&!S1:87": "Float across the damaging floor in the cave west of the underground castle. Check the lower levels of the settlement beyond.",
     "S1:57&!S1:76": "Explore the cave in the northwest of the underground map. Cast Float again on each floor and check the walls.",
-    "S1:65&!S1:71": "Return to the basement of the eastern tower in your home castle.",
-    "S1:65&!S1:85": "Explore the cave inside the ring of mountains away from the central palace.",
-    "S1:65&S1:72&!S1:74": "Revisit the smith in the southeast below ground. Ask about the old sword and check back after travelling."
+    "S1:87&!S1:75": "Return to the basement of the eastern tower in your home castle.",
+    "S1:64&S1:87&!S1:91": "Explore the cave inside the ring of mountains away from the central palace.",
+    "S1:72&!S1:74": "Revisit the smith in the southeast below ground. Ask about the old sword and check back after travelling."
   },
   "hints": {
     "mist-general": "At the oasis, target the leader of the group first. Avoid attacks that hit everyone.",
@@ -52,5 +52,42 @@
     "45": "Tower below ground",
     "38": "Tower by the coast",
     "60": "Inside the giant"
-  }
+  },
+  "goals": [
+    {
+      "when": "S1:19",
+      "title": "Rare drops",
+      "hint": "Look for summon items near the mountain pass and later by the town of mages. Use each drop from the inventory to learn it.",
+      "answer": "Try Goblins near Mount Hobs and Cockatrices near Mysidia."
+    },
+    {
+      "when": "S1:39",
+      "title": "More rare drops",
+      "hint": "Revisit the cave that restricted your equipment. For the fourth drop, try floating enemies in the tower or on the distant surface later. Use both items.",
+      "answer": "Hunt Mind Flayers in the Magnetic Cavern. For Bomb, try Balloons in the Tower of Babel or the lunar surface near Hummingway Abode."
+    },
+    {
+      "when": "S1:57&!S1:78&!S1:65",
+      "title": "Cottage errand",
+      "hint": "Return to the cottage with the borrowed utensil. Check with everyone there before taking it back to the castle.",
+      "answer": "Use the Frying Pan on Yang for Sylph. Return the pan to his wife in Fabul for the Knife."
+    },
+    {
+      "when": "S1:69&!(S1:80&S1:81&S1:82&S1:83&S1:84)",
+      "title": "Five trials",
+      "hint": "Search the deep passages for five guarded objects. Walk across gaps that line up with paths, test the walls and revisit earlier stairs.",
+      "answer": "Find Murasame, Holy Lance, Masamune, Ragnarok and the pair of Ribbons."
+    },
+    {
+      "when": "S1:69&!item:288",
+      "title": "Rare trade",
+      "hint": "Try a Siren in the small room with one chest on the fifth basement floor. Bring the rare tail back to the collector by the shallows.",
+      "answer": "Hunt Flan Princesses on Lunar Subterrane B5. Trade a Pink Tail in Adamant Grotto."
+    },
+    {
+      "when": "S1:68",
+      "title": "Completion targets",
+      "hint": "Reach level 70 with the full party. Aim for 1,000 enemies defeated and 500,000 gil earned. Visit the small woodland clearings and check hidden items."
+    }
+  ]
 }
