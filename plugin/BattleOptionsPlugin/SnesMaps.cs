@@ -462,6 +462,9 @@ namespace BattleOptions
             foreach (var camera in Camera.allCameras)
             {
                 if (camera == null || camera.clearFlags != CameraClearFlags.SolidColor) continue;
+                // (a camera that draws every layer isn't the map's: the battle's effect cameras clear to black too, and
+                // their four pictures are added over the battle: a pale haze on the Lete River, 2026-12-30)
+                if (camera.cullingMask == ~0) continue;
                 int id = camera.GetInstanceID();
                 // (a colour the game has set since is the camera's own now)
                 var own = recoloured.TryGetValue(id, out var was) && camera.backgroundColor == was.Set ? was.Own : camera.backgroundColor;
