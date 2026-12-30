@@ -43,8 +43,10 @@ namespace BattleOptions
         static readonly Rate gil = new("Gil Gain", "Scale the gil earned in battle. Treasure and sales stay the same.", true);
 
         internal const int FirstType = 7140;
-        internal static readonly Rate[] Rows = { partyHp, partyMp, partyDamage, partySpeed,
-            enemyHp, enemyMp, enemyDamage, enemySpeed, exp, points, gil };
+        // one array for each submenu of the Multipliers page
+        internal static readonly Rate[] Party = [partyHp, partyMp, partyDamage, partySpeed],
+            Enemies = [enemyHp, enemyMp, enemyDamage, enemySpeed], BattleRewards = [exp, points, gil];
+        internal static readonly Rate[] Rows = [.. Party, .. Enemies, .. BattleRewards];
         internal static Rate Row(int type) => (uint)(type - FirstType) < Rows.Length ? Rows[type - FirstType] : null;
 
         public override void Bind()
