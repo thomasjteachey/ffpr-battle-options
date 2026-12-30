@@ -1,5 +1,8 @@
 using System;
 using System.Text.Json;
+using System.IO;
+using System.Linq;
+using PrKit.Events;
 using System.Collections.Generic;
 using BattleOptions;
 using PrKit;
@@ -17,6 +20,7 @@ static class Program
 
     static int Main()
     {
+        Check("Seed guides follow active checks without leaking prizes", SeedGuides);
         Check("Guide covers every game and keeps full answers separate from hints", Guide);
         Check("Multipliers preserve normal values, zero rewards and safe limits", Rates);
         Check("Battle HP and MP round-trip, including KO and spent MP", Pools);
@@ -27,6 +31,92 @@ static class Program
         Check("Held Confirm waits for real time at every battle speed", ConfirmDelay);
         Console.WriteLine(failed == 0 ? "all passed" : $"{failed} failed");
         return failed;
+    }
+
+    static class TestTrack
+    {
+        public static bool Load() => true;
+        public static PortChecks Data { get; } = PortChecks.Parse("""
+            {"key_items":[{"id":1,"content":5}],"checks":[
+              {"slot":1,"name":"First","place_text":"Open area","needs":[],"reward_text":"Secret"},
+              {"slot":2,"name":"Second","place_text":"Locked area","needs":[1]},
+              {"slot":3,"name":"Unknown","place_text":"Unknown area"}]}
+            """);
+        public static List<TrackRow> ProgressRows() => new() { new TrackRow { Label = "Count", Value = "1" } };
+    }
+
+    static void SeedGuides()
+    {
+        var asm = typeof(Program).Assembly;
+        using var tags = JsonDocument.Parse(asm.GetManifestResourceStream("StoryTags"));
+        foreach (var game in tags.RootElement.EnumerateObject())
+        foreach (var mod in game.Value.EnumerateObject())
+            Is(asm.GetManifestResourceInfo("Guide." + mod.Value.GetString()) != null, "story guide " + mod.Name);
+        using var profiles = JsonDocument.Parse(asm.GetManifestResourceStream("BattleOptions.SeedGuides.json"));
+        var kinds = new HashSet<string>();
+        foreach (var game in profiles.RootElement.EnumerateObject())
+        foreach (var mod in game.Value.EnumerateObject())
+        {
+            var guide = SeedGuide.Find(game.Name, new() { mod.Name });
+            Is(guide != null && kinds.Add(guide.Kind), "guide for " + mod.Name);
+            Is(SeedGuide.Find(game.Name, new() { mod.Name, "other" }) == null, "mixed mods");
+            Is(SeedGuide.Find("ff1", new() { mod.Name }) == null, "wrong game");
+            if (guide.Kind == "port")
+            {
+                var rows = guide.Rows("", null, typeof(TestTrack));
+                Is(rows.Count == 3 && rows.Last().Reveal.Contains("First") && !rows.Last().Reveal.Contains("Secret"), "reachable only");
+                Is(!rows.Last().Hint.Contains("Open area") && rows.Last().Reveal.Contains("? First"), "unknown pickup");
+                TestTrack.Data.Give(1, 1);
+                TestTrack.Data.Holds = id => id == 5;
+                rows = guide.Rows("", null, typeof(TestTrack));
+                Is(rows.Count == 3 && rows.Last().Reveal.Contains("Second"), "use current save");
+                continue;
+            }
+            var dir = Directory.CreateTempSubdirectory();
+            try
+            {
+                string root = dir.FullName, seeds = Path.Combine(root, "seeds");
+                Directory.CreateDirectory(Path.Combine(seeds, "a"));
+                File.WriteAllText(Path.Combine(seeds, "state.json"), """{"active":"a"}""");
+                guide.Refresh(root);
+                Is(!guide.Story && guide.Mode == null, "no seed metadata");
+                string meta = Path.Combine(seeds, "a", guide.Metadata);
+                if (guide.Kind == "checks")
+                {
+                    File.WriteAllText(meta, JsonSerializer.Serialize(new { flags = guide.GateFlag }));
+                    Directory.CreateDirectory(Path.Combine(root, "baseline"));
+                    File.WriteAllText(Path.Combine(root, "baseline", guide.Checks), """
+                        {"checks":[{"flag":1,"gate":1,"name":"Gated"},{"flag":2,"gate":0,"name":"Free",
+                        "places":[{"world":1,"x":12,"y":54,"when":[[1,20,0]]}]},{"flag":-1,"gate":0,"name":"Missing"}]}
+                        """);
+                    guide.Refresh(root);
+                    var rows = guide.Rows(root, (_, _) => 0, null);
+                    Is(rows.Count == 3 && rows.Last().Reveal.Contains("Free") && rows.Last().Hint.Contains("Northwest"), "open, gated, unsupported");
+                    rows = guide.Rows(root, (bank, i) => i == guide.RecruitBase + 1 || i == 2 ? 1 : 0, null);
+                    Is(rows.Count == 3 && rows.Last().Reveal.Contains("Gated") && !rows.Last().Title.Contains("Gated"), "gate unlock and taken");
+                    Is(guide.Rows(root, (_, i) => i == 20 ? 1 : 0, null).Count == 2, "moving location");
+                }
+                else
+                {
+                    int revision = 0;
+                    foreach (var mode in new[] { "normal", "katn", "dragonhunt", "ancientcave", "racecave", "speedcave", "late" })
+                    {
+                        File.WriteAllText(meta, JsonSerializer.Serialize(new { mode, flags = "" }));
+                        File.SetLastWriteTimeUtc(meta, DateTime.UtcNow.AddMinutes(++revision));
+                        guide.Refresh(root);
+                        Is(guide.Mode == mode && guide.Story == (mode is "normal" or "katn"), "mode " + mode);
+                        if (guide.Story) continue;
+                        var rows = guide.Rows(root, (bank, i) => i == guide.HuntFlags[0] ? 1 : 0, null);
+                        Is(rows.Count > 0 && (mode != "dragonhunt" || rows[0].Count == "1 / 8"), "mode-specific guidance");
+                    }
+                }
+                File.Delete(Path.Combine(seeds, "state.json"));
+                guide.Refresh(root);
+                Is(guide.Mode == null, "unloaded seed");
+            }
+            finally { dir.Delete(true); }
+        }
+        Is(kinds.SetEquals(new[] { "checks", "port", "shuffle" }), "all seed types");
     }
 
     static void Guide()

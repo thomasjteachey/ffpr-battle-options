@@ -291,7 +291,7 @@ namespace BattleOptions
             }
             fingerAnchor = Box(window, "Hand", Vector2.zero, Vector2.zero);
             title.text = Words.MissablesTitle;
-            totals.text = $"Missables   Found {Missables.Found}   Missed {Missables.Missed}";
+            totals.text = Missables.Header;
             Draw();
             return true;
         }

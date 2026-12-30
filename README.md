@@ -283,7 +283,7 @@ Remove the mod by deleting `BepInEx/plugins/BattleOptions`.
 ### Guide
 
 Turn on **Guide** under **Exploration** and press **Shortcut** on the main menu. If you already used Missables, your setting carries over.
-FF I through VI and T-Edition each use your current save. Nothing is written to it.
+The guide reads your current save. It works in FF I through VI and selects a matching profile for supported mods. It never writes to your save.
 
 - **Next step** gives one route hint based on story flags. **Optional paths** suggests detours as they become relevant.
 - **Missable** marks limited opportunities. Gold rows and a field notice warn when a deadline is close. Grey rows are already out of reach. FF I has no permanent missables.
@@ -296,7 +296,14 @@ Use Up and Down to select a row and Left and Right to page. The guide keeps name
 [Guides](guides) contains the route and short hints. [Missables](missables) contains the opening and closing conditions, full answers and evidence.
 Run `python tools/missables.py all build` with extracted game files to validate and embed them alongside pickup locations, encounter tables and visit flags.
 [T-Edition](missables/ted.json) uses the FF VI route with its own [hints](guides/ted.json) and tracks the seven World of Balance pub jobs and the banquet Ribbon. It keeps its own New Game+.
-The Guide and New Game+ stay hidden in Worlds Collide, Beyond Chaos and Career Day.
+
+For a randomized run, the Guide adapts to the active mod. New Game+ stays hidden in these three randomizers.
+
+- **Worlds Collide** shows completed checks, recruit progress and approximate map regions for open checks. Character gates and moving map markers follow the run. Confirm reveals the check name.
+- **Career Day** uses the active port's Track data. It groups reachable checks by destination and marks uncertain pickups on older saves with a question mark. Confirm reveals the location and check names. Randomized rewards stay hidden.
+- **Beyond Chaos** uses story hints and missable treasure flags in normal and short story runs. Shuffled contents, enemy locations and event rewards stay hidden. Cave runs and alternate starts get mode-specific advice. Dragon Hunt counts victories.
+
+Randomizer guidance does not assume every original deadline still applies. Mixed or unknown save tags leave the Guide off.
 
 ### New Game+
 
