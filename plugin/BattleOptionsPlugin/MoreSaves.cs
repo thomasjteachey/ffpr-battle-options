@@ -34,7 +34,7 @@ namespace BattleOptions
     // with one save list per seed). Steam Cloud syncs only the save folder itself, at most 100 files for all mods together:
     // 82 more there would stop it syncing the player's normal saves. So these files stay on the machine that made them.
     //
-    // Off hides them and leaves their files alone.
+    // Always on, with no Config row (the user, 2026-12-30).
     sealed class MoreSaves : Feature
     {
         const int GameFiles = 20, Added = 80;
@@ -43,7 +43,7 @@ namespace BattleOptions
         const string AddedFolder = "Extra Files";
         static readonly Regex SlotName = new Regex(@"^slot(\d+)\.sav$", RegexOptions.Compiled);
 
-        internal static bool On => hooked && Settings.MoreSaves?.Value != false;
+        internal static bool On => hooked;   // false only when a hook is missing or the slots could not be added
         internal static int FileCount => On ? GameFiles + Added : GameFiles;
         // the number the player sees, from the slot's id, and back
         internal static int FileNumber(int slot) => slot >= FirstAdded && slot <= LastAdded ? slot - FirstAdded + GameFiles + 1 : slot;
@@ -144,13 +144,8 @@ namespace BattleOptions
             catch (Exception e) { Hooks.WarnOnce("more saves page", e); }
             var slots = SaveSlotManager.instance?.SaveSlotDataList;
             if (slots == null || slots.Count < GameFiles) return;
-            bool has = slots[slots.Count - 1]?.Id >= FirstAdded;
-            if (has == On) return;
-            try
-            {
-                if (On) Add(slots);
-                else Remove(slots);
-            }
+            if (slots[slots.Count - 1]?.Id >= FirstAdded) return;
+            try { Add(slots); }
             catch (Exception e)
             {
                 hooked = false;
@@ -193,14 +188,6 @@ namespace BattleOptions
                     if (slots[i]?.Id == data.Id) { slots[i] = data; return; }
                 slots.Add(data);
             }
-        }
-
-        static void Remove(Il2CppSystem.Collections.Generic.List<SaveSlotData> slots)
-        {
-            generation++;
-            reading.Clear();
-            older[0] = older[1] = null;
-            for (int i = slots.Count - 1; i >= 0; i--) if (slots[i]?.Id >= FirstAdded) slots.RemoveAt(i);
         }
 
         // --- saving --------------------------------------------------------------------------------------------------
@@ -594,10 +581,8 @@ namespace BattleOptions
                     title.SetCommand(Last.Defaine.TitleCommandId.LoadGame, TitleWindowController.State.Select, false, true);
                     return "title: Load Game chosen";
                 }
-                if (args.Length == 1 && args[0] is "on" or "off")
-                    Settings.MoreSaves.Value = args[0] == "on";
                 return Describe();
-            }, "moresaves [on|off | save <slot> | title]: the added files, the autosaves and the open list");
+            }, "moresaves [save <slot> | title]: the added files, the autosaves and the open list");
         }
 
         static string Describe()
