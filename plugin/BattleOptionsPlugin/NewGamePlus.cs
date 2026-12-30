@@ -94,9 +94,9 @@ namespace BattleOptions
                     level = Math.Max(level, Level(c));
                 double hours = slot.PlayTime / 3600;
                 string time = hours > 0 ? $"{(int)hours}:{(int)(hours * 60) % 60:00}" : "";
-                return string.Join("  ", new[] { $"File {slot.Id}", Game.Current == PrGame.FF2 || level <= 0 ? "" : $"Lv {level}", time }.Where(t => t.Length > 0));
+                return string.Join("  ", new[] { $"File {MoreSaves.FileNumber(slot.Id)}", Game.Current == PrGame.FF2 || level <= 0 ? "" : $"Lv {level}", time }.Where(t => t.Length > 0));
             }
-            catch (Exception e) { Hooks.WarnOnce("new game+ file", e); return $"File {slot.Id}"; }
+            catch (Exception e) { Hooks.WarnOnce("new game+ file", e); return $"File {MoreSaves.FileNumber(slot.Id)}"; }
         }
 
         // --- starting ------------------------------------------------------------------------------------------------
@@ -428,10 +428,12 @@ namespace BattleOptions
         {
             var named = new HashSet<int> { now };
             var slots = SaveSlotManager.Instance()?.SaveSlotDataList;
-            if (slots == null) return;
-            foreach (var slot in slots)
+            if (slots == null || !MoreSaves.AllListed) return;
+            foreach (var slot in slots) Name(slot);
+            foreach (var slot in MoreSaves.OlderAutosaves) Name(slot);
+            void Name(SaveSlotData slot)
             {
-                if (slot == null || string.IsNullOrEmpty(slot.DataStorage)) continue;
+                if (slot == null || string.IsNullOrEmpty(slot.DataStorage)) return;
                 var variables = JsonNode.Parse(slot.DataStorage)["global"]?.AsArray();
                 if (variables != null && variables.Count > PackVariable) named.Add((int)variables[PackVariable]);
             }

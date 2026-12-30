@@ -22,7 +22,7 @@ namespace BattleOptions
         internal static ConfigEntry<PrKit.FlashLimiter.Level> Flashes;
         internal static ConfigEntry<float> AutoSpeed;
         internal static ConfigEntry<float> BattleSpeed, EncounterFrequency;
-        internal static ConfigEntry<bool> CombatLog, BattleSummary, TagIn, SaveActions;
+        internal static ConfigEntry<bool> CombatLog, BattleSummary, TagIn, SaveActions, MoreSaves;
         internal static ConfigEntry<int> TypewriterSpeed;
         internal static ConfigEntry<bool> WindowColor;
         internal static ConfigEntry<int> WindowRed, WindowGreen, WindowBlue;
@@ -65,6 +65,8 @@ namespace BattleOptions
                     "Wherever the story lets you change the party, a battle command under Defend that trades the character whose turn it is for one who isn't in the party. Config menu: Tag In.");
             SaveActions = cfg.Bind("Settings", "SaveActions", true,
                 "On the Save screen, Copy Save (Left) and Delete Save (Right) for the highlighted file. Config menu: Save File Actions.");
+            MoreSaves = cfg.Bind("Settings", "MoreSaves", true,
+                "100 save files instead of 20, and the last three autosaves instead of one. Off hides the added ones and keeps their files. Config menu: More Save Files.");
             EncounterFrequency = cfg.Bind("Settings", "EncounterFrequency", 1f,
                 "Random encounter pacing: 0, 0.25, 0.5, 1, 2, 4 or 10. Use -1 for a battle on every eligible step.");
             EnemyHp = cfg.Bind("Settings", "EnemyHp", false,
@@ -289,6 +291,8 @@ namespace BattleOptions
         internal const string CombatLogHelp = "Record actions, targets, damage, healing, MP costs and status changes. In battle, choose it on the Row page of the commands.";
         internal const string SaveActionsName = "Save File Actions";
         internal const string SaveActionsHelp = "On the Save screen, copy the highlighted file with Left or delete it with Right. Both ask first.";
+        internal const string MoreSavesName = "More Save Files";
+        internal const string MoreSavesHelp = "100 save files instead of 20, and the last three autosaves instead of one. Off hides the added files and keeps them.";
         internal const string EncounterFrequencyName = "Encounter Frequency";
         internal const string EncounterFrequencyHelp = "Adjust random battles. Every Step starts a battle on each eligible step. Event battles are unaffected.";
         internal const float EncounterEveryStep = -1f;
@@ -332,6 +336,9 @@ namespace BattleOptions
         // the page's submenus; each one's help line is the names of its rows (ConfigMenu.GroupHelp)
         internal const string BattleGroupName = "Battle", EnemyGroupName = "Enemy Info", ExplorationGroupName = "Exploration",
             GraphicsGroupName = "Graphics", MenusGroupName = "Menus and Text";
+        internal const string MultipliersGroupName = "Multipliers", PartyRatesGroupName = "Party", EnemyRatesGroupName = "Enemies",
+            RewardRatesGroupName = "Rewards", PaceRatesGroupName = "Speed and Encounters",
+            MultipliersGroupHelp = "Party and enemy stats, battle rewards, battle speed and random encounters.";
         internal static string SnesPartyHelp => GameFeatures.HasNesArt
             ? "Use the installed pack's party battle sprites, field character sprites and portraits where available."
             : $"Show original {GameFeatures.ArtSystem} party sprites in battle and on the field, plus portraits where available.";
