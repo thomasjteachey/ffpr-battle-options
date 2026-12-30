@@ -115,7 +115,7 @@ namespace BattleOptions
                 "Config menu: Smooth Walking.");
             AlwaysWalk = cfg.Bind("Settings", "AlwaysWalk", false,
                 "Characters on the field keep stepping while they stand still, at the same steady pace as while they move: the party, its followers and everyone else, as in the early Dragon Quest games. " +
-                "Stepping pauses during dialogue and choices. Poses and other animations in scenes play as they are. Config menu: Always Walk Animation.");
+                "Stepping pauses throughout events, dialogue and choices. Poses and other animations in scenes play as they are. Config menu: Always Walk Animation.");
             Missables = cfg.Bind("Settings", "Missables", false,
                 "Guide on the main menu (Shortcut) with spoiler-free route hints, exploration progress and missable warnings.");
             NewGamePlus = cfg.Bind("Settings", "NewGamePlus", true,
@@ -249,7 +249,7 @@ namespace BattleOptions
         internal const string SmoothWalkingName = "Smooth Walking";
         internal const string SmoothWalkingHelp = "The party moves evenly on the field, without stutter. Off uses the game's own movement, or another mod's.";
         internal const string AlwaysWalkName = "Always Walk Animation";
-        internal const string AlwaysWalkHelp = "Everyone steps at one steady pace, even at rest. Stepping pauses for dialogue and choices.";
+        internal const string AlwaysWalkHelp = "Everyone steps at one steady pace, even at rest. Stepping pauses for events, dialogue and choices.";
         internal const string PartyFollowersName = "Party Followers";
         internal const string PartyFollowersHelp = "The rest of the party walks behind the leader on the field. They step back inside the leader for dialogue and events.";
         internal const string MissablesName = "Guide";
