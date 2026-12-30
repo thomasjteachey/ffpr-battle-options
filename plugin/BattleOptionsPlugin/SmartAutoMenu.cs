@@ -13,6 +13,7 @@ namespace BattleOptions
     sealed partial class SmartAuto
     {
         internal const int WhoType = 7200, Members = 5;   // the member rows: WhoType + place in the party (FF IV has five)
+        internal const int SwitchType = 7209;             // above them: Smart Auto-Battle itself, On or Off
         internal const int RuleType = 7210;               // the rules: RuleType + place in RuleRows
 
         internal sealed class RuleRow
@@ -124,7 +125,7 @@ namespace BattleOptions
             if (!rules.Any) return Words.SmartNobodyHelp;
             var set = RuleRows.Where(r => r.Get(rules) > 0)
                 .Select(r => r.Choices == OffOn ? r.Name : $"{r.Name} {Choice(r, r.Get(rules))}");
-            return string.Join(", ", set) + ".";
+            return (Settings.SmartAuto.Value ? "" : Words.SmartNotUsed) + string.Join(", ", set) + ".";
         }
 
         internal static int Chosen(RuleRow row) => Member(Who) is { } member ? row.Get(Rules(member)) : 0;

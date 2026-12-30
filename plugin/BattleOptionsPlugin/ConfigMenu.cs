@@ -51,7 +51,6 @@ namespace BattleOptions
         internal const int SmoothWalkingType = 7135;
         internal const int AlwaysWalkType = 7136;
         internal const int TagInType = 7137;
-        internal const int MoreSavesType = 7139;
         // the Extra Options page's submenus (Groups): a row that opens one, GroupType + its Group
         internal const int GroupType = 7180;
         internal const int MissablesType = 7133;
@@ -162,7 +161,6 @@ namespace BattleOptions
             (Group.Menus, WindowGreenType, () => null, Words.WindowGreenName, Words.WindowChannelHelp, () => true),
             (Group.Menus, WindowBlueType, () => null, Words.WindowBlueName, Words.WindowChannelHelp, () => true),
             (Group.Menus, TypewriterType, () => null, Words.TypewriterName, Words.TypewriterHelp, () => PrKit.Typewriter.Hooked),
-            (Group.Menus, MoreSavesType, () => Settings.MoreSaves, Words.MoreSavesName, Words.MoreSavesHelp, () => true),
             (Group.Menus, SaveActionsType, () => Settings.SaveActions, Words.SaveActionsName, Words.SaveActionsHelp, () => true),
             (Group.Menus, FreeRespecType, () => Settings.FreeRespec, Words.FreeRespecName, Words.FreeRespecHelp, () => BnwEspers),
         };
@@ -174,6 +172,7 @@ namespace BattleOptions
                 OurRows.Add((Array.IndexOf(Multipliers.Party, rate) >= 0 ? Group.PartyRates
                     : Array.IndexOf(Multipliers.Enemies, rate) >= 0 ? Group.EnemyRates : Group.RewardRates,
                     type++, () => null, rate.Name, rate.Help, () => rate.Entry != null && rate.Available));
+            OurRows.Add((Group.SmartAuto, SmartAuto.SwitchType, () => Settings.SmartAuto, Words.SmartSwitchName, Words.SmartSwitchHelp, () => SmartAuto.Offered));
             for (int i = 0; i < SmartAuto.RuleRows.Length; i++)
                 OurRows.Add((Group.SmartRules, SmartAuto.RuleType + i, () => null, SmartAuto.RuleRows[i].Name, SmartAuto.RuleRows[i].Help, () => SmartAuto.Offered));
         }
@@ -297,9 +296,10 @@ namespace BattleOptions
                     else if (SmartAuto.Offered)   // a row for each place in the party, all opening this page
                         for (int i = SmartAuto.Members - 1; i >= 0; i--) plan.Insert(before, (SmartAuto.WhoType + i, "SmartWho" + (i + 1), page, submenu));
                     else continue;
-                    Fill(group, submenu);
+                    if (group != Group.SmartAuto) Fill(group, submenu);
                     foreach (var r in OurRows)
                         if (r.Group == group && r.Offered()) plan.Add((r.Type, KeyOf(r.Type), submenu, null));
+                    if (group == Group.SmartAuto) Fill(group, submenu);   // its switch goes above the party
                     if (plan.Count == before + 1) plan.RemoveAt(before);   // nothing of it in this game
                     else page.Submenus.Add(submenu);
                 }

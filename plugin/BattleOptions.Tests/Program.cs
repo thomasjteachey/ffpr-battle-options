@@ -65,6 +65,7 @@ static class Program
             var guide = SeedGuide.Find(game.Name, new() { mod.Name });
             Is(guide != null && kinds.Add(guide.Kind), "guide for " + mod.Name);
             Is(SeedGuide.Find(game.Name, new() { mod.Name, "other" }) == null, "mixed mods");
+            Is(SeedGuide.RunsOwnEvents(game.Name, new() { "other", mod.Name }) == (guide.Kind == "port"), "own events");
             Is(SeedGuide.Find("ff1", new() { mod.Name }) == null, "wrong game");
             if (guide.Kind == "port")
             {

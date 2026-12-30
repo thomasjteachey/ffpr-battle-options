@@ -108,6 +108,7 @@ namespace BattleOptions
                 if (character == null) return true;
                 ours.Remove(who.Pointer);
                 promises.RemoveAll(p => p.Caster.Pointer == who.Pointer);
+                if (!Settings.SmartAuto.Value) return true;   // switched off: the game's own for everyone
                 var rules = Rules(character);
                 if (!rules.Any) return true;
                 if (Decide(rules, who, character) is { } act)

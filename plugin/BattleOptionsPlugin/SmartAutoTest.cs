@@ -17,10 +17,10 @@ namespace BattleOptions
     //   units                            every fighter: HP, MP or charges, statuses, their last command
     //   hp <unit> <hp|n%> [mp]           a fighter's HP and MP now (their most as well, when it is less)
     //   down <unit>                      knocked out
-    //   calm                             every enemy's strength to nothing, so the party stays as it was set up
+    //   calm                             every enemy weak and hard to kill, so the party stays as it was set up
     //   charges <unit> <level> <n>       FF I and III: a spell level's charges left
     //   cond <unit> <+|-ConditionType>   a status put on or taken off
-    //   learn <unit> <command> <ability>...   a command and spells
+    //   learn <unit> <command> <ability>...   a command and spells: before a battle, which works on copies of the characters
     //   bag <item id> <count>            that many of an item in the bag (0: none)
     //   last <unit> <command> <ability|0> <unit>   what the player chose for them last
     //   sees <unit>                      what the rules would pick from: the spells and items they can use now
@@ -37,7 +37,12 @@ namespace BattleOptions
             {
                 foreach (var enemy in Units(enemies: true))
                     if (enemy.BattleUnitDataInfo?.Parameter is { } weak)
-                        weak.BasePower = weak.BaseAttack = weak.BaseMagic = weak.BaseIntelligence = weak.BaseAccuracyCount = weak.BaseLevel = 1;
+                    {
+                        weak.BasePower = weak.BaseAttack = weak.BaseMagic = weak.BaseIntelligence = weak.BaseAccuracyCount = 1;
+                        weak.BaseFear = 255;   // FF I's enemies run from a stronger party
+                        weak.BaseMaxHp += 5000000;
+                        weak.CurrentHP = weak.ConfirmedMaxHp();
+                    }
                 return "smart auto: enemies calmed";
             }
             if (what == "bag" && a.Length > 3) return Hold(int.Parse(a[2]), int.Parse(a[3]));
@@ -50,7 +55,7 @@ namespace BattleOptions
             }
             if (what == "learn" && a.Length > 3 && PlaceOf(a[2]) is { } pupil) return Teach(pupil, a.Skip(3).Select(int.Parse).ToArray());
             if (what == "")
-                return $"smart auto: {(Offered ? "offered" : "NOT offered")}; " +
+                return $"smart auto: {(Offered ? "offered" : "NOT offered")}, {(Settings.SmartAuto.Value ? "on" : "off")}; " +
                        string.Join("; ", Party().Select((m, i) => $"p{i} {m.Name} ({NumberOf(m)}) '{Rules(m)}'")) + $"; {Log.Count} choices, {promises.Count} promised";
 
             var unit = a.Length > 2 ? UnitOf(a[2]) : null;
@@ -101,11 +106,31 @@ namespace BattleOptions
                     var ways = new List<Way>();
                     var rules = SmartSettings.Parse("items " + Rules(caster.ownedCharacterData));
                     var options = Options(rules, caster, caster.ownedCharacterData, ways);
-                    return $"{NameOf(caster)} can use {options.Count}: " + string.Join("; ", options.Select((o, i) => $"{NameOf(ways[i])}{(o.Item ? " (item)" : "")} cost {o.Cost}" +
+                    return $"{Spells(caster)}; {NameOf(caster)} can use {options.Count}: " + string.Join("; ", options.Select((o, i) => $"{NameOf(ways[i])}{(o.Item ? " (item)" : "")} cost {o.Cost}" +
                         $"{(o.One ? " one" : "")}{(o.All ? " all" : "")}{(o.Revives ? " revives" : "")}{(o.Heal + o.HealAll > 0 ? $" heals {o.Heal}/{o.HealAll}" : "")}" +
                         $"{(o.Cures.Count > 0 ? " cures " + string.Join(",", o.Cures) : "")}{(o.Power > 0 ? $" power {o.Power} element {string.Join(",", o.Elements)}" : "")}{(o.LowMp ? " low" : "")}"));
             }
             return "error: smartauto [set|log|clear|units|hp|down|calm|charges|cond|learn|bag|last|sees|weak]";
+        }
+
+        // every spell of each command: "u" it does something for the rules, "s" the game lets them choose it, "p" and play it
+        static string Spells(BattlePlayerData who)
+        {
+            var text = new List<string>();
+            foreach (var command in who.ownedCharacterData.CommandList)
+            {
+                if (command == null || command.ListType != (int)Last.Defaine.Master.CommandListType.Magic) continue;
+                var spells = new List<string>();
+                foreach (var ability in SpellsOf(who.ownedCharacterData, command))
+                {
+                    var way = new Way { Command = command, Ability = ability, Effect = EffectOf(ability) };
+                    bool chosen = BattleUtility.IsSelectableCommand(who.BattleUnitDataInfo.Parameter, ability, command);
+                    spells.Add($"{ability.Id}{(way.Effect.Useful ? "u" : "")}{(chosen ? "s" : "")}" +
+                               (BattleUtility.IsPlayAct(Make(who, way, new List<BattleUnitData> { who }, false, false), true) ? "p" : ""));
+                }
+                text.Add($"command {command.Id} level {command.CommandLv}{(Skipped(command) ? " skipped" : "")} [{string.Join(" ", spells)}]");
+            }
+            return text.Count == 0 ? "no magic commands" : string.Join(", ", text);
         }
 
         static BattleUnitData UnitOf(string name)
@@ -123,9 +148,10 @@ namespace BattleOptions
             if (!who.CommandList.ToArray().Any(c => c?.Id == ids[0])) client.AddCommand(who.Id, ids[0]);
             foreach (int id in ids.Skip(1))
             {
-                if (!who.OwnedAbilityList.ToArray().Any(o => o?.Ability?.Id == id)) client.AddAbility(who.Id, id);
 #if FF6_BUILD
-                foreach (var owned in who.OwnedAbilityList) if (owned?.Ability?.Id == id) owned.SkillLevel = 100;
+                PrKit.Ff6.StartSkills.Teach(PrKit.Ff6.StartSkills.Owned().FirstOrDefault(c => c.Id == who.Id), id);   // (it has a share learned for each)
+#else
+                if (!who.OwnedAbilityList.ToArray().Any(o => o?.Ability?.Id == id)) client.AddAbility(who.Id, id);
 #endif
             }
             return $"{who.Name}: commands [{string.Join(" ", who.CommandList.ToArray().Where(c => c != null).Select(c => c.Id))}], spells [{string.Join(" ", who.OwnedAbilityList.ToArray().Where(o => o?.Ability != null).Select(o => o.Ability.Id))}]";
@@ -162,6 +188,13 @@ namespace BattleOptions
                 var map = p.ConfirmedResistanceAttributeList();
                 if (map != null) foreach (var kv in map) elements.Add($"{kv.Key}={kv.Value}");
                 return text + " elements " + string.Join(",", elements);
+            }
+            var charges = p.TryCast<PlayerCharacterParameter>()?.CurrentMpCountList;
+            if (charges != null && Game.Current is PrGame.FF1 or PrGame.FF3)
+            {
+                var levels = new List<string>();
+                foreach (var kv in charges) levels.Add($"{kv.Key}={kv.Value}");
+                text += " charges " + string.Join(",", levels);
             }
             var acts = who.ownedCharacterData?.CommandHistoryData?.ActDataList;
             var last = new List<string>();

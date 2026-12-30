@@ -22,7 +22,7 @@ namespace BattleOptions
         internal static ConfigEntry<PrKit.FlashLimiter.Level> Flashes;
         internal static ConfigEntry<float> AutoSpeed;
         internal static ConfigEntry<float> BattleSpeed, EncounterFrequency;
-        internal static ConfigEntry<bool> CombatLog, BattleSummary, TagIn, SaveActions, MoreSaves;
+        internal static ConfigEntry<bool> CombatLog, BattleSummary, TagIn, SaveActions;
         internal static ConfigEntry<int> TypewriterSpeed;
         internal static ConfigEntry<bool> WindowColor;
         internal static ConfigEntry<int> WindowRed, WindowGreen, WindowBlue;
@@ -31,6 +31,7 @@ namespace BattleOptions
         internal static ConfigEntry<bool> PartyFollowers;
         internal static ConfigEntry<bool> SmoothWalking;
         internal static ConfigEntry<bool> AlwaysWalk;
+        internal static ConfigEntry<bool> SmartAuto;
         internal static ConfigEntry<bool> Missables, NewGamePlus;
         internal static ConfigEntry<float> CrtScanlines, CrtMask, CrtSharpness, CrtBrightness, CrtLines;
         internal static ConfigEntry<int> CrtMenuPixels;
@@ -58,6 +59,8 @@ namespace BattleOptions
             }
             CombatLog = cfg.Bind("Settings", "CombatLog", false,
                 "Record actions, targets, damage, healing, MP costs and status changes. In battle, choose Combat Log on the Row page of the commands.");
+            SmartAuto = cfg.Bind("Settings", "SmartAutoBattle", true,
+                "Characters follow the rules set for them under [SmartAuto] in auto-battle. Off: the game's own auto-battle for everyone; the rules are kept. With no rules set, on and off are the same.");
             BattleSummary = cfg.Bind("Settings", "BattleSummary", false,
                 "With the victory screen, a window with one line per party member: damage dealt, HP healed, damage taken and the biggest single hit in that battle. Config menu: Battle Summary.");
             if (Game.Current == PrGame.FF6)
@@ -65,8 +68,6 @@ namespace BattleOptions
                     "Wherever the story lets you change the party, a battle command under Defend that trades the character whose turn it is for one who isn't in the party. Config menu: Tag In.");
             SaveActions = cfg.Bind("Settings", "SaveActions", true,
                 "On the Save screen, Copy Save (Left) and Delete Save (Right) for the highlighted file. Config menu: Save File Actions.");
-            MoreSaves = cfg.Bind("Settings", "MoreSaves", true,
-                "100 save files instead of 20, and the last three autosaves instead of one. Off hides the added ones and keeps their files. Config menu: More Save Files.");
             EncounterFrequency = cfg.Bind("Settings", "EncounterFrequency", 1f,
                 "Random encounter pacing: 0, 0.25, 0.5, 1, 2, 4 or 10. Use -1 for a battle on every eligible step.");
             EnemyHp = cfg.Bind("Settings", "EnemyHp", false,
@@ -228,6 +229,9 @@ namespace BattleOptions
         internal const string BattleSummaryDealt = "Damage", BattleSummaryHealed = "Healing", BattleSummaryTaken = "Taken", BattleSummaryTop = "Top Hit";
         internal const string SmartAutoName = "Smart Auto-Battle";
         internal const string SmartAutoHelp = "Rules each character follows in auto-battle. When none applies, they repeat their last command as usual.";
+        internal const string SmartSwitchName = SmartAutoName;
+        internal const string SmartSwitchHelp = "Off: everyone uses the game's own auto-battle. The rules set below are kept.";
+        internal const string SmartNotUsed = "Not in use now: ";
         internal const string SmartNobodyHelp = "Nothing set: this character repeats their last command in auto-battle.";
         internal const string SmartReviveName = "Revive", SmartReviveHelp = "Raise a fallen ally.";
         internal const string SmartHealName = "Heal Below", SmartHealHelp = "Heal an ally whose HP is under this share.";
@@ -236,6 +240,8 @@ namespace BattleOptions
         internal const string SmartKeepMpName = "Keep MP", SmartKeepMpHelp = "Fight instead of casting attack spells when MP is under this share. Healing can still use it.";
         internal const string SmartKeepMpHelpCharges = "Fight instead of casting attack spells when a spell level's MP is under this share. Healing can still use it.";
         internal const string SmartItemsName = "Use Items", SmartItemsHelp = "Let Revive, Heal Below and Cure Statuses use items when no spell will do. Elixirs are kept.";
+        internal const string RetryBattleName = "Retry Battle";
+        internal const string RetryBattleAsk = "Start this battle again?\nYour party and items will be as they were when it began.";
         internal const string TagInName = "Tag In";
         internal const string TagInHelp = "Adds a command under Defend that trades the character for one outside the party, for that battle.";
         internal const string EnemyHpName = "Enemy HP";
@@ -301,8 +307,6 @@ namespace BattleOptions
         internal const string CombatLogHelp = "Record actions, targets, damage, healing, MP costs and status changes. In battle, choose it on the Row page of the commands.";
         internal const string SaveActionsName = "Save File Actions";
         internal const string SaveActionsHelp = "On the Save screen, copy the highlighted file with Left or delete it with Right. Both ask first.";
-        internal const string MoreSavesName = "More Save Files";
-        internal const string MoreSavesHelp = "100 save files instead of 20, and the last three autosaves instead of one. Off hides the added files and keeps them.";
         internal const string EncounterFrequencyName = "Encounter Frequency";
         internal const string EncounterFrequencyHelp = "Adjust random battles. Every Step starts a battle on each eligible step. Event battles are unaffected.";
         internal const float EncounterEveryStep = -1f;
