@@ -14,8 +14,9 @@ namespace BattleOptions
     //   bo limits                       the limits now and the party's HP and MP
     //   bo limits hp|mp N               every member's own maximum is N (as if gained), and current HP/MP full
     //   bo limits now HP MP             every member's current HP and MP
-    //   bo limits stats N               the games' caps on attack and magic power go to N, so a calculator can pass its limit
-    //   bo limits foes HP               every enemy has that much HP
+    //   bo limits stats N               the games' caps on attack and magic power go to N, and the party's attack with them
+    //   bo limits power ABILITY N       that ability's own strength is N, so that a calculator can pass its limit
+    //   bo limits foes [HP]             the enemies' HP, or every enemy has that much
     //   bo limits cast SLOT ABILITY T   in battle, a party member's act with that ability on T (e0.. p0.. alle allp), at once
     //   bo rewards EXP [POINTS]         a won battle's result for this party, through the game's own builder
     //   bo rewards ko SLOT              that member is KO'd
@@ -55,6 +56,15 @@ namespace BattleOptions
             if (!TestRun.Running) return "error: test runs only";
             if (a[0] == "rewards") return Rewards(a);
             if (a.Length >= 5 && a[1] == "cast" && int.TryParse(a[2], out int caster) && int.TryParse(a[3], out int ability)) return Cast(caster, ability, a[4]);
+            if (a.Length == 2 && a[1] == "foes") return "limits foes: " + Foes();
+            if (a.Length >= 4 && a[1] == "power" && int.TryParse(a[2], out int id) && int.TryParse(a[3], out int power))
+            {
+                var strong = MasterManager.Instance?.GetData<Ability>(id);
+                if (strong == null) return $"error: no ability {id}";
+                int was = strong.StandardValue;
+                strong.StandardValue = power;
+                return $"limits power: ability {id} {was}->{strong.StandardValue}, type {strong.TypeId}";
+            }
             if (a.Length >= 3 && int.TryParse(a[2], out int n))
             {
                 switch (a[1])
@@ -81,7 +91,7 @@ namespace BattleOptions
                         if (foes == null) return "error: no battle";
                         foreach (var foe in foes)
                             if (foe?.BattleUnitDataInfo?.Parameter is { CurrentHP: > 0 } e) { e.BaseMaxHp = n; e.CurrentHP = n; }
-                        return "limits foes: " + string.Join(", ", foes.Select(f => f?.BattleUnitDataInfo?.Parameter is { } e ? $"{e.CurrentHP}/{e.ConfirmedMaxHp()}" : "none"));
+                        return "limits foes: " + Foes();
                     case "stats":
                         var raised = new List<string>();
                         foreach (var key in new[] { "MAX_ATTACK", "MAX_STRNGTH", "MAX_MAGIC", "MAX_INTELIGENCE", "MAX_SPRIT", "MAX_ACCURACY_TIMES" })
@@ -90,11 +100,32 @@ namespace BattleOptions
                                 raised.Add($"{key} {row.Value1}->{n}");
                                 row.Value1 = n;
                             }
-                        return "limits stats: " + string.Join(", ", raised);
+                        foreach (var c in Party())
+                        {
+                            c.Parameter.AddtionalAttack = n;
+                            new OwnedCharacterClient().SetOwnedCharacter(c);
+                        }
+                        return "limits stats: " + string.Join(", ", raised) + "; attack " + string.Join(", ", Party().Select(c => c.Parameter.ConfirmedAttack()));
                     default: return "error: limits [hp N | mp N | now HP MP | foes HP | stats N | cast SLOT ABILITY TARGET]";
                 }
             }
             return Limits.Describe() + "; party " + string.Join("; ", Party().Select(Line));
+        }
+
+        static string Foes()
+        {
+            var battle = Last.Battle.BattlePlugManager.Instance();
+            if (battle?.GetEnemyUnits() is not { } foes || !battle.IsBattle()) return "no battle";
+            return string.Join(", ", foes.Select(f => f?.BattleUnitDataInfo?.Parameter is { } e ? $"{e.CurrentHP}/{e.ConfirmedMaxHp()}" : "none")) + "; party in battle " +
+                string.Join(", ", InBattle(battle).Select(u => u?.BattleUnitDataInfo?.Parameter is { } e ? $"{e.CurrentHP}/{e.ConfirmedMaxHp()}" : "none"));
+        }
+
+        static List<Last.Battle.BattleUnitData> InBattle(Last.Battle.BattlePlugManager battle)
+        {
+            var list = new List<Last.Battle.BattleUnitData>();
+            var players = battle.GetPlayerUnits();
+            for (int i = 0; players != null && i < players.Count; i++) list.Add(players[i]);
+            return list;
         }
 
         static string Cast(int slot, int ability, string at)

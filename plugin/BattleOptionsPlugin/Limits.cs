@@ -147,8 +147,10 @@ namespace BattleOptions
 
         public static void Result_Prefix(ref int __0, HitType __1)
         {
-            if (!hit.Raised) return;
-            __0 = LimitRules.Within(__0, MostFor(Heals(__1) || __0 < 0));
+            int asked = __0;
+            if (hit.Raised) __0 = LimitRules.Within(__0, MostFor(Heals(__1) || __0 < 0));
+            if (TestRun.Running && Math.Abs(asked) >= 1000)
+                Kit.Info($"[limits] result {__1} {asked} -> {LimitRules.Within(__0, hit.Now)}");
         }
 
 #if FF6_BUILD

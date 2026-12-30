@@ -16,7 +16,7 @@ Extra Options asks before deleting a file or replacing an occupied destination; 
 starts on **Cancel**, so press Right to pick Delete (or Copy) first. Turn the actions off with
 **Save File Actions** under Config → Extra Options → Menus and Text.
 
-The Extra Options page has six submenus: Battle, Multipliers, Enemy Info, Exploration, Graphics, and Menus and Text. Each one shows only the rows your game and mods have.
+The Extra Options page has eight submenus: Battle, Multipliers, Limits, EXP and Level Ups (Growth in FF II), Enemy Info, Exploration, Graphics, and Menus and Text. Each one shows only the rows your game and mods have.
 
 ### In the Config list itself
 
@@ -72,6 +72,38 @@ scales the seed's spell learning points and leaves its Morph gauge gain unchange
 | **Extra Battle Speed** | 1x / 1.5x / 2x / 4x | Speeds up every battle, auto-battle or not: animations, ATB gauges, cast times, status timers and sound together. Holding a direction or Confirm in battle menus still repeats at normal speed. It multiplies with Auto-Battle Speed: 2x here with auto-battle at 1.5x plays at 3x. 1x (the default) is the game's own speed. This is not the game's own Battle Speed row, which only changes how fast ATB gauges fill. All six games (0.5.16). |
 | **Auto-Battle Speed** | 1x / 1.5x / 2x / 4x | How fast a battle plays while the game's auto-battle is on. The Pixel Remaster runs auto-battles at 1.5x (the default); the faster choices speed up everything in the battle together (animations, ATB gauges, cast times, status timers, sound), and 1x turns the speed-up off. Battles without auto-battle are unchanged. 3x was dropped in 0.5.16 (a saved 3x becomes 2x). |
 | **Encounter Frequency** | 0x / 0.25x / 0.5x / 1x / 2x / 4x / 10x / Every Step | 0x disables random battles, and Every Step starts a random battle on each eligible step. The setting reflects the main Config's Encounters switch if it was already off. |
+
+### Limits
+
+Each row starts **On**, the game's own limit. Off lifts it.
+
+| Setting | Off allows | What it does |
+|---|---|---|
+| **Damage Cap** | 999,999 | The most one hit can do, for the party and for the enemies. The games stop at 9,999 (some hits in FF I at 99,999). |
+| **Healing Cap** | 999,999 | The most one heal can restore. |
+| **Max HP Cap** | 99,999 | The highest a character's maximum HP can go: 999 in FF I and 9,999 in the others. |
+| **Max MP Cap** | 9,999 | The highest a character's maximum MP can go, 999 in the games. FF I and III use spell charges and have no such row. |
+
+These rows only move the limit. A character's maximum HP and MP grow as they always did, and the games keep
+what was gained past the limit in the save, so turning a cap off can show more at once. Turning it on again
+holds the character to the game's maximum and loses nothing that was earned. A save made with the caps off
+loads with them on, and without Extra Options.
+
+Damage Cap and Healing Cap are not offered in a mod that works out damage with rules of its own.
+
+### EXP and Level Ups
+
+Every row starts as the games work. In FF II, which has no EXP, the submenu is **Growth**.
+
+| Setting | Choices | What it does |
+|---|---|---|
+| **Level-Up Recovery** (**Growth Recovery** in FF II) | None / Full / Percentage | What a level gained in battle does to current HP and MP (spell charges in FF I and III). None, the games' own: they stay as they are. Full: they are refilled. Percentage: they stay as full as they were, so 50 of 100 becomes 60 of 120. In FF II it follows a gain in maximum HP or MP. |
+| **Split EXP** | On / Off | On, the games' own: a battle's EXP is divided among the characters who earn it. Off: each of them gets all of it. Not in FF II. |
+| **Split ABP** (FF V), **Split Magic AP** (FF VI) | Off / On | Off, the games' own: each character who earns it gets all of it. On: it is divided among them. |
+| **KO'd Allies Earn** (**KO'd Allies Grow** in FF II) | Off / On | On: characters who end the battle KO'd or petrified earn too. |
+| **Benched Allies Earn** | Off / On | FF VI only. On: recruited characters who are outside the party earn EXP and Magic AP from every battle. |
+
+With a split on, everyone who earns counts: a benched or KO'd character who earns makes each share smaller.
 
 ### Enemy Info
 
@@ -413,6 +445,11 @@ does `python <ffpr-kit>/pr/tools/layer_check.py --repo . --base origin/main`.
   and help-line methods. They sit under one Extra Options row at the top of the list, in submenus
   (`Group` in the row table says which): Confirm swaps `commandList` for the submenu rows and again for a
   submenu's own, and Cancel swaps back a level.
+- `Limits.cs`: the limits are rows of the games' master table `game_constant_int` (`MAX_HIT_VALUE`, `MAX_HP`, `MAX_MP`), and
+  9999 is also written into some damage calculators (`PrKit.NativeLiterals`). `NumberRoom.cs` gives a damage number its fifth
+  and sixth digit and writes HP and MP that don't fit their field smaller. With every cap on, nothing is changed.
+- `BattleRewards.cs`: the games' result builder (`Genelate`) divides the EXP and levels the characters who end the battle
+  standing. The options tell it a total that makes its shares the wanted ones, and level the others the same way after it.
 - `PauseAtb.cs`: time is held while the game's queue of characters waiting for a command
   (`BattleProgressATB.battleATBOrderUiStack`) isn't empty or an action is being prepared, played or
   finished (`BattleActExection.GetStatingAct()`): every gauge increase (`ATBCalc`) is zero, the cast
