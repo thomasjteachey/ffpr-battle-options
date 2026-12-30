@@ -52,9 +52,10 @@ import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
-MODS = {"bnw": "ff6", "ted": "ff6"}   # a mod with a list of its own: the game it changes
-GAMES = ("ff1", "ff2", "ff3", "ff4", "ff5", "ff6", *MODS)
 SPECS = os.path.join(REPO, "missables")
+with open(os.path.join(SPECS, "mods.json"), encoding="utf-8") as f:
+    MODS = {mod: game for game, tags in json.load(f).items() for mod in tags.values()}
+GAMES = ("ff1", "ff2", "ff3", "ff4", "ff5", "ff6", *MODS)
 BUILT = os.path.join(REPO, "plugin", "BattleOptionsPlugin", "Missables")
 KINDS = ("item", "ally", "ability", "scene", "enemy")
 

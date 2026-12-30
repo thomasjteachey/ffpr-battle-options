@@ -64,9 +64,26 @@ namespace BattleOptions
 
         // --- the data --------------------------------------------------------------------------------------------
 
+        static Dictionary<string, Dictionary<string, string>> modLists;
+
+        // A seed alongside a story mod has different rewards. Only use an exact, single save tag.
+        static string ListName()
+        {
+            string game = Game.Current.ToString().ToLowerInvariant();
+            var tags = GameFeatures.SaveTags;
+            if (tags == null || tags.Count == 0) return game;
+            if (tags.Count != 1) return null;
+            if (modLists == null)
+            {
+                using var stream = typeof(Missables).Assembly.GetManifestResourceStream("BattleOptions.Missables.mods.json");
+                modLists = JsonSerializer.Deserialize<Dictionary<string, Dictionary<string, string>>>(stream);
+            }
+            return modLists.TryGetValue(game, out var mods) && mods.TryGetValue(tags[0], out var list) ? list : null;
+        }
+
         static bool Load()
         {
-            string list = GameFeatures.MissablesList;
+            string list = ListName();
             if (list == null) return false;
             string name = $"BattleOptions.Missables.{list}.json";
             if (loaded == name) return places != null;
@@ -450,7 +467,7 @@ namespace BattleOptions
 
         internal static string Describe()
         {
-            if (GameFeatures.MissablesList == null) return "missables: off, another mod's game";
+            if (ListName() == null) return "missables: off, another mod's game";
             var lines = Build();
             return $"missables: {(Wanted ? "on" : "off")}; found {Found}, missed {Missed}; area {CurrentArea} {AreaName(CurrentArea)}; " +
                 $"{lines.Count} lines; {MissablesWindow.Describe()}" +

@@ -21,13 +21,9 @@ namespace BattleOptions
         internal static bool HasCrtFilter => Supported;
         // A mod with its own save list is installed (a randomizer, a hack's port): its story, chests or start aren't the
         // plain game's. Every such mod publishes its save tag as it loads (PrKit/ModSaves.cs), so ask after loading.
-        // New Game+ supports only the plain games and Brave New World. Missables also knows T-Edition.
-        // A second tag (e.g. a Worlds Collide seed on BNW) rules out either mod's list.
+        // New Game+ has its own support rules. Missables uses the save tags in missables/mods.json.
         internal static bool OtherGame => SaveTags is { Count: > 0 } && !BraveNewWorld;
-        static bool OnlyFf6Mod(string tag) => Game.Current == PrGame.FF6 && SaveTags is { Count: 1 } tags && tags[0] == tag;
-        internal static bool BraveNewWorld => OnlyFf6Mod("BraveNewWorld");
-        internal static string MissablesList => OnlyFf6Mod("TEdition") ? "ted" : BraveNewWorld ? "bnw"
-            : OtherGame ? null : Game.Current.ToString().ToLowerInvariant();
-        static List<string> SaveTags => AppDomain.CurrentDomain.GetData(BugReport.SaveTagsKey) as List<string>;
+        internal static bool BraveNewWorld => Game.Current == PrGame.FF6 && SaveTags is { Count: 1 } tags && tags[0] == "BraveNewWorld";
+        internal static List<string> SaveTags => AppDomain.CurrentDomain.GetData(BugReport.SaveTagsKey) as List<string>;
     }
 }
