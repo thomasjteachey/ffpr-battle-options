@@ -572,10 +572,18 @@ namespace BattleOptions
                     var result = SaveSlotManager.Instance().Save(slot, null, false);
                     return $"more saves: saved slot {slot}: {result}";
                 }
+                if (args.Length == 1 && args[0] == "title")   // each frame until it's there: the title's own Load list
+                {
+                    var title = Object.FindObjectOfType<TitleWindowController>();
+                    if (title == null) return "error: not on the title";
+                    if (!HarnessTitle.AtMenu(title)) return "title: its menu isn't open yet";
+                    title.SetCommand(Last.Defaine.TitleCommandId.LoadGame, TitleWindowController.State.Select, false, true);
+                    return "title: Load Game chosen";
+                }
                 if (args.Length == 1 && args[0] is "on" or "off")
                     Settings.MoreSaves.Value = args[0] == "on";
                 return Describe();
-            }, "moresaves [on|off | save <slot>]: the added files, the autosaves and the open list");
+            }, "moresaves [on|off | save <slot> | title]: the added files, the autosaves and the open list");
         }
 
         static string Describe()
