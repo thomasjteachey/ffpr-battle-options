@@ -106,7 +106,7 @@ namespace BattleOptions
         public static void ScaleFormationPosition(ref Vector3 __result)
         {
             if (formationActor == null) return;
-            var scaled = ScalePartyPosition(formationActor.transform.parent, __result, PartySpacing);
+            var scaled = PartySpot(formationActor.transform.parent, __result);
             if (checkingStepPath) checkedStepOffset = scaled.x - __result.x;
             __result = scaled;
         }
@@ -147,6 +147,7 @@ namespace BattleOptions
             var battle = BattlePlugManager.Instance();
             var events = battle?.EventCommand;
             if (events == null) return;
+            FitPartyRows();
             var players = battle.GetPlayerUnits();
             if (players != null)
                 foreach (var player in players)
@@ -167,7 +168,7 @@ namespace BattleOptions
             if (party && Game.Current == PrGame.FF6)
             {
                 var parent = transform.parent;
-                MoveActor(actor, point => ScalePartyPosition(parent, point, PartySpacing));
+                MoveActor(actor, point => PartySpot(parent, point));
                 layout.Add((actor, null));
                 return;
             }
@@ -472,12 +473,48 @@ namespace BattleOptions
             return null;
         }
 
-        static Vector3 ScalePartyPosition(Transform parent, Vector3 point, float scale)
+        // A party member's spot in the game's formation -> on the SNES picture: nearer the middle, and on the SNES's
+        // line (FitPartyRows). PartySpotBack undoes it.
+        static float partyRise = 1f, partyShift;    // world y on the picture = the game's y * partyRise + partyShift
+
+        static Vector3 PartySpot(Transform parent, Vector3 point) => MapParty(parent, point, PartySpacing, partyRise, partyShift);
+
+        static Vector3 PartySpotBack(Transform parent, Vector3 point) =>
+            MapParty(parent, point, 1f / PartySpacing, 1f / partyRise, -partyShift / partyRise);
+
+        static Vector3 MapParty(Transform parent, Vector3 point, float spacing, float rise, float shift)
         {
-            if (parent == null) return new Vector3(point.x * scale, point.y, point.z);
-            var world = parent.TransformPoint(point);
-            world.x *= scale;
-            return parent.InverseTransformPoint(world);
+            var world = parent == null ? point : parent.TransformPoint(point);
+            world.x *= spacing;
+            world.y = world.y * rise + shift;
+            return parent == null ? world : parent.InverseTransformPoint(world);
+        }
+
+        // The SNES's lines for the party's feet, the same in every battle and in both rows (read from its battle memory,
+        // 7E:61B9 + 32 n = a member's top line, 2026-12-30): 18 lines from member to member; a side attack stands the
+        // first and third on one line and the second and fourth on another. The game spaces its members 19 apart from a
+        // spot of its own, which stood the first one 8 pixels too high (off the raft on the Lete River).
+        const float PartyFeetLine = 92f, PartyFeetStep = 18f, SideFeetLine = 102f, SideFeetStep = 44f;
+
+        // Finds the line through the game's own spots that puts them on the SNES's. Once a battle, before its first
+        // member is placed; the game's heights stay when the picture isn't whole or its cameras aren't on.
+        static void FitPartyRows()
+        {
+#if FF6_BUILD
+            if (!wholePicture) return;
+            foreach (var (_, offset) in layout) if (!offset.HasValue) return;     // members placed already: their map stays
+            partyRise = 1f; partyShift = 0f;
+            bool side = BattlePlugManager.Instance()?.BattlePopPlug?.GetResult() == BattlePopPlug.PreeMptiveState.SideAttack;
+            int last = side ? 1 : 3;
+            float first = side ? SideFeetLine : PartyFeetLine, step = side ? SideFeetStep : PartyFeetStep;
+            Vector3 Own(int n) => side ? BattleUtility.GetSideAttackPositionPlayer(CorpsId.Front, n) : BattleUtility.GetPositionPlayer(CorpsId.Front, n);
+            float own0 = Own(0).y, own1 = Own(last).y;
+            if (Mathf.Abs(own1 - own0) < 1f) { Kit.Warn($"[snes feet] the party's own spots are on one line ({own0:F1}, {own1:F1}): game heights"); return; }
+            if (!ScreenPoint(128f, first, Vector3.zero, out var at0) || !ScreenPoint(128f, first + step * last, Vector3.zero, out var at1)) return;
+            partyRise = (at1.y - at0.y) / (own1 - own0);
+            partyShift = at0.y - own0 * partyRise;
+            Kit.Info($"[snes feet] party{(side ? " side attack" : "")}: the game's y {own0:F1}..{own1:F1} -> {at0.y:F1}..{at1.y:F1}");
+#endif
         }
 
         // Move the animator's existing path with the actor. Zero fields are still waiting
@@ -695,10 +732,11 @@ namespace BattleOptions
                 else
                 {
                     var parent = actor.transform.parent;
-                    MoveActor(actor, point => ScalePartyPosition(parent, point, 1f / PartySpacing));
+                    MoveActor(actor, point => PartySpotBack(parent, point));
                 }
             }
             layout.Clear();
+            partyRise = 1f; partyShift = 0f;
             feetPending = wholePicture = camerasPending = false;
             wholeSource = null;
             UnfitTarget();
@@ -732,7 +770,7 @@ namespace BattleOptions
             Kit.Info($"[snes background] cleared {cleared} battle targets on mode change");
         }
 
-        internal static string Describe() => $"{GameFeatures.ArtSystem} background: mode {Mode}, {Status}, fighter spacing {(GameFeatures.HasSnesArt ? PartySpacing : 1f):0.00}, " +
+        internal static string Describe() => $"{GameFeatures.ArtSystem} background: mode {Mode}, {Status}, fighter spacing {(GameFeatures.HasSnesArt ? PartySpacing : 1f):0.00}, party y x{partyRise:0.000} {partyShift:+0.0;-0.0;+0.0}, " +
             $"enemies on SNES feet {snesFeetPlaced} ({SnesPartyFeet.Status}; last {lastPlaced}), " +
             (Showing ? "shown" : "not shown") + $", native formation actors {layout.Count}; swaps {swaps} (hook {swapHooked}), frames without it {gapFrames}";
 
