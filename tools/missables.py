@@ -1,4 +1,4 @@
-"""The Missables tracker's data: look things up in a game's own files, check the hand-written lists, and build what the
+"""The Guide's data: look things up in a game's own files, check the hand-written lists, and build what the
 plugin reads.
 
 Which places close for good, and when, is written by hand in missables/<game>.json (one file per game, with the script
@@ -239,13 +239,15 @@ class GameData:
             if '"flag_id"' not in text:
                 continue
             folder = os.path.basename(os.path.dirname(path))
-            for layer in json.loads(text).get("layers", []):
+            doc = json.loads(text)
+            for layer in doc.get("layers", []):
                 for o in layer.get("objects", []) or []:
                     p = {x["name"]: x["value"] for x in o.get("properties", [])}
                     if "flag_id" not in p or "content_id" not in p:
                         continue
                     out[int(p["flag_id"])].append({
-                        "map": self.map_by_name.get(folder.lower()), "folder": folder, "x": o.get("x", 0), "y": o.get("y", 0),
+                        "map": self.map_by_name.get(folder.lower()), "folder": folder,
+                        "width": doc.get("width", 0), "height": doc.get("height", 0), "x": o.get("x", 0), "y": o.get("y", 0),
                         "content": int(p["content_id"] or 0), "num": p.get("content_num"), "script": p.get("script_id", 0)})
         return dict(out)
 
@@ -321,11 +323,16 @@ class GameData:
         return out
 
     def box(self, flag):
-        """[flag, map, content] of a chest or hidden item: from the map, or from the script that hands it over (the item
+        """[flag, map, content, optional sector] of a chest or hidden item: from the map, or from the script that hands it over (the item
         it gives nearest to where it sets the flag); map and content are 0 when neither says."""
         o = next((o for o in self.objects.get(flag, []) if o["map"]), None)
         if o:
-            return [flag, o["map"], o["content"]]
+            # Tiled uses 16px tiles, origin at the top left. Keep only a broad direction.
+            box = [flag, o["map"], o["content"]]
+            w, h = o["width"] * 16, o["height"] * 16
+            if 0 <= o["x"] < w and 0 <= o["y"] < h:
+                box.append(int(3 * o["x"] / w) + 3 * int(3 * o["y"] / h))
+            return box
         name = banked("TreasureFlag1", flag)
         for script, _, _ in self.flags.get(name, {}).get("set", []):
             ops = script["ops"]
@@ -645,18 +652,66 @@ def compile_spec(g, spec):
     foes = {m for p in out for m in p["enemies"]}
     notes.append(f"{g.game}: {len(out)} places, {chests} of {sum(not b['hidden'] for b in g.boxes)} chests, "
                  f"{hidden} of {sum(b['hidden'] for b in g.boxes)} hidden items, {len(foes)} of {len(g.bestiary)} enemies, {len(events)} events")
-    asked = {int(n) for e in events for k in ("opens", "soon", "closes", "done") for n in re.findall(r"monster:(\d+)", e[k] or "")}
-    groups = [v for v in g.versions.values() if len(v) > 1 and (v[0] in foes or asked & set(v))]
-    return {"game": g.game, "versions": groups,
-            "places": out, "events": events}, errors, notes
+    # One pickup may be listed under two area IDs (different versions of the same map).
+    # A closing place owns its flags even before it opens. Never leak them into general exploration.
+    visits = collections.defaultdict(set)
+    for point in g.table("gps_point"):
+        area = int(point["area_id"]) or int(point["parent_area_id"])
+        flag = int(point["map_flag"])
+        if area and flag > 0:
+            visits[area].add(flag)
+    areas = []
+    for area in g.areas:
+        here = {b["flag"]: b for b in g.boxes if b["area"] == area and b["flag"] not in claimed}
+        if here or visits[area]:
+            areas.append(dict(area=area, visits=sorted(visits[area]),
+                              chests=[g.box(f) for f, b in here.items() if not b["hidden"]],
+                              hidden=[g.box(f) for f, b in here.items() if b["hidden"]]))
+
+    # Only random encounters on the player's actual map. Never suggest grinding for a scripted fight.
+    encounters = collections.defaultdict(list)
+    for m in g.bestiary:
+        where = g.met(m)
+        if where:
+            for i in where["maps"]:
+                encounters[i].append(m)
+    maps = [dict(map=i, world=int(g.maps[i]["encount_area_grid_id"] or 0) > 0, enemies=encounters[i])
+            for i in sorted(encounters)]
+
+    # Last matching milestone wins. Side trips have independent start and completion conditions.
+    with open(os.path.join(REPO, "guides", MODS.get(g.game, g.game) + ".json"), encoding="utf-8") as f:
+        guide = json.load(f)
+    steps = {}
+    for section in ("route", "side"):
+        steps[section] = []
+        for rule, hint in guide[section].items():
+            if not hint.strip():
+                errors.append(f"{section} {rule}: empty hint")
+            steps[section].append([condition(section, rule, needed=section != "route"), hint])
+    if not steps["route"] or steps["route"][0][0]:
+        errors.append("route must start with an unconditional hint")
+    for place in out:
+        place["clue"] = guide["locations"].get(str(place["area"]), "")
+        if not place["clue"]:
+            errors.append(f"area {place['area']}: missing location clue")
+    for event in events:
+        event["hint"] = guide["hints"].get(event["id"], "")
+        if not event["hint"].strip():
+            errors.append(f"{event['id']}: missing spoiler-free hint")
+
+    return {"game": g.game, "versions": [v for v in g.versions.values() if len(v) > 1],
+            "bestiary": g.bestiary, "places": out, "events": events, "areas": areas, "maps": maps,
+            **steps}, errors, notes
 
 
 def packed(built):
     """The built file: a line per place and event, so a diff shows what changed."""
     def rows(items):
         return "[\n" + ",\n".join("  " + json.dumps(i, ensure_ascii=False) for i in items) + "\n ]" if items else "[]"
-    return (f'{{\n "game": {json.dumps(built["game"])},\n "versions": {json.dumps(built["versions"])},\n'
-            f' "places": {rows(built["places"])},\n "events": {rows(built["events"])}\n}}\n')
+    fields = [f' "{k}": ' + (json.dumps(v) if k in ("game", "versions", "bestiary") else rows(v))
+              for k, v in built.items()]
+    return "{\n" + ",\n".join(fields) + "\n}\n"
+
 
 
 def main():

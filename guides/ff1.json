@@ -1,0 +1,37 @@
+{
+  "route": {
+    "": "Visit the castle just north of town. Talk to the king, then follow the coast northwest.",
+    "S1:1": "Head northwest to the shrine. Search the side rooms before taking the central door.",
+    "S1:2": "Speak to both people in the throne room. Cross the bridge to the north, then follow the coast east.",
+    "S1:7": "Stop at the cave north of the bridge. Then follow the coast east to the port and speak to the group in town.",
+    "S1:9": "Sail south to the elven lands. From town, head west around the mountains and south into the marsh. Search the rooms on the lowest level.",
+    "S1:10": "Take what you found north to the keep beyond the marsh.",
+    "S1:11": "Return to the cave north of the first bridge. Speak to its occupant.",
+    "S1:12": "Visit the bedside in the elven castle.",
+    "S1:13": "Revisit the locked storerooms. Start behind the throne room in the first castle.",
+    "S1:14": "Sail west to the docks by the mountains. Look for a worker at the far end of the tunnels.",
+    "S1:15": "Sail west through the new passage. From the town on the coast, go southwest to the cave.",
+    "S1:17": "Take the stone west to the tunnel. Follow the path beyond it to a smaller cave.",
+    "S1:19": "Return to the cave southwest of town and examine the slab beyond the room where you found the stone.",
+    "S1:21": "Sail to the southeast coast. Talk to the circle of people beyond the shops in the lakeside town.",
+    "S1:22": "Follow the river west to the volcano. Check side rooms around the lava.",
+    "S1:23": "Follow the rivers inland from the bay north of the lakeside town. In the ice cave, try dropping through cracks.",
+    "S1:24": "Take the stone to the small desert south of the lake.",
+    "S1:25": "Look for a caravan in the small patch of sand near the northwest desert. Check the spring in the mountain town in the northeast.",
+    "S1:29": "Take the barrel in the northwestern port. Explore the upper rooms for a stone and the lower levels for the other objective.",
+    "S1:31": "Bring the inscribed stone to the scholar in the town west of the canal.",
+    "S1:32": "Land north of the secluded town on the eastern continent and walk south. Speak to everyone along the eastern edge.",
+    "S1:33": "Visit the waterfall upriver from the northwestern port, then climb the tower in the eastern desert.",
+    "S1:35&!S1:34": "Return to the submerged shrine and take the stairs down.",
+    "S1:35&S1:34&!S1:23": "Take the river west of the lakeside town to the volcano.",
+    "S1:35&S1:34&S1:23": "Revisit the first shrine. Check the middle room and use the instrument at the slab.",
+    "S1:36": "Explore each floor before going down. Keep a separate save outside for any remaining errands."
+  },
+  "side": {
+    "S1:25&!S1:46": "Look for a citadel on the northern coast. Try the pillars, search past the throne, then visit the islands dotted with holes.",
+    "S1:25&!S1:26": "Follow the river upstream from the northwest port. Search behind the waterfall and speak to the figure at the end.",
+    "S1:47&!S1:48": "Bring the unusual metal back to the smith west of the first castle."
+  },
+  "hints": {},
+  "locations": {}
+}

@@ -15,5 +15,6 @@
     <Compile Include="..\PrKit\ArtClaims.cs" Link="ArtClaims.cs" />
     <Compile Include="..\BattleOptionsPlugin\ModTiles.cs" Link="ModTiles.cs" />
     <Compile Include="..\BattleOptionsPlugin\DoorPair.cs" Link="DoorPair.cs" />
+    <EmbeddedResource Include="..\BattleOptionsPlugin\Missables\*.json" LogicalName="Guide.%(Filename)" />
   </ItemGroup>
 </Project>

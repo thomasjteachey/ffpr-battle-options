@@ -1,0 +1,48 @@
+{
+  "route": {
+    "": "Learn the password at headquarters. Walk north around the lake and skirt the walls of the occupied town to reach the pub. Avoid the guards.",
+    "S1:5": "Take the ring back to headquarters. Show it, ask about the mission and speak to the person beside the leader.",
+    "S1:9": "Travel northeast through the ports to the snowy town. Follow the river to the waterfall and search the lowest floor.",
+    "S1:13": "Bring the metal to the smith in the starting town.",
+    "S1:14": "Ask around the town east of the northern port. Talk to the guard in the southwest and follow the passage.",
+    "S1:16": "Ask about transport at the northern pub, then return to headquarters. Visit the sickroom and learn the new keywords.",
+    "S1:19": "Ask in the snowy town about the bell. Revisit the waterfall cave and check the wall near the blue stone.",
+    "S1:23": "Cross the snowfield to the north. Explore the cave and check the wall beyond the guardian.",
+    "S1:26": "Visit the keep south of the eastern town. Search upstairs and bring the container back to the flame near the entrance.",
+    "S1:31": "Head to the large vessel on the far side of the starting continent. Check the cells and search for the engine.",
+    "S1:35": "Return to headquarters, visit the sickroom and speak to the people in the hall.",
+    "S1:36": "Go to the nearby port. Speak to the sailor outside and arrange passage.",
+    "S1:40": "Search the island castle, then the nearby cave. Check the first staircase on the right and return to the castle.",
+    "S1:44": "Bring the egg to the spring deep in the cave.",
+    "S1:46": "Return to headquarters and check the rooms off the hall.",
+    "S1:47": "Cross the desert south of the eastern keep. Search beneath the arena for a way out.",
+    "S1:50": "Visit the camp near the lake, then enter the castle and go straight up the central stairs.",
+    "S1:52": "Learn the keywords in the throne room. Ask the town thief about the hidden passage, then check the upper right wall of the throne room.",
+    "S1:57": "Go south to the town of mages. Check the statue below town and investigate the island in the southern sea.",
+    "S1:60": "Search the cave east of the mages' town. Use the masks on the statue and the figure blocking the way.",
+    "S1:62": "Sail into the ring of reefs. Show the rod to the person blocking the passage.",
+    "S1:66": "Climb the tower in the reefs. Look for false walls and check the side rooms along the way.",
+    "S1:72": "Return to the castle by the lake. Ask about the new keyword and check the mirror upstairs.",
+    "S1:73": "Approach the storm by the castle and work your way up. Check branching stairs for treasure.",
+    "S1:75": "Speak to the people in the thief's house. Try landing on the castle above the desert.",
+    "S1:79": "Search the passage by the narrow strait east of the mages' town. Check behind waterfalls.",
+    "S1:80": "Follow the passage to its end. Explore the side doors before taking the central path onward."
+  },
+  "side": {
+    "S1:79&!S1:89": "Revisit the family at the island castle and ask about their order."
+  },
+  "hints": {
+    "gatrea-visit": "Step into the first village north of the starting town, even if you just walk straight back out.",
+    "poft-visit": "Enter the northern port on foot at least once.",
+    "rebel-camp-visit": "Step inside the tents by the lake before finishing the castle.",
+    "paul-storeroom": "Learn the new keyword from the leaders in the castle. Ask the thief in town about it, then check beside the bed."
+  },
+  "locations": {
+    "1": "World map",
+    "2": "Starting town",
+    "24": "Large vessel",
+    "26": "Passage in the reefs",
+    "28": "Storm by the castle",
+    "29": "Castle over the desert"
+  }
+}
