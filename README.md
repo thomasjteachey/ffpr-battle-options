@@ -37,7 +37,7 @@ The Extra Options page has six submenus including Battle, Multipliers, Enemy Inf
 | **Battle Summary** | Off / On | All but FF II: with the victory screen, a small window lists each party member with four totals for that battle: **Damage** dealt to enemies, **Healing** (HP they restored to the party, themselves included), damage **Taken**, and their **Top Hit**. The numbers are the ones the battle showed, so a hit for more than an enemy had left counts in full; poison, Regen and other numbers nobody caused count only as damage taken. The window uses the game's window frame and font (Interface Style and Window Color included), sits at the bottom left clear of the game's own result windows, and closes with the victory screen. It works with Combat Log off. |
 | **Tag In** | Off / On | FF VI only, the one game that lets you choose your party. While the story lets you change the party (after you first pick one in Narshe, then once you have an airship), the Defend page of the battle commands also has **Tag In**: it uses the character's turn to trade them for someone outside the party. The one who leaves jumps off the screen and the other jumps in, with an empty ATB gauge. The window shows each one's sprite and HP; while you choose, time stands still if Battle Mode is Wait or Pause. The trade is for that battle only: afterwards your party is as it was, and everyone keeps the HP, MP and lasting status effects they ended with. The experience goes to those still standing in the fight at its end. Not in the Colosseum, Cyan's dream, the final battle, or while riding Magitek armor; characters who are KO'd or petrified can't come in. |
 
-In FF IV, V and VI, party and visible enemy ATB gauges automatically use Brave New World's colors. Haste is green, Slow is yellow, and Stop is red. Stop takes priority over Slow, then Haste. These colors also apply with Cast Bars and Enemy Status Glow turned off.
+In FF IV, V and VI, party and visible enemy ATB gauges change color with a fighter's status. Haste is green, Slow is yellow, and Stop is red. Stop takes priority over Slow, then Haste. These colors also apply with Cast Bars and Enemy Status Glow turned off.
 
 ### Multipliers
 
@@ -63,7 +63,7 @@ scales the seed's spell learning points and leaves its Morph gauge gain unchange
 
 | Setting | Choices | What it does |
 |---|---|---|
-| **Enemy HP** | Off / On | Each enemy's current HP, in red, under its sprite and above the ATB gauge when one is shown. In supported mods such as Brave New World, a gold `x2` counts the enemy's remaining lives, including its current life. A defeated enemy's number stays until its death animation starts. A hit the enemy absorbs (green numbers) raises it (0.4.67). |
+| **Enemy HP** | Off / On | Each enemy's current HP, in red, under its sprite and above the ATB gauge when one is shown. In supported mods, a gold `x2` counts the enemy's remaining lives, including its current life. A defeated enemy's number stays until its death animation starts. A hit the enemy absorbs (green numbers) raises it (0.4.67). |
 | **Enemy MP** | Off / On | Each enemy's current MP in light blue, on the same line after its HP (or alone with Enemy HP off). A spell's MP cost comes off as soon as the game takes it (0.4.68). Enemies with no MP at all show none. |
 | **Enemy ATB** | Off / On | Each enemy's ATB gauge is shown under it, behind the battle menus. A defeated enemy's gauge stays until its death animation starts; one that escapes loses it at once. Once the battle is won, lost or fled, every gauge and HP/MP number is put away, so none shows over the result windows (0.5.2). In FINAL FANTASY VI the fill turns red under Stop, yellow under Slow and green under Haste. |
 | **Enemy Status** | Off / On | While the target cursor is on an enemy, a strip across the top of the battle shows the status effects on it now (Poison, Slow, Protect...), updated as they change. |
@@ -75,12 +75,12 @@ scales the seed's spell learning points and leaves its Morph gauge gain unchange
 
 | Setting | Choices | What it does |
 |---|---|---|
-| **Encounter Frequency** | 0x / 0.25x / 0.5x / 1x / 2x / 4x / 10x / Every Step | 0x disables random battles, and Every Step starts a random battle on each eligible step. The setting reflects the main Config's Encounters switch if it was already off, including in Brave New World. |
+| **Encounter Frequency** | 0x / 0.25x / 0.5x / 1x / 2x / 4x / 10x / Every Step | 0x disables random battles, and Every Step starts a random battle on each eligible step. The setting reflects the main Config's Encounters switch if it was already off. |
 | **Smooth Walking** | On / Off | On by default. The party moves the same number of pixels every frame on the field, so walking doesn't stutter (more below). Off: the game's own movement, for playing with another mod that sets the walking speed. |
 | **Always Walk Animation** | Off / On | All six games: everyone on the field keeps stepping in place while they stand still, as in the early Dragon Quest games, and at the same steady pace while they walk or dash. The leader, Party Followers and townspeople pause their extra steps throughout events, even between lines of dialogue. Stepping resumes once the event ends and any dialogue or choice window closes. Poses, sleepers, animals and objects keep their own animations, and nobody's movement or timing changes. |
 | **Party Followers** | Off / On | FF IV, V and VI: the rest of the party walks behind the leader on the field, one tile apart, in party order. They walk the exact path you walked. A poisoned member flashes green themselves, instead of the leader flashing for them. Any dialogue, chest, shop or event puts them back inside the leader, so a scene's own party members never appear twice, and so do vehicles and riding; they file out again as you walk on. Nobody can bump into them, and they change nothing else on the map. |
 | **Guide** | Off / On | Press Shortcut on the main menu for a spoiler-free next step, optional detours and a collection record. Missables about to close come first. Confirm reveals details for just the selected entry when the prompt says so. [Guide controls and coverage](#guide) |
-| **New Game+** | Off / On (on by default) | All six games and Brave New World: once you have a file saved after the ending, New Game on the title asks whether to start a plain new game or a New Game+ from one of those files. Carried over: gil, items and equipment (not key items), and each character's level, stats, abilities, magic, job levels and weapon skills, given back when that character joins. The story, key items, espers and jobs start over. ([details](#new-game-1)) |
+| **New Game+** | Off / On (on by default) | All six games: once you have a file saved after the ending, New Game on the title asks whether to start a plain new game or a New Game+ from one of those files. Carried over: gil, items and equipment (not key items), and each character's level, stats, abilities, magic, job levels and weapon skills, given back when that character joins. The story, key items, espers and jobs start over. ([details](#new-game-1)) |
 | **High Contrast Map** | Off / On | The world map's minimap drawn solid instead of see-through, in stronger colours (darker sea, brighter land), with a larger marker for the party, so locations are easier to pick out. From Worlds Collide's high contrast world minimap flag. All six games (0.5.8). |
 
 ### Graphics
@@ -101,11 +101,10 @@ scales the seed's spell learning points and leaves its Morph gauge gain unchange
 
 | Setting | Choices | What it does |
 |---|---|---|
-| **Interface Style** | Default / FF4 SNES / FF5 SNES / FF6 SNES | Changes the battle HUD and every field menu: roster, Items, Magic, Equip, Status, Save and Configuration, laid out and opened as that SNES game does. Any style works in any of the three games. In FINAL FANTASY IV the SNES styles' main menu shows each member's SNES portrait, as the SNES game does, not a walking sprite (0.5.3). In FINAL FANTASY V the roster's ABP (current / needed) moves with the Next column, so the needed ABP is no longer hidden under the command list (0.5.4). Under the SNES styles the battle's key hints are hidden, but Sabin's Blitz bar keeps its button icons (0.4.58). With Brave New World, the party list's Lv and EL no longer shift the first time Abilities is chosen (0.4.59). The blue bar on a targeted enemy's name sits under that name and its count (0.4.65). Under the FF4 style, Status closes as on the SNES: the page wipes up and its tab drops back into the command window (0.4.66). The Items page's Sort list opens over the description in the style's window (0.4.69, 0.4.70). In FINAL FANTASY VI, item equipment details open below the description so the item name, page controls and stats remain visible (0.5.38). Shops open in the style's windows, and the Save page shows each file's window whole at either end of the list (0.5.65). [Create an interface pack](plugin/BattleOptionsPlugin/Interfaces/README.md). |
+| **Interface Style** | Default / FF4 SNES / FF5 SNES / FF6 SNES | Changes the battle HUD and every field menu: roster, Items, Magic, Equip, Status, Save and Configuration, laid out and opened as that SNES game does. Any style works in any of the three games. In FINAL FANTASY IV the SNES styles' main menu shows each member's SNES portrait, as the SNES game does, not a walking sprite (0.5.3). In FINAL FANTASY V the roster's ABP (current / needed) moves with the Next column, so the needed ABP is no longer hidden under the command list (0.5.4). Under the SNES styles the battle's key hints are hidden, but Sabin's Blitz bar keeps its button icons (0.4.58). The blue bar on a targeted enemy's name sits under that name and its count (0.4.65). Under the FF4 style, Status closes as on the SNES: the page wipes up and its tab drops back into the command window (0.4.66). The Items page's Sort list opens over the description in the style's window (0.4.69, 0.4.70). In FINAL FANTASY VI, item equipment details open below the description so the item name, page controls and stats remain visible (0.5.38). Shops open in the style's windows, and the Save page shows each file's window whole at either end of the list (0.5.65). [Create an interface pack](plugin/BattleOptionsPlugin/Interfaces/README.md). |
 | **Window Color** / **Window Red** / **Green** / **Blue** | Default / Custom; 0-31 each | Menu, battle and message windows in a colour of your own, mixed from red, green and blue as on the SNES Config screens. Under the Default interface the remaster's own window fill takes the colour and keeps its shading and frame; the SNES styles draw their windows in it. Changing a colour value turns Window Color to Custom; Default (the default) keeps each style's own colour. All six games (0.5.19). |
 | **Typewriter Text** | Off / Slow / Normal / Fast | Message windows type their text out letter by letter, as the original releases do, instead of showing each page at once: 20, 40 or 80 letters a second. Lines wrap where they end up, so nothing moves as letters appear; the page-turn arrow waits for the last letter, and so does a choice (Yes/No or a list) under the page (0.5.65). A button press shows the rest of the page (it doesn't also turn the page); text after a mid-page stop types on from where it was. Off (the default) is the game's own. All six games (0.5.14). |
 | **Save File Actions** | Off / On | On the Save screen, copy the highlighted file with Left or delete it with Right. Both ask first. |
-| **Free EL Respec** | Off / On | Brave New World only (the row shows only with it installed): on the esper screen's EL row ("Unspent EL"), press Shortcut (Q on a keyboard; the button that opens the magicite list) twice to refund every EL that character has spent, for free, and spend them again. EP, EL and banked SP stay; current HP/MP drop to the new maximums if needed. |
 
 ### Notes
 
@@ -135,13 +134,13 @@ Options then leaves the walking speed and vsync alone.
 **Equipment progress** (always on, no Config row; FF V and VI): the Chicken Knife's and Brave Blade's
 descriptions show their current attack and how many escapes or wins are left to full power; the Cursed
 Shield's shows how many wins are left to lift its curse, in the unmodded game too and following mods or
-seeds that change the count (Brave New World, Worlds Collide, Beyond Chaos).
+seeds that change the count (Worlds Collide, Beyond Chaos).
 
 **Status glows cycle** (always on, no Config row; FF IV, V and VI, 0.5.23): a party member with two or more
 outline statuses (Haste, Stop, Slow, Protect, Shell, Reflect) shows each colour in turn, one per pulse, where the
 game holds only one. Enemy Status Glow cycles the same way. In FF VI, it also gives enemies with Image a flashing afterimage like the party's.
 
-The Enemy HP, MP, Status, Weaknesses, Steal/Drop, SNES options and Free EL Respec settings start off.
+The Enemy HP, MP, Status, Weaknesses, Steal/Drop and SNES options settings start off.
 The choices are kept in `BepInEx/config/prmod.battleoptions.cfg`. With Pause enabled, the game
 saves its own battle mode as Wait, so removing the mod leaves the game on Wait.
 
@@ -284,7 +283,7 @@ Remove the mod by deleting `BepInEx/plugins/BattleOptions`.
 ### Guide
 
 Turn on **Guide** under **Exploration** and press **Shortcut** on the main menu. If you already used Missables, your setting carries over.
-FF I through VI, Brave New World and T-Edition each use your current save. Nothing is written to it.
+FF I through VI and T-Edition each use your current save. Nothing is written to it.
 
 - **Next step** gives one route hint based on story flags. **Optional paths** suggests detours as they become relevant.
 - **Missable** marks limited opportunities. Gold rows and a field notice warn when a deadline is close. Grey rows are already out of reach. FF I has no permanent missables.
@@ -296,7 +295,6 @@ Use Up and Down to select a row and Left and Right to page. The guide keeps name
 
 [Guides](guides) contains the route and short hints. [Missables](missables) contains the opening and closing conditions, full answers and evidence.
 Run `python tools/missables.py all build` with extracted game files to validate and embed them alongside pickup locations, encounter tables and visit flags.
-Brave New World uses FF VI's route with its [own rules](missables/bnw.json) and game data.
 [T-Edition](missables/ted.json) uses the FF VI route with its own [hints](guides/ted.json) and tracks the seven World of Balance pub jobs and the banquet Ribbon. It keeps its own New Game+.
 The Guide and New Game+ stay hidden in Worlds Collide, Beyond Chaos and Career Day.
 
@@ -310,8 +308,6 @@ save to another machine, take that file along; without it the save still loads, 
   experience of whoever stood in that place.
 - FF IV: Cecil keeps his level when he changes class.
 - FF V: Galuf gets back his own progress or Krile's, whichever went further.
-- Brave New World: esper levels, their bonuses and the points not yet spent come along too, and Gau keeps his Rages when he
-  joins. Its saves and FF VI's don't mix: a New Game+ there starts from a file finished in Brave New World.
 
 ### NES graphics for FF I, II and III
 
@@ -353,8 +349,7 @@ the three switches is Off until you turn it on, and Off gives the Pixel Remaster
 - **FINAL FANTASY VI PR**: checked headless with Worlds Collide installed (the rows in the in-game
   Config's battle page; Pause holding gauges while turns are up; a Fight's wait drained on
   the cast bar; saves untouched). Pause and the cast bars apply after Worlds Collide's SNES ATB rates
-  and command waits; Worlds Collide 0.6.4's status clock waits with Pause. With Brave New World,
-  Battle Mode offers Wait/Pause (BNW has no Active mode), and its Wait Gauge follows the Cast Bars setting.
+  and command waits; Worlds Collide 0.6.4's status clock waits with Pause.
 - **FINAL FANTASY IV PR**: tested in the in-game Config and battle. Pause, Cast Bars and Enemy ATB
   load; enemy gauges track live ATB and disappear with the enemy. FF IV's cast bars measure the
   game's own countdown, since it has no separate wait-time table.
