@@ -37,6 +37,7 @@ namespace BattleOptions
     //   bo movestate <0-6>     the field player's next steps as walk 0, dash 1, airship 2, ship 3, low flyer 4, chocobo 5 (its speed, no vehicle)
     //   bo snesbg <enable|disable>  toggle the SNES battle background
     //   bo encountertype [normal|back|first|pincer|side|off]  FF VI: the next battles' encounter type (headless test runs only)
+    //   bo snesbg motion [tick|on]  the moving background: its state, held at a tick, going on
     //   bo snesbg step [start|path] observe the next FFVI action step or check its native destination
     static class TestCommands
     {
@@ -349,6 +350,8 @@ namespace BattleOptions
                     if (args.Length > 1 && args[1] == "home") return SnesBattleBg.CheckHome(args.Length > 2 ? args[2] : null);
 #endif
                     if (args.Length > 1 && args[1] == "bodies") return SnesBattleBg.DescribeBodies();
+                    // bo snesbg motion [tick|on]: the moving background, held at a tick of its loop or let go on
+                    if (args.Length > 1 && args[1] == "motion") return args.Length > 2 ? SnesBattleBg.HoldMotion(args[2] == "on" ? -1 : long.Parse(args[2])) : SnesBattleBg.DescribeMotion();
                     if (args.Length > 1 && args[1] == "scale") return SnesBattleBg.DescribeScale();
                     if (args.Length > 1 && args[1] == "cursors") return SnesBattleBg.DescribeCursors();
                     if (args.Length > 1 && args[1] == "enable") Settings.Set(Settings.SnesBackgroundMode, Settings.BackgroundOn);
@@ -690,8 +693,18 @@ namespace BattleOptions
                     if (fc == null) return "error: not on the field";
                     var party = EnemyInfo.Row<Last.Data.Master.MonsterParty>(pid);
                     if (party == null) return $"error: no party {pid}";
-                    fc.Last_Map_IMapEncounter_ExcuteEncount(party, party.BattleBackgroundAssetId);
-                    return $"encounter {pid} started";
+                    int ground = args.Length > 2 && int.TryParse(args[2], out var g) ? g : party.BattleBackgroundAssetId;   // bo battle <party> [background]
+                    fc.Last_Map_IMapEncounter_ExcuteEncount(party, ground);
+                    return $"encounter {pid} started on background {ground}";
+                }
+                // bo battlebg <battle_background_asset id>: another background in the running battle, as Dance puts one in
+                if (args.Length >= 2 && args[0] == "battlebg" && int.TryParse(args[1], out var bgId))
+                {
+                    var loader = Last.Battle.BattlePlugManager.Instance()?.InstantiateManager;
+                    if (loader == null) return "error: not in a battle";
+                    loader.battleBackGroundLoadId = bgId;
+                    loader.LoadBackground(bgId);
+                    return $"background {bgId} asked for";
                 }
                 if (args.Length >= 2 && args[0] == "find") return Find(string.Join(" ", args, 1, args.Length - 1));
 #if FF6_BUILD

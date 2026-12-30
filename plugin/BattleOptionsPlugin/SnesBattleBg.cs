@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Runtime.InteropServices;
 #if FF6_BUILD
 using HarmonyLib;
 using Last.Defaine.User;
 #endif
+using Il2CppInterop.Runtime.InteropTypes.Arrays;
 using Last.Battle;
 using Last.UI;
 using PrKit;
@@ -116,6 +118,7 @@ namespace BattleOptions
         internal static bool SwapOff;   // test runs only (bo bgswap off): the old way, the swap left to Update
         static int swaps, gapFrames;
 
+        [HarmonyLib.HarmonyPriority(HarmonyLib.Priority.Last)]     // after a mod's own hand on the remaster's scrolling (BackdropScroll)
         public static void BackgroundChanged() => Swapped("background swap");
 
         public static void BackgroundSpriteSwitched() => Swapped("background sprite switch");
@@ -367,17 +370,89 @@ namespace BattleOptions
             if (BattlePoint(PictureLeft, 0f, battle, out var top))
                 // the texture row at the window's edge (whole battle rows), less the picture lines above it
                 pictureTop = Mathf.Clamp(Mathf.RoundToInt(Mathf.Floor(windowRow + 0.01f) - top.y) - windowLine, 0, h - n);
-            var px = new Color32[SnesArtBuild.BackgroundWidth * h];
-            for (int i = 0; i < px.Length; i++) px[i] = new Color32(0, 0, 0, 255);
+            canvas ??= new Il2CppStructArray<Color32>(SnesArtBuild.BackgroundWidth * h);
+            var black = new Color32[SnesArtBuild.BackgroundWidth];
+            for (int i = 0; i < black.Length; i++) black[i] = new Color32(0, 0, 0, 255);
+            for (int y = 0; y < h; y++) CopyLine(black, 0, y * black.Length, black.Length);
+            DrawLines(picture);
+        }
+
+        // The whole texture's pixels, from the bottom left, kept: a moving background draws its lines into them again
+        static Il2CppStructArray<Color32> canvas;
+
+        static void CopyLine(Color32[] from, int at, int to, int count) =>
+            MemoryMarshal.AsBytes(new ReadOnlySpan<Color32>(from, at, count)).CopyTo(CanvasBytes().Slice(4 * to, 4 * count));
+
+        static unsafe Span<byte> CanvasBytes() =>
+            new Span<byte>((void*)IntPtr.Add(canvas.Pointer, 4 * IntPtr.Size), 4 * canvas.Length);   // past the array's header
+
+        static void DrawLines(Color32[] picture)
+        {
+            const int h = SnesArtBuild.BackgroundHeight;
+            var (n, windowLine, _) = Layout;
+            n = Math.Min(n, picture.Length / 256);
             for (int y = 0; y < n; y++)
-                Array.Copy(picture, y * 256, px, (h - 1 - (pictureTop + y)) * SnesArtBuild.BackgroundWidth + PictureLeft, 256);
+                CopyLine(picture, y * 256, (h - 1 - (pictureTop + y)) * SnesArtBuild.BackgroundWidth + PictureLeft, 256);
             // a window line past the picture (FF V): the SNES shows its tilemap's next row there, which repeats the
             // row above (FF V picture 1: screen line 159 = picture line 152), so those lines copy the lines 8 above
             for (int y = n; y < windowLine && pictureTop + y < h && y >= 8; y++)
-                Array.Copy(picture, (y - 8) * 256, px, (h - 1 - (pictureTop + y)) * SnesArtBuild.BackgroundWidth + PictureLeft, 256);
-            wholeTex.SetPixels32(px);
+                CopyLine(picture, (y - 8) * 256, (h - 1 - (pictureTop + y)) * SnesArtBuild.BackgroundWidth + PictureLeft, 256);
+            wholeTex.SetPixels32(canvas);
             wholeTex.Apply(false, false);
         }
+
+        // ---- the SNES's moving backgrounds -------------------------------------------------------------------------
+        static SnesBattleMotion motion;         // the one shown; null: it stands still on the SNES too
+        static Color32[] motionColors;          // its colors, a mod's where the place has those
+        static double motionTime;
+        static long motionTick;
+        internal static bool MotionHeld;        // tests: hold a tick
+        static int motionDraws;
+
+        // The game's own time (it stops with the battle's pause), 60 ticks a second as on the SNES.
+        static void Move()
+        {
+            if (motion == null || camerasPending || !wholePicture || MotionHeld) return;
+            motionTime += Time.deltaTime * SnesFramesPerSecond;
+            if (motion.Fall != 0 && RemasterBackdropMotion.Pace < 0.99f) ShowFall(); else ShowTick((long)motionTime);
+        }
+
+        // A falling picture that a mod slowed: line by line, not the SNES's six at once
+        static void ShowFall()
+        {
+            int fallen = (int)((long)(motionTime * motion.Fall * RemasterBackdropMotion.Pace) % motion.Height);
+            if (fallen < 0) fallen += motion.Height;
+            if (fallen == motionTick) return;
+            motionTick = fallen;
+            motion.Draw((long)(motionTime * RemasterBackdropMotion.Pace), motionColors, wholeSource, fallen);
+            DrawLines(wholeSource);
+            motionDraws++;
+        }
+
+        const double SnesFramesPerSecond = 60.0988;
+
+        internal static void ShowTick(long tick)
+        {
+            if (motion == null || tick == motionTick) return;
+            bool same = motion.Same(tick, motionTick);
+            motionTick = tick;
+            if (same) return;
+            motion.Draw(tick, motionColors, wholeSource);
+            DrawLines(wholeSource);
+            motionDraws++;
+        }
+
+        // Tests: hold the picture at a tick, or let it go on (-1)
+        internal static string HoldMotion(long tick)
+        {
+            MotionHeld = tick >= 0;
+            if (MotionHeld) ShowTick(tick); else motionTime = motionTick;
+            return DescribeMotion();
+        }
+
+        internal static string DescribeMotion() => (motion == null ? "still on the SNES" :
+            $"moves as on the SNES: {motion.PictureCount} pictures, lines in {motion.ShiftTicks} ticks, tick {motionTick}{(MotionHeld ? " (held)" : "")}, {motionDraws} drawn") +
+            (RemasterBackdropMotion.Stopped.Length > 0 ? $"; the remaster's {RemasterBackdropMotion.Stopped} off" : "");
 
         // An enemy of a party with a party-feet table (SnesPartyFeet) stands its feet where the SNES draws them, on the
         // SNES picture's floor: the offset moving the bottom-centre of its picture there. Front attacks and first
@@ -551,6 +626,7 @@ namespace BattleOptions
             if (renderer != null && renderer.sprite == replacement)
             {
                 layers.Hide(renderer);
+                Move();
                 // a field encounter's opening: the battle's cameras come on after its formation is set up. The whole
                 // picture and everyone's places wait for them (until the battle ends, when Off clears this)
                 if (camerasPending)
@@ -601,7 +677,8 @@ namespace BattleOptions
                 var file = Path.Combine(folder, "g_" + name + ".png");
                 if (!File.Exists(file)) { Status = $"no {Path.GetFileName(file)}"; if (keep) Off(); return; }
                 var rect = sprite.rect;
-                bool scrollingSky = name == "bg_ff6_08";
+                var moving = GameFeatures.HasSnesArt ? SnesBattleMotion.Of(folder, sprite.name) : null;
+                bool scrollingSky = name == "bg_ff6_08" && moving == null;     // (the game scrolls it, without the movement file)
                 if (!textures.TryGetValue(file, out var tex) || tex == null)
                 {
                     tex = new Texture2D(2, 2, TextureFormat.RGBA32, false)
@@ -620,8 +697,18 @@ namespace BattleOptions
                 if (whole)
                 {
                     if (!natives.TryGetValue(file, out var own)) natives[file] = own = Unstage(tex.GetPixels32(), Layout.Lines);
-                    picture = BackdropLooks.Repainted(own);
-                    modColors = !ReferenceEquals(picture, own);
+                    if (moving != null)
+                    {
+                        var colors = moving.Colors();
+                        motionColors = BackdropLooks.Repainted(colors);
+                        modColors = !ReferenceEquals(motionColors, colors);
+                        moving.Draw(0, motionColors, picture = new Color32[256 * moving.Lines]);
+                    }
+                    else
+                    {
+                        picture = BackdropLooks.Repainted(own);
+                        modColors = !ReferenceEquals(picture, own);
+                    }
                     if (wholeTex == null)
                         wholeTex = new Texture2D(SnesArtBuild.BackgroundWidth, SnesArtBuild.BackgroundHeight, TextureFormat.RGBA32, false)
                         { filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp, name = "snes picture 1:1", hideFlags = HideFlags.HideAndDontSave };
@@ -638,6 +725,10 @@ namespace BattleOptions
                 layers.Hide(next);
                 wholePicture = whole;
                 wholeSource = picture;
+                motion = whole ? moving : null;
+                motionTime = motionTick = 0;
+                motionDraws = 0;
+                if (whole) RemasterBackdropMotion.Stop(bg, next, sprite.name);
                 camerasPending = whole && !CamerasReady();
                 if (whole) DrawWhole(picture);
                 if (!keep)
@@ -691,7 +782,7 @@ namespace BattleOptions
         static void Report(string when)
         {
             var drawn = wholePicture ? $"SNES picture 1:1 from row {pictureTop} (window at battle row {windowRow:0.#})" : pictureDrawn;
-            Status = $"{pictureName}: {drawn}{(modColors ? " in the mod's colors" : "")}; {layers.Describe()}; {layout.Count} actors placed at {when}, {snesFeetPlaced} on SNES feet" +
+            Status = $"{pictureName}: {drawn}{(modColors ? " in the mod's colors" : "")}; {(wholePicture ? DescribeMotion() + "; " : "")}{layers.Describe()}; {layout.Count} actors placed at {when}, {snesFeetPlaced} on SNES feet" +
                 (camerasPending ? " (battle cameras not on yet)" : feetPending ? " (enemies still undrawn)" : "");
             Kit.Info($"[{GameFeatures.ArtSystem.ToLowerInvariant()} background] {Status}");
         }
@@ -716,6 +807,8 @@ namespace BattleOptions
             try { if (renderer != null && renderer.sprite == replacement) renderer.sprite = original; }
             catch (Exception) { }   // gone with the swap
             layers.Show();
+            motion = null;
+            RemasterBackdropMotion.Restore();
             if (replacement != null) Object.Destroy(replacement);
             DropColored();
             renderer = null;
@@ -739,6 +832,8 @@ namespace BattleOptions
             partyRise = 1f; partyShift = 0f;
             feetPending = wholePicture = camerasPending = false;
             wholeSource = null;
+            motion = null;
+            RemasterBackdropMotion.Restore();
             UnfitTarget();
             layers.Show();
             if (renderer != null && renderer.sprite == replacement) renderer.sprite = original;
