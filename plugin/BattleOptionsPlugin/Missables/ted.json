@@ -1,0 +1,15 @@
+{
+ "game": "ted",
+ "versions": [],
+ "places": [],
+ "events": [
+  {"id": "cave-cleanup", "kind": "scene", "area": 8, "opens": "((S4:160|S4:136)&!S1:51)|S2:1|S4:23", "soon": "S2:28", "closes": "S2:41", "done": "S4:23", "how": "Take the job at the South Figaro pub and defeat the monsters in the cave. If the pub has no jobs, check again later.", "label": "Cave Monster Cleanup"},
+  {"id": "nikeah-sale", "kind": "scene", "area": 30, "opens": "S4:142|S3:9|S1:134|S1:203|S4:31|S4:30", "soon": "S2:28&!S4:31", "closes": "S2:41&!S4:31", "done": "S4:30", "how": "Accept the job at the Nikeah pub. Sell the Shiny Helmet to the item merchant for 25,000 gil. If you need another helmet, try the auction in Jidoor.", "label": "I'll Buy Anything!"},
+  {"id": "helping-hand", "kind": "scene", "area": 33, "opens": "S4:143|S1:142|S4:37|S4:36", "soon": "S4:42|S2:28", "closes": "S4:35|S2:41", "done": "S4:36", "how": "Take the pub job and give 10,000 gil to the man whose house was destroyed. Do this before handing over a ticket for Dream Opera.", "label": "A Helping Hand"},
+  {"id": "dream-opera", "kind": "scene", "area": 33, "opens": "S4:143|S1:142|S4:42|S4:35", "soon": "S2:28", "closes": "S2:41", "done": "S4:35", "how": "Accept the job at the Kohlingen pub. Get an Opera Ticket from A Helping Hand and give it to the girl walking outside for a Cachusha.", "label": "Dream Opera"},
+  {"id": "requiem", "kind": "scene", "area": 33, "opens": "S4:143|S1:142|S4:40|S4:39|S4:41", "soon": "S2:28", "closes": "S2:41", "done": "S4:41", "how": "Take the job at the Kohlingen pub. Play the music box at the gravesite west of town, then return to the pub for a Fire Rod.", "label": "Requiem"},
+  {"id": "merchandise-delivery", "kind": "scene", "area": 53, "opens": "S1:178|S4:150|S4:46|S4:49", "soon": "S2:28", "closes": "S2:41", "done": "S4:49", "how": "Take the job in the Albrook pub. Deliver the goods to the item shop in Tzen and the weapon shop in Maranda, in either order.", "label": "Merchandise Delivery"},
+  {"id": "banquet-ribbon", "kind": "item", "area": 41, "opens": "S1:227", "soon": "S1:227", "closes": "S2:2", "done": "S2:6", "how": "Score at least 90 points for a Ribbon. Talk to all 24 soldiers, win the fights, toast your homelands, back your friends and ask each question only once.", "label": "Banquet Ribbon"},
+  {"id": "defend-kolts", "kind": "scene", "area": 8, "opens": "S2:1|S4:22", "soon": "S2:28", "closes": "S2:41", "done": "S4:22", "how": "Check the South Figaro pub again. Accept the mountain job and win the battle on Mt. Kolts for a Blood Lance.", "label": "Defend Mt. Kolts!"}
+ ]
+}

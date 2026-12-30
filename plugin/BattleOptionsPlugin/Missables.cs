@@ -36,7 +36,7 @@ namespace BattleOptions
 
         sealed class Event
         {
-            public string Id, Kind, How;
+            public string Id, Kind, How, Label;
             public int Area;
             public Rule Opens, Soon, Closes, Done;
         }
@@ -58,8 +58,7 @@ namespace BattleOptions
         internal static int Found { get; private set; }
         internal static int Missed { get; private set; }
 
-        // the lists are the plain games' and Brave New World's: wrong for another mod with a story or chests of its own
-        internal static bool Offered => !GameFeatures.OtherGame && Load();
+        internal static bool Offered => Load();
         internal static bool Any => places?.Count > 0 || events?.Count > 0;   // FF I has nothing to miss
         internal static bool Wanted => Settings.Missables?.Value == true && Offered;
 
@@ -67,7 +66,9 @@ namespace BattleOptions
 
         static bool Load()
         {
-            string name = $"BattleOptions.Missables.{(GameFeatures.BraveNewWorld ? "bnw" : Game.Current.ToString().ToLowerInvariant())}.json";
+            string list = GameFeatures.MissablesList;
+            if (list == null) return false;
+            string name = $"BattleOptions.Missables.{list}.json";
             if (loaded == name) return places != null;
             loaded = name;
             places = null;
@@ -83,6 +84,7 @@ namespace BattleOptions
                     foundEvents.Add(new Event
                     {
                         Id = Text(e, "id"), Kind = Text(e, "kind"), How = Text(e, "how"),
+                        Label = e.TryGetProperty("label", out var label) ? label.GetString() : null,
                         Area = e.GetProperty("area").GetInt32(),
                         Opens = Rule.Parse(Text(e, "opens")), Soon = Warning(Text(e, "soon")),
                         Closes = Rule.Parse(Text(e, "closes")), Done = Rule.Parse(Text(e, "done")),
@@ -348,7 +350,7 @@ namespace BattleOptions
                 lines.Add(new Line
                 {
                     Stage = stage.Value, Area = e.Area, Left = 1, Here = e.Area == here,
-                    Title = AreaName(e.Area), Count = Words.MissableKind(e.Kind), Detail = e.How,
+                    Title = AreaName(e.Area), Count = e.Label ?? Words.MissableKind(e.Kind), Detail = e.How,
                 });
             }
             // the place the player is in first, then the lists' (story) order
@@ -448,7 +450,7 @@ namespace BattleOptions
 
         internal static string Describe()
         {
-            if (GameFeatures.OtherGame) return "missables: off, another mod's game";
+            if (GameFeatures.MissablesList == null) return "missables: off, another mod's game";
             var lines = Build();
             return $"missables: {(Wanted ? "on" : "off")}; found {Found}, missed {Missed}; area {CurrentArea} {AreaName(CurrentArea)}; " +
                 $"{lines.Count} lines; {MissablesWindow.Describe()}" +
