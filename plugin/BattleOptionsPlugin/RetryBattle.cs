@@ -161,6 +161,7 @@ namespace BattleOptions
             public float Gap;
             public Il2CppSystem.Action Load, Decline;
             public GameOverPopupController Menu;
+            public bool Clicks;   // ours takes the mouse
         }
 
         static Choice choice;
@@ -203,6 +204,7 @@ namespace BattleOptions
                 choice.Retry.gameObject.SetActive(true);
                 Number(commands);
                 popup.InitializeButton();
+                Clicks(false);
                 // (a longer word than Yes and No, with the hand before it)
                 if (choice.Row != null) choice.Row.spacing = choice.Gap + 60;
                 popup.selectCursor.Index = commands.Count - 1;   // on ours: Confirm pressed through the defeat keeps the fight
@@ -234,6 +236,19 @@ namespace BattleOptions
         static void Number(Il2CppSystem.Collections.Generic.List<CommonCommand> commands)
         {
             for (int i = 0; i < commands.Count; i++) commands[i].GUIClickController?.SetContentIndex(i);
+        }
+
+        static void Clicks(bool on)
+        {
+            choice.Retry.GUIClickController?.SetEnableClick(choice.Retry.Text, on);
+            choice.Clicks = on;
+        }
+
+        // The window takes no clicks until the picture has faded in; then the game lets the first two commands take them.
+        static void Listen()
+        {
+            if (choice == null || choice.Clicks || choice.Retry == null || !Available) return;
+            if (choice.Menu?.stateMachine?.Current == MenuState.SaveLoadPopup && Il2CppSystem.Fade.FadeManager.Instance?.IsStateFadeIn() == true) Clicks(true);
         }
 
         static void Choose(GameOverPopupController menu)
@@ -311,7 +326,12 @@ namespace BattleOptions
 
         public override void Update()
         {
-            if (step == Step.None) return;
+            if (step == Step.None)
+            {
+                try { Listen(); }
+                catch (Exception e) { choice.Clicks = true; Hooks.WarnOnce("RetryBattle.Listen", e); }
+                return;
+            }
             try
             {
                 frames++;
