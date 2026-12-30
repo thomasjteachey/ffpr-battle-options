@@ -14,7 +14,7 @@ namespace BattleOptions
     //   bo limits                       the limits now and the party's HP and MP
     //   bo limits hp|mp N               every member's own maximum is N (as if gained), and current HP/MP full
     //   bo limits now HP MP             every member's current HP and MP
-    //   bo limits stats N               the games' caps on attack and magic power go to N, and the party's attack with them
+    //   bo limits stats N               the games' caps on attack and magic power go to N, and the party's attack and strength with them
     //   bo limits power ABILITY N       that ability's own strength is N, so that a calculator can pass its limit
     //   bo limits foes [HP]             the enemies' HP, or every enemy has that much
     //   bo limits cast SLOT ABILITY T   in battle, a party member's act with that ability on T (e0.. p0.. alle allp), at once
@@ -63,6 +63,7 @@ namespace BattleOptions
                 if (strong == null) return $"error: no ability {id}";
                 int was = strong.StandardValue;
                 strong.StandardValue = power;
+                if (Game.Current == PrGame.FF5) strong.DataB = power;
                 return $"limits power: ability {id} {was}->{strong.StandardValue}, type {strong.TypeId}";
             }
             if (a.Length >= 3 && int.TryParse(a[2], out int n))
@@ -103,6 +104,7 @@ namespace BattleOptions
                         foreach (var c in Party())
                         {
                             c.Parameter.AddtionalAttack = n;
+                            c.Parameter.AddtionalPower = n;
                             new OwnedCharacterClient().SetOwnedCharacter(c);
                         }
                         return "limits stats: " + string.Join(", ", raised) + "; attack " + string.Join(", ", Party().Select(c => c.Parameter.ConfirmedAttack()));

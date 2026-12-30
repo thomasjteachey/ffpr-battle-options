@@ -79,7 +79,7 @@ Each row starts **On**, the game's own limit. Off lifts it.
 
 | Setting | Off allows | What it does |
 |---|---|---|
-| **Damage Cap** | 999,999 | The most one hit can do, for the party and for the enemies. The games stop at 9,999 (some hits in FF I at 99,999). |
+| **Damage Cap** | 999,999 | The most one hit can do, for the party and for the enemies. The games stop at 9,999, except FF I's spells, which go to 99,999. |
 | **Healing Cap** | 999,999 | The most one heal can restore. |
 | **Max HP Cap** | 99,999 | The highest a character's maximum HP can go: 999 in FF I and 9,999 in the others. |
 | **Max MP Cap** | 9,999 | The highest a character's maximum MP can go, 999 in the games. FF I and III use spell charges and have no such row. |

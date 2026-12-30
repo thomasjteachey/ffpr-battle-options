@@ -42,6 +42,8 @@ namespace BattleOptions
             : new("Magic AP Gain", "Scale the Magic AP earned in battle for learning spells from magicite.", true);
         static readonly Rate gil = new("Gil Gain", "Scale the gil earned in battle. Treasure and sales stay the same.", true);
 
+        internal static bool RaisesParty => partyHp.Percent > 100 || partyMp.Percent > 100;
+
         internal const int FirstType = 7140;
         // one array for each submenu of the Multipliers page
         internal static readonly Rate[] Party = [partyHp, partyMp, partyDamage, partySpeed],

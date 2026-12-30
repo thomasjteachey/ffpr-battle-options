@@ -117,7 +117,7 @@ namespace BattleOptions
                 bool cut = hp.Hold(HpOff) && !HpOff;
                 if (HasMp) cut |= mp.Hold(MpOff) && !MpOff;
                 if (cut) CutParty();
-                NumberRoom.Wanted = HpOff || MpOff;
+                NumberRoom.Wanted = HpOff || MpOff || Multipliers.RaisesParty;   // (200% of 9999 HP has five digits too)
             }
             catch (Exception e) { Hooks.WarnOnce("limits.refresh", e); }
         }

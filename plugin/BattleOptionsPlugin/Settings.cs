@@ -372,8 +372,9 @@ namespace BattleOptions
         internal const string LimitsGroupName = "Limits";
         internal static string GrowthGroupName => BattleRewards.HasExp ? "EXP and Level Ups" : "Growth";
         internal const string DamageCapName = "Damage Cap", HealingCapName = "Healing Cap", MaxHpCapName = "Max HP Cap", MaxMpCapName = "Max MP Cap";
-        internal const string DamageCapHelp = "On: one hit does at most 9,999 damage. Off: up to 999,999, for the party and the enemies.";
-        internal const string HealingCapHelp = "On: one heal restores at most 9,999. Off: up to 999,999.";
+        internal static string DamageCapHelp => "On: " + (Game.Current == PrGame.FF1 ? "an attack does at most 9,999 damage and a spell 99,999." : "one hit does at most 9,999 damage.") +
+            " Off: up to 999,999, for the party and the enemies.";
+        internal static string HealingCapHelp => $"On: one heal restores at most {(Game.Current == PrGame.FF1 ? "99,999" : "9,999")}. Off: up to 999,999.";
         internal static string MaxHpCapHelp => $"On: a character's max HP stops at {(Game.Current == PrGame.FF1 ? "999" : "9,999")}. Off: it can reach 99,999.";
         internal const string MaxMpCapHelp = "On: a character's max MP stops at 999. Off: it can reach 9,999.";
         internal static string LevelUpRecoveryName => BattleRewards.HasExp ? "Level-Up Recovery" : "Growth Recovery";
