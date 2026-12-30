@@ -336,6 +336,9 @@ namespace BattleOptions
         // the page's submenus; each one's help line is the names of its rows (ConfigMenu.GroupHelp)
         internal const string BattleGroupName = "Battle", EnemyGroupName = "Enemy Info", ExplorationGroupName = "Exploration",
             GraphicsGroupName = "Graphics", MenusGroupName = "Menus and Text";
+        internal const string MultipliersGroupName = "Multipliers", PartyRatesGroupName = "Party", EnemyRatesGroupName = "Enemies",
+            RewardRatesGroupName = "Rewards", PaceRatesGroupName = "Speed and Encounters",
+            MultipliersGroupHelp = "Party and enemy stats, battle rewards, battle speed and random encounters.";
         internal static string SnesPartyHelp => GameFeatures.HasNesArt
             ? "Use the installed pack's party battle sprites, field character sprites and portraits where available."
             : $"Show original {GameFeatures.ArtSystem} party sprites in battle and on the field, plus portraits where available.";

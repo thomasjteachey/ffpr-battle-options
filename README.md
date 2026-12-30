@@ -16,7 +16,7 @@ Extra Options asks before deleting a file or replacing an occupied destination; 
 starts on **Cancel**, so press Right to pick Delete (or Copy) first. Turn the actions off with
 **Save File Actions** under Config → Extra Options → Menus and Text.
 
-The Extra Options page has six submenus including Battle, Multipliers, Enemy Info, Exploration, Graphics, and Menus and Text. Each one shows only the rows your game and mods have.
+The Extra Options page has six submenus: Battle, Multipliers, Enemy Info, Exploration, Graphics, and Menus and Text. Each one shows only the rows your game and mods have.
 
 ### In the Config list itself
 
@@ -29,8 +29,6 @@ The Extra Options page has six submenus including Battle, Multipliers, Enemy Inf
 
 | Setting | Choices | What it does |
 |---|---|---|
-| **Extra Battle Speed** | 1x / 1.5x / 2x / 4x | Speeds up every battle, auto-battle or not: animations, ATB gauges, cast times, status timers and sound together. Holding a direction or Confirm in battle menus still repeats at normal speed. It multiplies with Auto-Battle Speed: 2x here with auto-battle at 1.5x plays at 3x. 1x (the default) is the game's own speed. This is not the game's own Battle Speed row, which only changes how fast ATB gauges fill. All six games (0.5.16). |
-| **Auto-Battle Speed** | 1x / 1.5x / 2x / 4x | How fast a battle plays while the game's auto-battle is on. The Pixel Remaster runs auto-battles at 1.5x (the default); the faster choices speed up everything in the battle together (animations, ATB gauges, cast times, status timers, sound), and 1x turns the speed-up off. Battles without auto-battle are unchanged. 3x was dropped in 0.5.16 (a saved 3x becomes 2x). |
 | **Cast Bars** | Off / On | While a character waits between a chosen command and its action (a spell's cast, an attack's wind-up, Jump's time in the air), their ATB gauge shows the wait left, draining. |
 | **Turn Order** | Off / On | FF IV, V and VI: a column of small pictures down the right edge of the battle, the party's and the enemies' own battle sprites, in the order they are expected to act, soonest at the top. Whoever is acting now leads, framed in yellow; then the actions already waiting to play; then characters whose turn is up (white frames); then everyone else by the time left on their chosen action's wait (violet bar) or on their ATB gauge (yellow bar unless a status changes its color), at the speed each is really running at, so Haste, Slow and a mod's own ATB rules count. Fighters who can't take a turn (Stop, Sleep, Petrify) come last, dimmed. Party frames are blue and enemy frames red; the enemy under the target cursor gets a white frame. It is an estimate: a character still filling their gauge is placed by when it fills, since their command isn't chosen yet. It starts below the enemy info strip while that is up, and is hidden with the battle menus and once the battle is decided. |
 | **Combat Log** | Off / On | Timestamped actions show who acted, what they used, and the targets. Results include damage, critical hits, misses, healing, MP costs, status changes, and KOs. Identical enemies get letter suffixes. In battle, choose **Combat Log** on the Row page of the commands (where Row is: FF VI and V's Row, FF IV's Change). A finger moves entry by entry with the D-pad; the right stick, mouse wheel and scrollbar scroll, Page Up / Page Down move a screenful, Home and End jump to the oldest or newest entry. While it is open the battle menu's finger is grey and waits. Cancel closes the log. The window follows the selected interface, font, and window color; its text is a little larger since 0.5.67. |
@@ -41,8 +39,12 @@ In FF IV, V and VI, party and visible enemy ATB gauges change color with a fight
 
 ### Multipliers
 
+Everything that scales the game is here, in four submenus: **Party**, **Enemies**, **Rewards**, and **Speed and Encounters**.
+Only the settings that apply to your game appear.
+
+#### Party and Enemies
+
 Each row starts at **100%**. Use Left and Right to choose a percentage from 25% to 1000%.
-Rewards also have a 0% choice. Only the settings that apply to your game appear.
 
 | Party | Enemies | Effect |
 | --- | --- | --- |
@@ -54,10 +56,22 @@ Rewards also have a 0% choice. Only the settings that apply to your game appear.
 HP and MP return to the party’s usual scale after battle. For example, at 200% HP a character
 who starts at 60/100 enters battle at 120/200. Leaving at 80/200 puts them back at 40/100.
 
+#### Rewards
+
+These rows also start at **100%** and add a 0% choice.
+
 **EXP Gain**, **ABP Gain** (FF V), **Magic AP Gain** (FF VI) and **Gil Gain** change battle
 rewards. EXP is scaled before the game shares it among party members. FF II has no EXP row.
 Gil Gain applies to the battle payout and the victory screen. In Worlds Collide, Magic AP Gain
 scales the seed's spell learning points and leaves its Morph gauge gain unchanged.
+
+#### Speed and Encounters
+
+| Setting | Choices | What it does |
+|---|---|---|
+| **Extra Battle Speed** | 1x / 1.5x / 2x / 4x | Speeds up every battle, auto-battle or not: animations, ATB gauges, cast times, status timers and sound together. Holding a direction or Confirm in battle menus still repeats at normal speed. It multiplies with Auto-Battle Speed: 2x here with auto-battle at 1.5x plays at 3x. 1x (the default) is the game's own speed. This is not the game's own Battle Speed row, which only changes how fast ATB gauges fill. All six games (0.5.16). |
+| **Auto-Battle Speed** | 1x / 1.5x / 2x / 4x | How fast a battle plays while the game's auto-battle is on. The Pixel Remaster runs auto-battles at 1.5x (the default); the faster choices speed up everything in the battle together (animations, ATB gauges, cast times, status timers, sound), and 1x turns the speed-up off. Battles without auto-battle are unchanged. 3x was dropped in 0.5.16 (a saved 3x becomes 2x). |
+| **Encounter Frequency** | 0x / 0.25x / 0.5x / 1x / 2x / 4x / 10x / Every Step | 0x disables random battles, and Every Step starts a random battle on each eligible step. The setting reflects the main Config's Encounters switch if it was already off. |
 
 ### Enemy Info
 
@@ -75,7 +89,6 @@ scales the seed's spell learning points and leaves its Morph gauge gain unchange
 
 | Setting | Choices | What it does |
 |---|---|---|
-| **Encounter Frequency** | 0x / 0.25x / 0.5x / 1x / 2x / 4x / 10x / Every Step | 0x disables random battles, and Every Step starts a random battle on each eligible step. The setting reflects the main Config's Encounters switch if it was already off. |
 | **Smooth Walking** | On / Off | On by default. The party moves the same number of pixels every frame on the field, so walking doesn't stutter (more below). Off: the game's own movement, for playing with another mod that sets the walking speed. |
 | **Always Walk Animation** | Off / On | All six games: everyone on the field keeps stepping in place while they stand still, as in the early Dragon Quest games, and at the same steady pace while they walk or dash. The leader, Party Followers and townspeople pause their extra steps throughout events, even between lines of dialogue. Stepping resumes once the event ends and any dialogue or choice window closes. Poses, sleepers, animals and objects keep their own animations, and nobody's movement or timing changes. |
 | **Party Followers** | Off / On | FF IV, V and VI: the rest of the party walks behind the leader on the field, one tile apart, in party order. They walk the exact path you walked. A poisoned member flashes green themselves, instead of the leader flashing for them. Any dialogue, chest, shop or event puts them back inside the leader, so a scene's own party members never appear twice, and so do vehicles and riding; they file out again as you walk on. Nobody can bump into them, and they change nothing else on the map. |
