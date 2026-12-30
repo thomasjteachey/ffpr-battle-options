@@ -56,6 +56,7 @@ namespace PrKit.Ff6
 
             // EquipmentAbilityData.IsStrongestEquipAfterChangeEquip(content): the equipment menu optimizes the hands
             // again after a change to or from content 307, 308 or 317 (Gauntlet, Genji Glove, Merit Award).
+            // Only relics count, whatever else has one of their effects (IsRelic).
             internal static readonly Readers Reequip = Add("Serial.FF6.Management.EquipmentAbilityData", "SettingStrongestEquipContentId",
                 "EquipmentAbilityData.IsStrongestEquipAfterChangeEquip",
                 Group("optimize after a change", g => g.Add(typeof(Serial.FF6.Management.EquipmentAbilityData), "IsStrongestEquipAfterChangeEquip",
@@ -198,7 +199,21 @@ namespace PrKit.Ff6
             public static void Reequip_Postfix(int contentId, ref bool __result)
             {
                 var content = Readers.Reequip.Content;
-                if (content != null) __result = content.Contains(contentId);
+                if (content == null) return;
+                try { __result = content.Contains(contentId) && IsRelic(contentId); }
+                catch (Exception e) { Hooks.WarnOnce("item-tables.reequip", e); }
+            }
+
+            // On the SNES only a change of relics picks the gear again. Here every change of equipment asks, the picked
+            // gear's own included: a hat or a weapon with one of the effects was put on again and again until the stack
+            // was full and the game closed.
+            static bool IsRelic(int contentId)
+            {
+                const int ArmorContent = 3, RelicParts = 5;
+                var masters = Last.Data.Master.MasterManager.Instance;
+                var content = masters?.GetData<Last.Data.Master.Content>(contentId);
+                return content != null && content.TypeId == ArmorContent
+                    && masters.GetData<Last.Data.Master.Armor>(content.TypeValue)?.PartsGroupId == RelicParts;
             }
 
             public static void HeavyGear_Prefix(OwnedCharacterData target, out List<Lent> __state)

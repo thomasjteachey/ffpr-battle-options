@@ -15,6 +15,8 @@ namespace PrKit
     //   anything else            for the mod: TestRun.Settings["mykey"]
     // Every run blocks all saves (slots, autosaves, the bestiary, the config) and mutes the game
     // every frame; if the save hooks can't be installed the run quits instead of risking a save.
+    //   savesandbox=DIR writesaves=1   a run that plays on from its own saves: slots and autosaves are written, into
+    //                            that folder only (ModSaves.Sandbox); the bestiary and the config still aren't
     // FeatureHost.ApplyAll starts it and FeatureHost.Update ticks it.
     public static class TestRun
     {
@@ -153,6 +155,9 @@ namespace PrKit
         static int saveHooks = -1;
         public static bool SavesBlocked => saveHooks > 0;
 
+        // This run writes its own slots and autosaves, in its sandbox (never while the save folder is the player's)
+        public static bool WritesSaves => Running && Settings.TryGetValue("writesaves", out var v) && v == "1" && ModSaves.InSandbox;
+
         // The number of save methods hooked (0: the slot saves couldn't be, so nothing is safe).
         public static int BlockSaves(Harmony h)
         {
@@ -204,12 +209,14 @@ namespace PrKit
 
         public static bool NoSave(int slotId)
         {
+            if (WritesSaves) return true;
             Kit.Info($"[test] save to slot {slotId} skipped (test run)");
             return false;
         }
 
         public static bool NoSaveCallback(int slotId, Il2CppSystem.Action<bool> callback)
         {
+            if (WritesSaves) return true;
             Kit.Info($"[test] save to slot {slotId} skipped (test run), reported done");
             try { callback?.Invoke(true); }
             catch (Exception e) { Kit.Warn($"[test] save callback: {e.Message}"); }
@@ -235,6 +242,7 @@ namespace PrKit
 
         public static bool NoAutoSave(ref int __result)
         {
+            if (WritesSaves) return true;
             Kit.Info("[test] a script's autosave skipped (test run)");
             __result = 0;
             return false;

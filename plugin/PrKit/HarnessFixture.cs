@@ -44,7 +44,7 @@ namespace PrKit
             Harness.Register("pace", Pace, "pace [KEY1 KEY2 [frames [seconds]]]: walk back and forth (up/down, 24 frames each way) " +
                 "until the place's own random encounter starts or the time is up (90 s)");
             Harness.Register("fixture", Run,"fixture [join|leave ID.. | level ID|party LV | give CONTENT COUNT.. | gil N | name ID NAME | optimize ID|party | " +
-                "job ID JOB | spells | learn ID ABILITY.. | abilities ID|party | flags CAT:I=V.. | heal | cure ID|party [CONDITION..] | items CONTENT.. | vehicles | mount NAME | dismount | saves LIST]: put the game at a story point through its own calls " +
+                "job ID JOB | spells | learn ID ABILITY.. | abilities ID|party | flags CAT:I=V.. | heal | hurt [HP] | hurt ID|party HP MP [CONDITION..] | cure ID|party [CONDITION..] | items CONTENT.. | vehicles | mount NAME | dismount | saves LIST]: put the game at a story point through its own calls " +
                 "(party, levels by experience, items, Optimize, jobs, flags); items: how many of each content the party holds, " +
                 "and its gil (read only; gil N sets it); vehicles: the save's vehicles as the game stores them (read only); no argument: the party");
         }
@@ -72,6 +72,12 @@ namespace PrKit
             var list = new List<int>();
             var l = c?.LearningAbilitys;
             if (l != null) for (int i = 0; i < l.Count; i++) list.Add(l[i]);
+#if FF4_BUILD
+            // (no jobs here: that list stays empty. A spell is known when it is owned: its skill has no steps, the most is 0)
+            if (c?.OwnedAbilityList != null)
+                foreach (var a in c.OwnedAbilityList)
+                    if (a?.Ability != null && !list.Contains(a.Ability.Id)) list.Add(a.Ability.Id);
+#endif
             return list;
         }
 
@@ -235,6 +241,9 @@ namespace PrKit
             catch (Exception e) { return $"error: {verb}: {(e.InnerException ?? e).Message}"; }
         }
 
+        // off a vehicle without its animation; FF II-IV have the same call as "... without a change of music" (the game's spelling)
+        internal static string Dismount() => VehicleCall("dismount", "GetOffTransportationBackground", "GetOffTransportationNotChnageBGM");
+
         static string Run(string[] a)
         {
             if (a.Length > 0 && a[0] == "saves") return a.Length == 2 ? ModSaves.TakeSaves(a[1]) : "error: fixture saves LIST";
@@ -257,7 +266,7 @@ namespace PrKit
                 }
                 case "level":
                 {
-                    if (a.Length != 3 || !int.TryParse(a[2], out int lv) || lv < 1 || lv > 99) return "error: fixture level ID|party LV";
+                    if (a.Length != 3 || !int.TryParse(a[2], out int lv) || lv < 1 || lv > 255) return "error: fixture level ID|party LV";   // the game stops at its own highest
                     var who = Pick(a[1]);
                     if (who == null || who.Count == 0) return $"error: no owned character {a[1]}";
                     return "fixture level: " + string.Join("; ", who.Select(c => Level(c, lv)));
@@ -391,7 +400,7 @@ namespace PrKit
                 {
                     // off a chocobo or ship as an event's "get off the vehicle (no animation or music)" does; looked up by
                     // name: not every game has it
-                    return VehicleCall("dismount", "GetOffTransportationBackground");
+                    return Dismount();
                 }
                 case "mount":
                 {
@@ -406,7 +415,7 @@ namespace PrKit
                         return "error: fixture vehicle ID X Y (transportation.csv)";
                     if (MapScripts.Busy) return "error: a script runs";
                     var put = new Events.PrScriptBuilder("fixture_vehicle");
-                    put.Add("SetVehicle", new object[] { at[0], MapScripts.MapId, at[1], at[2], 0 });
+                    put.Add("SetVehicle", new object[] { at[0], MapScripts.MapId, at[1], at[2], 0, 3 });      // (facing left, as the remaster's scenes park an airship)
                     Last.Interpreter.Integrator.Instance.Execute(put.ToJson(), new Last.Battle.EventCallBacks().Cast<Last.Interpreter.ICallbacks>(), true);
                     return $"fixture vehicle: {at[0]} at {at[1]},{at[2]} of map {MapScripts.MapId}";
                 }
@@ -419,6 +428,18 @@ namespace PrKit
                     foreach (var v in list.ToArray()) if (v != null) rows.Add(v.ToJSON());
                     return "fixture vehicles: " + string.Join(" ", rows);
                 }
+                case "riding":
+                {
+                    // the field's own picture of the vehicle the party is on, and how far a take-off or landing got
+                    var fc = FieldMaps.Controller;
+                    if (fc?.player == null) return "error: no field";
+                    var now = fc.transportation?.CurrentTransportation;
+                    var before = fc.transportation?.oldTransport;
+                    var bird = fc.birdViewController;
+                    return $"fixture riding: row {now?.Id ?? 0} (before {before?.Id ?? 0}), on map {now?.StayMapId ?? -1}; the party moves as {fc.player.moveState}; " +
+                        $"view {bird?.GetCurrentMode()}, take-off state {bird?.transportState?.Current}, height {bird?.heightNormalize:0.00}, {bird?.elapsedSeconds:0.0} s; " +
+                        $"field {FieldMaps.Current?.playerStateMachine?.Current}; script {MapScripts.Busy}";
+                }
                 case "heal":
                 {
                     foreach (var c in Party())
@@ -427,6 +448,30 @@ namespace PrKit
                         chars.AddMp(c.Id, 9999);
                     }
                     return Describe();
+                }
+                case "hurt":
+                {
+                    // no one named: everyone owned, the reserve too, down to this HP (1): what an inn or a full heal then has to do
+                    int left = 1;
+                    if (a.Length <= 1 || a.Length == 2 && int.TryParse(a[1], out left))
+                    {
+                        foreach (var c in Owned())
+                            if (c.Parameter != null) c.Parameter.CurrentHP = Math.Min(c.Parameter.CurrentHP, left);
+                        return Describe();
+                    }
+                    // a field member's HP and MP set, and conditions added by their row in the condition table (KO: 5), for
+                    // the field menu's heals and revives; the list printed holds condition types, as cure's does
+                    var who = Pick(a[1]);
+                    if (who == null || who.Count == 0 || a.Length < 4 || !int.TryParse(a[2], out int hp) || !int.TryParse(a[3], out int mp))
+                        return "error: fixture hurt [HP], or hurt ID|party HP MP [CONDITION ...]";
+                    var asked = a.Skip(4).Where(x => int.TryParse(x, out _)).Select(int.Parse).ToList();
+                    return "fixture hurt: " + string.Join("; ", who.Select(c =>
+                    {
+                        foreach (int t in asked) chars.AddCondition(c.Id, t);
+                        c.Parameter.CurrentHP = hp;
+                        c.Parameter.CurrentMP = mp;
+                        return $"{c.characterStatusId} HP {c.Parameter.CurrentHP}/{c.Parameter.ConfirmedMaxHp()} MP {c.Parameter.CurrentMP}/{c.Parameter.ConfirmedMaxMp()} [{string.Join(",", Conditions(c))}]";
+                    }));
                 }
                 case "cure":
                 {
@@ -444,7 +489,7 @@ namespace PrKit
                     }));
                 }
             }
-            return "error: fixture [join|leave|level|give|gil|name|optimize|job|spells|learn|flags|heal|cure]";
+            return "error: fixture [join|leave|level|give|gil|name|optimize|job|spells|learn|flags|heal|hurt|cure]";
         }
     }
 }

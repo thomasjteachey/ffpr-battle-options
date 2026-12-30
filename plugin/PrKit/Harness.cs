@@ -314,6 +314,10 @@ namespace PrKit
             IdleCheck();
             MeasureClock();
             KeepAliveTick();
+            HarnessTasks.Tick();
+#if FF4_BUILD || FF5_BUILD || FF6_BUILD
+            HarnessFights.Update();
+#endif
             FilmTick();
             int f = Time.frameCount;
             if (pending != null)
@@ -497,6 +501,7 @@ namespace PrKit
                 "(Move/MoveTo/PlayAnim) ends at once: hidden = only a hidden entity's, all = every one; each skip is logged");
 #endif
             Add("fieldmaps", _ => FieldMaps.Report(), "fieldmaps: the kit's cached field lookup against FindObjectOfType<FieldMap>, and each one's time");
+            Add("fieldtasks", HarnessTasks.Read, "fieldtasks: what the field is waiting for: the main game's running tasks (a map change's steps), each coroutine at its step");
             Add("rosterstate", _ => SaveRoster.Report(), "rosterstate: field and owned roster readiness with the save restore revision");
             Add("skipmsg", a =>
             {
@@ -512,9 +517,12 @@ namespace PrKit
             }, "scriptmessages on|off: log message keys seen by skipmsg");
             AddTick("newgame", NewGame, "newgame: New Game on the title screen, chosen again every 1.5 s until the title takes it " +
                     "(it ignores it during its intro); a party window of the title's own (names, classes) gets its suggested names and is " +
-                    "started; answers once the title window is gone (100 s at most)");
+                    "started; answers once the title window is gone (100 s at most). It goes through the title's menu, as a player does. " +
+                    "after <frames>: waits for the title window, then that many frames, before it asks");
             AddTick("title", Title, "title: back to the title screen (MainGame.GotoTitle, the game's own way back; time scale 1); " +
                     "answers once the title window is up (60 s at most). Not in battle");
+            Add("extras", Extras, "extras sound|bestiary|gallery: that page of the title's Extras, by the title's own way there (the title " +
+                "takes no `press` before its menu is up). `title` or `press cancel` goes back");
             Add("fast", Fast, "fast on|off: a test run's quick game: Active battles, the fastest battle speed and battle " +
                 "messages, no frame-rate cap; off puts the earlier values back (nothing is saved: a test run blocks saves)");
             Add("idle", a =>
@@ -525,7 +533,8 @@ namespace PrKit
                 return IdleQuitSeconds > 0 ? $"idle quit after {IdleQuitSeconds / 60f:0.#} min with no client (or when Wow.exe starts)" : "idle quit off";
             }, "idle <minutes>: quit after that many minutes with no client and no command, or when Wow.exe starts then (0: off)");
             Add("slots", _ => Slots(), "slots: the save slots (read only)");
-            Add("load", Load, "load [slot|party] [goto]: the latest save, a slot, or the newest with 3+ in its party (at the title the title's load; goto: the in-game load)");
+            AddTick("load", Load, "load [slot|party] [goto]: the latest save, a slot, or the newest with 3+ in its party (at the title the title's load; goto: the in-game load)");
+            Add("save", Save, "save <slot>: the game's own save of the field as it is, into a slot (only in a run with writesaves=1, in its savesandbox)");
             AddTick("warp", Warp, "warp <map> [point] [nofade]: to a map's entrance, as ChangeMap does (nofade: EventGotoMap's skipFade), " +
                                   "once the field has settled (no script or map change on its way; 20 s at most)");
             AddTick("mapload", MapLoad, "mapload [pump] [seconds]: whether the map load (MapLoadProcessor) has finished, and the field's state; " +
@@ -543,9 +552,19 @@ namespace PrKit
                 "Never for timing checks");
             HarnessHookTime.Register();
             HarnessSounds.Register();
+            HarnessUnityErrors.Register();
+            HarnessTaskTree.Register();
+#if PRKIT_PORTS
+            HarnessSaves.Register();
+#endif
 #if FF4_BUILD || FF5_BUILD || FF6_BUILD
+            HarnessAtb.Register();
             HarnessFixture.Register();
+            HarnessFights.Register();
             WeaponProcProbe.Register();
+#endif
+#if FF4_BUILD || FF5_BUILD
+            BattleProbes.Register();   // (an FF VI plugin asks for them: Ff6.HarnessBattle)
 #endif
             Add("autobattle", a => a.Length > 0 && a[0] == "off" ? AutoBattleOff() : AutoBattle(), "autobattle [off]: this battle in Active mode on " +
                 "auto battle (a headless battle in Wait mode waits for party menus nobody answers); the monsters keep their HP. off: the " +
@@ -572,6 +591,14 @@ namespace PrKit
                 "party, as EncountBoss (FF VI: the opening forced, not rolled); answers once the " +
                 "battle's own script (sc_b_...) runs, or an error if none does (the game would call that battle won at once)");
             Add("encount", Encount, "encount <party>: a random-encounter style battle");
+            Add("randomfights", a =>
+            {
+                var cheats = UserDataManager.Instance()?.CheatSettingsData;
+                if (cheats == null) return "error: no game loaded";
+                // (the client sets the saved setting and the switch the field reads; the setting alone does nothing)
+                if (a.Length == 1) CheatSettingsClient.Instance().SetIsEnableEncount(a[0] == "on");
+                return $"randomfights: {(cheats.IsEnableEncount ? "on" : "off")}";
+            }, "randomfights [on|off]: the game's own switch for random battles (its Boost menu), for a case that walks to a scene; a loaded save brings its own");
             Add("log", _ => TakeLog(), "log: battle actions since the last log");
             Add("keepalive", KeepAlive, "keepalive [on|fit|off]: every living party member's HP and MP held at full in every battle; fit: the " +
                 "fallen stand up again too, and what stops a member acting is cured, so a fight takes as long as the monsters' own HP does " +
@@ -586,8 +613,9 @@ namespace PrKit
             Add("enemyhp", EnemyHp, "enemyhp <hp> [unique]: set the battle's enemies' HP (one by its unique id), so a real hit finishes them");
             Register("shot", Shot, "shot <file.png> [width [height]] [layers] [world]: the game's picture to a PNG, drawn from its cameras, and a plugin's own screen over it " +
                 "('layers': each off-screen layer too; 'world': no canvases, only what the cameras that are on see) (a windowless run with graphics: probe_headless.ps1 -Graphics)");
-            Add("film", Film, "film <count> <every> <sheet.png> [width] [when <regex>]: count pictures, one each `every` frames, on one sheet " +
-                "(10 across): from now, or from the battle log line that matches. No arguments: how far it is (\"filmed\" once written)");
+            Add("film", Film, "film <count> <every> <sheet.png> [width] [when|each <regex>] | film end: count pictures, one each `every` frames, on one sheet " +
+                "(10 across): from now, or from the battle log line that matches (when), or one after each line that matches (each); end: the sheet with what it has. No arguments: how far it is (\"filmed\" once written)");
+            Add("fadeinfo", _ => FadeInfo(), "fadeinfo: the screen fade a script waits for (its picture, colour, alpha, canvas)");
             Add("shotinfo", _ => ShotInfo(), "shotinfo: the screen, every camera (target, viewport), image showing a texture and root canvas (mode, camera): what shot draws");
             Add("quit", _ => { TestRun.Quit("harness: quit"); return "quitting"; }, "quit: end the run");
         }
@@ -597,6 +625,7 @@ namespace PrKit
         // runner used to wait a fixed 25 s first) and not while its state machine already says NewGame; the
         // reply comes once the title window is gone (2026-11-20: the runner's boot polls instead of sleeping)
         static int ngTries;
+        static int ngTitle;
         static float ngStart, ngLast, ngNewSince = -1f;
 
         static string NewGame(string[] a, int tick)
@@ -605,8 +634,8 @@ namespace PrKit
             float now = Time.realtimeSinceStartup;
             if (tick == 0)
             {
-                if (tw == null) return "error: no title window";
                 ngTries = 0;
+                ngTitle = -1;
                 ngStart = now;
                 ngLast = -100f;
                 ngNewSince = -1f;
@@ -614,7 +643,16 @@ namespace PrKit
                 ngPartyLast = -100f;
                 ngPartyTries = 0;
             }
-            if (tw == null) return $"new game chosen (the title took it: {ngTries} {(ngTries == 1 ? "try" : "tries")}, {now - ngStart:0.0} s)";
+            int after = a.Length == 2 && a[0] == "after" && int.TryParse(a[1], out var frames) ? frames : 0;
+            if (tw == null)
+            {
+                if (ngTries == 0) return after == 0 || now - ngStart > 60f ? "error: no title window" : null;
+                HarnessTasks.Expect("newgame");
+                return $"new game chosen (the title took it: {ngTries} {(ngTries == 1 ? "try" : "tries")}, {now - ngStart:0.0} s)";
+            }
+            if (ngTitle < 0) ngTitle = Time.frameCount;
+            if (Time.frameCount - ngTitle < after) { ngStart = now; return null; }
+            if (!HarnessTitle.AtMenu(tw)) return HarnessTitle.WhyNot(tw, now - ngStart);
             string st = TitleState(tw);
             // The idle title's state is None throughout; a New Game asked in its first seconds (its intro) leaves the
             // state at NewGame with the title still up, ignored (live, 2026-11-20: "2 tries, 75.1 s", the second when
@@ -763,7 +801,7 @@ namespace PrKit
 
         // the title window's state (its StateMachine<State>.Current: Select, NewGame, ...), by reflection: the same
         // in every PR's interop, or "?"
-        static string TitleState(Object tw)
+        internal static string TitleState(Object tw)
         {
             try
             {
@@ -822,6 +860,20 @@ namespace PrKit
             return null;
         }
 
+        static string Extras(string[] a)
+        {
+            var go = Object.FindObjectOfType<Last.UI.KeyInput.TitleWindowController>()?.TitleAccessor;
+            if (go == null) return "error: no title window";
+            switch (a.Length == 1 ? a[0] : "")
+            {
+                case "sound": go.GotoSoundPlayer(); break;
+                case "bestiary": go.GotoPictureBook(); break;
+                case "gallery": go.GotoGallery(); break;
+                default: return "error: extras sound|bestiary|gallery";
+            }
+            return $"extras: {a[0]}";
+        }
+
         static string Slots()
         {
             var mgr = SaveSlotManager.Instance();
@@ -842,8 +894,14 @@ namespace PrKit
             }
         }
 
-        static string Load(string[] a)
+        static float loadAsked;
+
+        static string Load(string[] a, int tick)
         {
+            var tw = Object.FindObjectOfType<Last.UI.KeyInput.TitleWindowController>();
+            if (tick == 0) loadAsked = Time.realtimeSinceStartup;
+            bool atTitle = tw != null && !a.Contains("goto");
+            if (atTitle && !HarnessTitle.AtMenu(tw)) return HarnessTitle.WhyNot(tw, Time.realtimeSinceStartup - loadAsked);
             // read only: the run's saves are blocked
             // "load [slot|party] [goto]": a slot, the newest save with 3+ in its party, or the latest save;
             // at the title the title's own load (ModSaves.LoadAtTitle: its fade-out was the missing step that
@@ -864,14 +922,26 @@ namespace PrKit
             }
             else slot = mgr.GetLatestSaveSlotData(false, false);
             if (slot == null) return "error: no such save";
-            var tw = Object.FindObjectOfType<Last.UI.KeyInput.TitleWindowController>();
-            if (tw == null || a.Contains("goto"))
+            if (!atTitle)
             {
                 mgr.GotoLoadSaveData(slot);   // on the field: the in-game load
                 return $"loading save {slot.Id} ({slot.TimeStamp}) on the field";
             }
             var why = ModSaves.LoadAtTitle(slot);
+            if (why == null) HarnessTasks.Expect("load");
             return why == null ? $"loading save {slot.Id} ({slot.TimeStamp}) from the title" : $"error: {why}";
+        }
+
+        static string Save(string[] a)
+        {
+            if (!TestRun.WritesSaves) return "error: this run writes no saves (savesandbox=DIR writesaves=1)";
+            if (a.Length != 1 || !int.TryParse(a[0], out int slot) || slot < 1 || slot > 22) return "error: save <slot 1-22>";
+            if (FieldBusy() is { } busy) return "error: " + busy;
+            var mgr = SaveSlotManager.Instance();
+            if (mgr == null) return "error: no save manager";
+            mgr.Save(slot, null, false);
+            var sd = slot == 21 ? mgr.AutoSlot : slot == 22 ? mgr.SuspendedSlot : mgr.GetTargetSaveSlotData(slot);
+            return $"saved slot {slot}: {sd?.TimeStamp} {sd?.CurrentArea}/{sd?.CurrentLocation}, map {ModSaves.MapId(sd)}";
         }
 
         // warp, polled: the game's own map change first. A warp sent while one is on its way (a script's ChangeMap after
@@ -880,6 +950,7 @@ namespace PrKit
         // change is in flight (no battle, a field map, the sub-scene not ChangeMap / FieldReady / Init, for 0.1 s; see
         // FieldBusy: a running event doesn't wait); after 20 s it warps anyway and says what was still going on.
         static float warpAsked, warpSettled;
+        static int warpSettledFrame;
 
         static string Warp(string[] a, int tick)
         {
@@ -900,8 +971,10 @@ namespace PrKit
             }
             else
             {
-                if (warpSettled < 0) warpSettled = now;
-                if (now - warpSettled < 0.1f) return null;
+                if (warpSettled < 0) (warpSettled, warpSettledFrame) = (now, Time.frameCount);
+                // some frames too: right after a battle the field shows before it has taken its people and script back,
+                // and a map change then throws in the game's own code
+                if (now - warpSettled < 0.1f || Time.frameCount - warpSettledFrame < 10) return null;
             }
             if (WarpNow(map, point, skipFade) is { } failed) return "error: " + failed;
             float waited = now - warpAsked;
@@ -965,7 +1038,7 @@ namespace PrKit
             // warps sent in its opening then fired at the 20 s cap, mid-scene, and map 112's own script never let go
             // (a QA run, 2026-11-21), where a warp sent at once had always come up clean. So those warp at once.
             if (InBattle && !StaleBattle()) return "a battle";
-            if (Object.FindObjectOfType<global::FieldMap>() == null) return "no field map";
+            if (FieldMaps.Current == null) return "no field map";
             var st = FieldState();
             if (st == SubSceneManagerMainGame.State.ChangeMap || st == SubSceneManagerMainGame.State.FieldReady ||
                 st == SubSceneManagerMainGame.State.Init)
@@ -985,11 +1058,18 @@ namespace PrKit
         {
             try
             {
-                var mg = Object.FindObjectOfType<MainGame>();
+                // (kept: a search of every object takes 30 ms and more on a test machine, and the steps that ask each frame
+                // ran the game at 5 frames a second)
+                var mg = mainGame != null && mainGame.gameObject.activeInHierarchy ? mainGame : mainGame = Object.FindObjectOfType<MainGame>();
                 return mg == null ? (SubSceneManagerMainGame.State?)null : mg.CurrentState<SubSceneManagerMainGame.State>();
             }
+            // the title still has the main game while a save loads: no field state yet, and nothing to warn about (a won fight
+            // failed a merge train on this warning, 2026-12-28)
+            catch (Exception e) when (e.Message.Contains("SubSceneManagerTitle")) { return null; }
             catch (Exception e) { Hooks.WarnOnce("harness-field-state", e); return null; }
         }
+
+        static MainGame mainGame;
 
         // resolution: a launch's -screen-width/-height doesn't hold (the game sets its window from its own config as it
         // starts, 2026-12-10), so the size asked is set again whenever the game's differs (every half second at most)
@@ -1747,6 +1827,21 @@ namespace PrKit
             return png;
         }
 
+        // the screen fade (FadeOut, FadeIn and Flash of a script end once the renderer's alpha is the picture's, or 0)
+        static string FadeInfo()
+        {
+            var f = Il2CppSystem.Fade.FadeManager.Instance;
+            if (f == null) return "fade: none";
+            var i = f.fadeImage;
+            var r = f.canvasRenderer;
+            var root = i?.canvas?.rootCanvas;
+            string Of(Color c) => $"{c.r:0.##},{c.g:0.##},{c.b:0.##},{c.a:0.######}";
+            return $"fade: on {f.isActiveAndEnabled} picture {(i == null ? "none" : $"on {i.isActiveAndEnabled} colour {Of(i.color)}")} " +
+                   $"renderer {(r == null ? "none" : $"{Of(r.GetColor())} alpha {r.GetAlpha():0.######}{(i != null && i.canvasRenderer != null && i.canvasRenderer.Pointer != r.Pointer ? " NOT the picture's" : "")}")} " +
+                   $"target {Of(f.targetColor)} out {f.IsStateFadeOut()} in {f.IsStateFadeIn()} finished {f.IsFadeFinish()}/{f.ColorFadeIsFinished()} " +
+                   $"canvas {(root == null ? "none" : $"{root.name} {root.renderMode} on {root.isActiveAndEnabled}")}, time scale {Time.timeScale}, frame {Time.unscaledDeltaTime:0.####} s";
+        }
+
         static string ShotInfo()
         {
             var sb = new StringBuilder($"screen {Screen.width}x{Screen.height}");
@@ -1796,7 +1891,8 @@ namespace PrKit
         // flakes); checked every 15 frames, living members only (a KO stays a KO)
         static bool keepAlive, keepFit;
 
-        // the statuses that stop a member acting or aiming, KO among them
+        // the statuses that stop a member acting or aiming, KO among them (with these go all the game counts as fallen,
+        // Condition.GameOverTarget: Omega sends the party out of the battle one by one)
         static readonly Last.Defaine.ConditionType[] Disabling =
         {
             Last.Defaine.ConditionType.UnableFight, Last.Defaine.ConditionType.Mineralization, Last.Defaine.ConditionType.SlowlyMineralization,
@@ -1811,10 +1907,11 @@ namespace PrKit
         {
             var p = u?.BattleUnitDataInfo?.Parameter;
             if (p == null) return false;
-            var has = new HashSet<Last.Defaine.ConditionType>();
-            if (p.CurrentConditionList != null) foreach (var c in p.CurrentConditionList) if (c != null) has.Add((Last.Defaine.ConditionType)c.ConditionType);
+            HashSet<Last.Defaine.ConditionType> has = new HashSet<Last.Defaine.ConditionType>(), fallen = new HashSet<Last.Defaine.ConditionType>();
+            if (p.CurrentConditionList != null) foreach (var c in p.CurrentConditionList) if (c != null)
+                    { has.Add((Last.Defaine.ConditionType)c.ConditionType); if (c.GameOverTarget != 0) fallen.Add((Last.Defaine.ConditionType)c.ConditionType); }
             bool changed = false;
-            foreach (var t in Disabling) if (has.Contains(t)) { cc.InterruptRemoveCondition(u, t); changed = true; }
+            foreach (var t in Disabling.Union(fallen)) if (has.Contains(t)) { cc.InterruptRemoveCondition(u, t); changed = true; }
             if (p.CurrentHP < p.ConfirmedMaxHp()) { p.CurrentHP = p.ConfirmedMaxHp(); changed = true; }
             return changed;
         }
@@ -1965,17 +2062,61 @@ namespace PrKit
             var msg = Hooks.TypeByName("Last.Interpreter.Instructions.Message");
             var m = msg == null ? null : AccessTools.Method(msg, "Msg");
             if (m == null) { Kit.Info("[harness] no Message.Msg: skipmsg does nothing"); return; }
-            try { h.Patch(m, prefix: new HarmonyMethod(typeof(Harness), nameof(Msg_Prefix))); }
+            try
+            {
+                h.Patch(m, prefix: new HarmonyMethod(typeof(Harness), nameof(Msg_Prefix)),
+                    postfix: new HarmonyMethod(typeof(Harness), nameof(Msg_Postfix)));
+                // a script that goes on under its own message waits for that one in an instruction of its own
+                foreach (var name in new[] { "MsgFinishWait", "MsgWaitInput" })
+                    if (AccessTools.Method(msg, name) is { } wait)
+                        h.Patch(wait, prefix: new HarmonyMethod(typeof(Harness), nameof(MsgWait_Prefix)));
+            }
             catch (Exception e) { Kit.Warn($"[harness] Message.Msg not hooked: {e.Message}"); }
         }
 
         public static bool Msg_Prefix(Last.Interpreter.Core __0, ref int __result)
         {
-            if (!SkipMessages) return true;
+            if (!SkipMessages)
+            {
+                messageUp = true;
+                return true;
+            }
             if (logScriptMessages && __0?.op?.sValues is { Length: > 0 } values)
                 Kit.Info("[script message] " + values[0]);
+            if (messageUp)
+            {
+                ConfirmMessage();
+                return true;
+            }
             __result = 0;
             return false;
+        }
+
+        // A box that was up when skipping came on: only the last message of a run closes it, and closing it is what lets
+        // the field's people move again (a walk after a dropped box never ended: Zozo's bridge, Sabin at Gerad's). So
+        // that run plays to its end, each page confirmed as soon as it waits for the button.
+        static bool messageUp;
+
+        static void ConfirmMessage()
+        {
+            try
+            {
+                var box = Last.Management.MessageWindowClient.Instance();
+                if (box != null && (box.IsNewPageInputWaiting() || box.IsEndWaiting())) box.ExecutionInputAction();
+            }
+            catch (Exception e) { Kit.Warn("[harness] skipmsg: " + e.Message); }
+        }
+
+        public static bool MsgWait_Prefix(ref int __result)
+        {
+            if (!SkipMessages) return true;
+            __result = Last.Interpreter.Core.Next;
+            return false;
+        }
+
+        public static void Msg_Postfix(Last.Interpreter.Core __0, int __result)
+        {
+            if (messageUp && __result == Last.Interpreter.Core.Next && __0?.GetNextMnemonic() != "Msg") messageUp = false;
         }
 
         // --- battle log: every action as it's built, HP after each ------------------------------------
@@ -2044,6 +2185,9 @@ namespace PrKit
 #endif
         {
             if (!Active) return;
+#if FF4_BUILD || FF5_BUILD || FF6_BUILD
+            HarnessFights.Acted();
+#endif
             try
             {
                 var battle = BattlePlugManager.Instance();

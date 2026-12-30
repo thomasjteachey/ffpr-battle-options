@@ -39,6 +39,7 @@ namespace PrKit
         public string ValueKind = "";   // hp / mp
         public int? HpBefore, HpAfter, HpMax;
         public string StAdded = "", StRemoved = "";
+        public string AtkStats = "", TgtStats = "";   // a hit's numbers can be worked out again from these (LedgerStats)
         public string Flags = "";
         public string Text = "";
         public Dictionary<string, string> Notes;   // a mod's columns and notes (BattleLedger.Note)
@@ -132,7 +133,7 @@ namespace PrKit
             "seq", "time", "frame", "battle", "party", "kind", "src",
             "atk_side", "atk_id", "atk_slot", "atk", "command", "ability", "ability_type", "element", "power", "accuracy",
             "hits", "item", "tgt_side", "tgt_id", "tgt_slot", "tgt", "result", "hit_type", "value", "value_kind",
-            "tgt_hp_before", "tgt_hp_after", "tgt_hp_max", "st_added", "st_removed", "flags", "text",
+            "tgt_hp_before", "tgt_hp_after", "tgt_hp_max", "st_added", "st_removed", "atk_stats", "tgt_stats", "flags", "text",
         };
         public const string NotesColumn = "notes";
 
@@ -165,7 +166,7 @@ namespace PrKit
             N(e.Command); N(e.Ability); N(e.AbilityType); N(e.Element); N(e.Power); N(e.Accuracy); N(e.Hits); N(e.Item);
             S(e.TgtSide); N(e.TgtId); N(e.TgtSlot); S(e.Tgt);
             S(e.Result); S(e.HitType); N(e.Value); S(e.ValueKind);
-            N(e.HpBefore); N(e.HpAfter); N(e.HpMax); S(e.StAdded); S(e.StRemoved); S(e.Flags); S(e.Text);
+            N(e.HpBefore); N(e.HpAfter); N(e.HpMax); S(e.StAdded); S(e.StRemoved); S(e.AtkStats); S(e.TgtStats); S(e.Flags); S(e.Text);
             if (extra != null)
                 foreach (var column in extra)
                     S(e.Notes != null && e.Notes.TryGetValue(column, out var v) ? v : "");

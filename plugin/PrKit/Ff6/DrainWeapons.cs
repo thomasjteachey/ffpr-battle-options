@@ -91,14 +91,10 @@ namespace PrKit.Ff6
             try
             {
                 var c = __instance?.userCharaData;
-                var info = __instance?.calcInfo;
-                var weapon = info?.userWeapon;
-                if (c == null || weapon == null) return;
+                if (c == null || __instance.calcInfo?.userWeapon == null) return;
                 var hit = __result.GetHitType();
                 if (hit != HitType.Hit && hit != HitType.Critical) return;
-                var arm = info.userLeftWeapon != null && weapon.Id == info.userLeftWeapon.Id && weapon.Id != info.userRightWeapon?.Id
-                    ? BattleActData.ArmType.Left : BattleActData.ArmType.Right;
-                if (!Holds(c, rules.MpWeapons, arm)) return;
+                if (!Holds(c, rules.MpWeapons, StrikingHand.Arm)) return;
                 int value = __result.GetValue(false);
                 __result.SetStatus(value, HitType.MPHit, __result.GetHitCount(), __result.GetConditions(), false);
                 MpHits++;

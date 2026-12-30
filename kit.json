@@ -1,8 +1,8 @@
 {
   "url": "https://github.com/thomasjteachey/ffpr-kit.git",
   "path": "pr/plugin/PrKit",
-  "commit": "1e3e8e5093e12d031ad8a22e1ea987eea60883a5",
-  "subject": "Train 20261227-0715 (#242)",
+  "commit": "802013a1fd29f4a9850fa7667af670cd8636eb46",
+  "subject": "Skip the first copy of repeated FFVI field questions before Select (#317)",
   "tools": {
     "tools/pr_atlas.py": "pr/tools/pr_atlas.py",
     "tools/pr_bundle.py": "pr/tools/pr_bundle.py",

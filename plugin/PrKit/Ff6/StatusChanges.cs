@@ -169,7 +169,8 @@ namespace PrKit.Ff6
                         .Add(typeof(BattleConditionFunction), "Recovery", prefix: nameof(Hooks_.FunctionRecoveryStart), postfix: nameof(Hooks_.ScopeEnd))
                         .Add(typeof(BattleConditionFunction), "NaturalRemove", prefix: nameof(Hooks_.NaturalStart), postfix: nameof(Hooks_.ScopeEnd))
                         .Add(typeof(BattleConditionController), "BattleEndRecoveryCondition", prefix: nameof(Hooks_.BattleEndStart), postfix: nameof(Hooks_.BattleEndDone))
-                        .Add(typeof(BattleConditionController), "Init", postfix: nameof(Hooks_.Reset))
+                        // BattleConditionController.Init is copied into this one and never called itself
+                        .Add(typeof(BattleController), "InitBattleData", prefix: nameof(Hooks_.Reset))
                         .Add(typeof(BattleConditionController), "Update", postfix: nameof(Hooks_.Sweep))))
                         return false;
                     Changes.Add(change);

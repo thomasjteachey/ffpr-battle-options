@@ -8,14 +8,14 @@ using Last.Data.User;
 
 namespace PrKit.Ff6
 {
-    // A monster's heal on a monster that is undead and absorbs the heal's element heals. The SNES flips heal and damage
-    // once for the undead (C2/0BAF) and once more for the absorbed element (C2/0BDF), whoever casts. The PR flips for
-    // the absorbed element too, but BattleUtility.IsReverseRecovery (asked by DamageAggregater.CheckUndead, after a
-    // function's own Calc) leaves the undead flip out when a monster heals a monster, so one flip is left: damage.
-    // A party member's heal gets both and needs nothing. With an undead White Dragon that absorbs Holy, its own Pearl Wind
-    // heals it on the SNES (seen in the emulator, 2026-12-24: 20000 HP to 29999) and hurt it in the port.
-    // A monster's heal on an undead monster that does not absorb the element is left as the PR has it; on the SNES it
-    // would hurt.
+    // A monster's heal on an undead monster flips as a party member's does. The SNES flips heal and damage once for the
+    // undead (C2/0BAF: a "reverse on undead" attack, $11A2 bit 3, on a target with the undead bit $3C95.7), whoever
+    // casts, and once more for an absorbed element (C2/0BDF). The PR flips for the absorbed element too, but
+    // BattleUtility.IsReverseRecovery (asked by DamageAggregater.CheckUndead, after a function's own Calc) leaves the
+    // undead flip out when a monster heals a monster. A party member's heal gets it and needs nothing.
+    //  * absorbed element: both flips, a heal. An undead White Dragon that absorbs Holy: its own Pearl Wind heals it on
+    //    the SNES (seen in the emulator, 2026-12-24: 20000 HP to 29999) and hurt it in the port.
+    //  * otherwise: the undead flip, damage (the port healed it).
     public static class SnesUndeadAbsorb
     {
         const int Absorb = 4;   // ResistanceAttributeType
@@ -46,13 +46,15 @@ namespace PrKit.Ff6
             try
             {
                 if (enabled?.Invoke() != true) return;
+                if (__0.TryCast<EnemyCharacterParameter>() == null || __1.TryCast<EnemyCharacterParameter>() == null
+                    || !__1.IsUndead()) return;
                 int element = current.AttributeId;
-                if (element <= 0 || __0.TryCast<EnemyCharacterParameter>() == null
-                    || __1.TryCast<EnemyCharacterParameter>() == null || !__1.IsUndead()) return;
-                var resistance = __1.ConfirmedResistanceAttributeList();
-                if (resistance == null || !resistance.TryGetValue(element, out int type) || type != Absorb) return;
+                var resistance = element > 0 ? __1.ConfirmedResistanceAttributeList() : null;
+                bool absorbs = resistance != null && resistance.TryGetValue(element, out int type) && type == Absorb;
                 __result = true;
-                Last = $"ability {current.Id}: a monster heals an undead one that absorbs element {element}: both flips, a heal";
+                Last = absorbs
+                    ? $"ability {current.Id}: a monster heals an undead one that absorbs element {element}: both flips, a heal"
+                    : $"ability {current.Id}: a monster heals an undead one: the undead flip, damage";
                 if (Applied++ < 3) log?.Invoke(Last);
             }
             catch (Exception e) { Hooks.WarnOnce("SnesUndeadAbsorb", e); }

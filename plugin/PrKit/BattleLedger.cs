@@ -423,6 +423,8 @@ namespace PrKit
                     seen.Moved = false;
                     seen.Conditions = conditions;
                 }
+                row.AtkStats = Stats(source?.AttackUnitData);
+                row.TgtStats = Stats(target);
                 TakePending(pointer, row);
                 ring.Add(row);
             }
@@ -430,6 +432,18 @@ namespace PrKit
         }
 
         // --- reading the game ------------------------------------------------------------------------------------
+
+        // The stats a number is worked out from, as the game has them with gear and statuses on, so that a hit can be
+        // checked against the original game's own code later (tools/romjudge/log.py).
+        static string Stats(BattleUnitData unit)
+        {
+            var p = unit?.BattleUnitDataInfo?.Parameter;
+            if (p == null) return "";
+            string text = $"lv={p.ConfirmedLevel()} vigor={p.ConfirmedPower()} magic={p.ConfirmedMagic()} stamina={p.ConfirmedVitality()} " +
+                          $"attack={p.ConfirmedAttack()} defense={p.ConfirmedDefense()} mdef={p.ConfirmedAbilityDefense()} hp={p.CurrentHP} hpmax={p.ConfirmedMaxHp()}";
+            var types = Conditions(p);
+            return types.Length == 0 ? text : text + " st=" + string.Join("+", Array.ConvertAll(types, ConditionName));
+        }
 
         static void FillAct(LedgerEntry row, BattleActData data)
         {

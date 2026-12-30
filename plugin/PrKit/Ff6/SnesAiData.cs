@@ -37,6 +37,9 @@ namespace PrKit.Ff6
         // SNES monster -> {its battle event (F7) -> the story_mes keys of the event's talk}: events with only
         // talk that the PR has no scene for, shown as the monster's battle lines (a mod's Kaiser, Ziegfried, Wrexsoul)
         public Dictionary<int, Dictionary<int, string[]>> EventLines = new Dictionary<int, Dictionary<int, string[]>>();
+        // SNES monster -> its battle events whose whole turn the PR's battle script plays as the fight begins (Wrexsoul's
+        // line and first possession): the script's own copy of that turn gives way to its next one
+        public Dictionary<int, HashSet<int>> OpeningEvents = new Dictionary<int, HashSet<int>>();
         public HashSet<string> ConfirmLines = new HashSet<string>();
         // SNES monster -> {attack -> a mask of formation slots removed by the attack's SNES effect}.
         public Dictionary<int, Dictionary<int, int>> AttackExits = new Dictionary<int, Dictionary<int, int>>();
@@ -142,6 +145,9 @@ namespace PrKit.Ff6
                     Ints(em, p.Name, map);
                     d.EventModes[int.Parse(p.Name)] = map;
                 }
+            if (sai.TryGetProperty("opening_events", out var oe) && oe.ValueKind == JsonValueKind.Object)
+                foreach (var p in oe.EnumerateObject())
+                    d.OpeningEvents[int.Parse(p.Name)] = p.Value.EnumerateArray().Select(x => x.GetInt32()).ToHashSet();
             if (sai.TryGetProperty("event_lines", out var el) && el.ValueKind == JsonValueKind.Object)
                 foreach (var p in el.EnumerateObject())
                 {

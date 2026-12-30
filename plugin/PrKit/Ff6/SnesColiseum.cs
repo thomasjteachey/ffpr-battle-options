@@ -48,9 +48,16 @@ namespace PrKit.Ff6
         // When supplied, whether the party may run from a match (call SnesColiseum.Update each battle frame). The
         // remaster always lets it, and keeps the wager; the SNES game never does (C2/5BEF).
         public Func<bool> CanRun;
+        // When it answers true, the wager list has one wager a line and its prize beside it (SnesColiseumMenu.cs), in the
+        // game's own words: a prize IsRewardNameUnknown hides reads as question marks.
+        public Func<bool> PrizeColumn;
+        public string NoPrize = "None";   // that column's text for a wager that wins nothing
+        // A chosen wager is final: the fighter screen has no way back to the list, as on the SNES (its state $76, C3/AE0F,
+        // reads only the A button). The game's own question before that screen stays, and can still be declined.
+        public bool FinalWager;
     }
 
-    public static class SnesColiseum
+    public static partial class SnesColiseum
     {
         static SnesColiseumMod mod;
         [ThreadStatic] static int retainedWager;
@@ -62,7 +69,7 @@ namespace PrKit.Ff6
         public static string Last = "";        // tests: the game's own answer and the mod's
         public static string LastDrop = "";
         public static int GameMonster, GameReward;
-        public static int Hooked;
+        public static int Hooked, Wanted;     // hooks installed, of those this mod's settings ask for
 
         // rows as seed_info.coliseum writes them -> wager content id -> the rest
         public static Dictionary<int, int[]> Table(IEnumerable<int[]> rows)
@@ -91,11 +98,13 @@ namespace PrKit.Ff6
             }
             if (m.FormatPreview != null)
                 hooks.Add(typeof(ColosseumControllerBase), "SetDescriptionText", postfix: nameof(Preview_Postfix));
-            if (m.Wagerable != null)
+            if (m.Wagerable != null || m.PrizeColumn != null)
                 hooks.Add(typeof(ColosseumControllerBase), "CreateSelectItemList", postfix: nameof(WagerList_Postfix));
+            AddMenuHooks(hooks, m);
             var report = hooks.Apply();
             Hooked = report.Installed;
-            Kit.Info($"[{m.Name}] coliseum: {report.Installed} of {(3 + (m.OverridePrizeDrop ? 1 : 0) + (m.KeepWagerOnLoss ? 2 : 0) + (m.FormatPreview != null ? 1 : 0) + (m.Wagerable != null ? 1 : 0))} hooks installed");
+            Wanted = report.Installed + report.RequiredFailed + report.OptionalFailed;
+            Kit.Info($"[{m.Name}] coliseum: {Hooked} of {Wanted} hooks installed");
         }
 
         // CanRun's answer, for the match being fought. A match the game itself won't let you run from stays so.
@@ -115,8 +124,15 @@ namespace PrKit.Ff6
 
         public static string LastWagerList = "";   // tests: what the last wager list left out
 
-        // The mod's menu leaves these items out: drop them from the game's list before it is shown.
-        public static void WagerList_Postfix(Il2CppSystem.Collections.Generic.List<ItemListContentData> __result)
+        // The game's list before it is shown: the items the mod's menu leaves out go, then each wager gets its prize.
+        public static void WagerList_Postfix(ColosseumControllerBase __instance,
+            Il2CppSystem.Collections.Generic.List<ItemListContentData> __result)
+        {
+            DropUnwagerable(__result);
+            AddPrizes(__instance, __result);
+        }
+
+        static void DropUnwagerable(Il2CppSystem.Collections.Generic.List<ItemListContentData> __result)
         {
             try
             {
@@ -216,6 +232,7 @@ namespace PrKit.Ff6
             Harness.Register("coliseumstate", HarnessState,
                 "coliseumstate [content ids]: native wager screen, battle flag and inventory counts");
             Harness.Register("coliseumfocus", FocusWager, "coliseumfocus <content id>: put an owned wager first in the test menu");
+            Harness.Register("coliseumclick", ClickWager, "coliseumclick <content id> [prize]: a mouse click on that wager's name, or on its prize");
         }
 
         static string FocusWager(string[] args)
@@ -233,7 +250,11 @@ namespace PrKit.Ff6
                 if (item?.contentId != wager) continue;
                 // The scroll view only creates the visible objects. Keep the test on the first
                 // row so the real cursor and confirm handler use the same list entry.
+                bool paired = i + 1 < contents.Count && IsPrize(contents[i + 1]);
+                var prize = paired ? contents[i + 1] : null;
+                if (paired) contents.RemoveAt(i + 1);
                 contents.RemoveAt(i);
+                if (paired) contents.Insert(0, prize);
                 contents.Insert(0, item);
                 var select = AccessTools.Method(typeof(Last.UI.KeyInput.ColosseumController), "SelectContent");
                 select.Invoke(controller, new object[] { 0, (CustomScrollView.WithinRangeType)0 });
@@ -284,15 +305,17 @@ namespace PrKit.Ff6
                 $"coliseum: window {(window?.IsOpen == true ? "open" : "closed")}",
                 $"arena {battle?.IsBattle() == true && battle.IsColosseumBattle()}",
             };
+            if (battle?.IsBattle() == true && battle.IsColosseumBattle()) state.Add($"can run {battle.IsBattleEscapable}");
             if (controller != null && window.IsOpen)
             {
                 var wares = new List<int>();
                 if (controller.contentDataList != null)
                     foreach (var item in controller.contentDataList)
-                        if (item != null && wares.Count < 12) wares.Add(item.contentId);
+                        if (item != null && !IsPrize(item) && wares.Count < 12) wares.Add(item.contentId);
                 int selected = controller.GetSelectItemId();
                 state.Add($"{controller.colosseumState}, wager {selected}, items [{string.Join(",", wares)}]" +
                           $" of {controller.contentDataList?.Count ?? 0}");
+                state.Add(MenuState(controller));
                 if (!string.IsNullOrEmpty(LastWagerList)) state.Add($"wager list {LastWagerList}");
                 // what the game will fight for the selected wager (its own lookup, through the mod's table)
                 if (selected > 0 && GameData() is { } data)

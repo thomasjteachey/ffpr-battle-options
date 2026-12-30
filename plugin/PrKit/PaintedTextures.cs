@@ -68,6 +68,9 @@ namespace PrKit
             return px;
         });
 
+        // the game's own pixels of a texture, whatever it shows now
+        public Color32[] Own(Texture2D game) => Pixels(kept.TryGetValue(game.Pointer, out var k) ? k.Kept : game);
+
         // said once for each `about`
         public void Warn(string about, string what)
         {

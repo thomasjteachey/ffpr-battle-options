@@ -1,34 +1,24 @@
 using System;
-using HarmonyLib;
 using Last.Management;
 using Popup = Last.UI.KeyInput.ChangeNamePopup;
 
 namespace PrKit
 {
-    // The window a script opens to have the player name a character (a SysCall of every PR: ChangeSingleNameClient). The
-    // remaster opens it from a scene its event procedure runs, and that is what keeps the player still and the menu shut.
-    // A script the interpreter plays by itself (Integrator.Execute, as the event VM's) has no such procedure: behind the
-    // window the party walked, met monsters and opened the menu. So the field takes no input while the window is open.
+    // The window a script opens to have the player name a character (a SysCall of every PR: ChangeSingleNameClient). In a
+    // scene without the remaster's event procedure the field takes no input behind it (FieldInput): the party walked, met
+    // monsters and opened the menu.
     public static class NamingWindow
     {
-        static bool enabled;
-
         public static bool IsOpen => ChangeSingleNameClient.Instance?.IsOpen == true;
 
-        public static void Enable(Harmony h)
-        {
-            if (enabled) return;
-            enabled = true;
-            Hooks.Patch(h, typeof(FieldMap), "IsGameUiOperable", typeof(NamingWindow), postfix: nameof(Operable_Postfix));   // the menu
-            Hooks.Patch(h, typeof(InputDevice), "ObserveInput", typeof(NamingWindow), prefix: nameof(Observe_Prefix));       // walking, talking
-        }
-
-        public static void Operable_Postfix(FieldMap __instance, ref bool __result)
-        {
-            if (__result && Hooks.IsA<FieldMap>(__instance) && IsOpen) __result = false;
-        }
-
-        public static bool Observe_Prefix(InputDevice __instance) => !Hooks.IsA<InputDevice>(__instance) || !IsOpen;
+#if FF4_BUILD
+        // Namingway's window, the whole party at once
+        public static bool ListIsOpen => ChangeNameClient.Instance()?.IsOpen() == true;
+        internal static void CloseList() => ChangeNameClient.Instance()?.Close();
+#else
+        public static bool ListIsOpen => false;
+        internal static void CloseList() { }
+#endif
 
         static Popup Field()
         {

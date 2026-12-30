@@ -34,7 +34,10 @@ namespace PrKit.Ff6
 
         public static string Last = "";
         public static int Calls, Cells, AttrCells, Missing;
-        static readonly Dictionary<IntPtr, MapTileUVData[]> snapshot = new Dictionary<IntPtr, MapTileUVData[]>();
+        // Each layer's cells as the map was loaded, by the layer data's address. The data itself is kept too: while this
+        // holds it, no later map's layer can be made at its address and be taken for it.
+        static readonly Dictionary<IntPtr, (MapTileGroupLayerData data, MapTileUVData[] cells)> snapshot =
+            new Dictionary<IntPtr, (MapTileGroupLayerData data, MapTileUVData[] cells)>();
         static Func<bool> active = () => true;
         static bool enabled;
 
@@ -101,14 +104,12 @@ namespace PrKit.Ff6
 
         static MapTileUVData[] Original(MapLayerMesh m)
         {
-            var key = m.LayerData.Pointer;
-            if (!snapshot.TryGetValue(key, out var orig))
-            {
-                var uvs = m.LayerData.MapTileUvDatas;
-                orig = new MapTileUVData[uvs?.Length ?? 0];
-                for (int i = 0; i < orig.Length; i++) orig[i] = uvs[i];
-                snapshot[key] = orig;
-            }
+            var data = m.LayerData;
+            if (snapshot.TryGetValue(data.Pointer, out var kept)) return kept.cells;
+            var uvs = data.MapTileUvDatas;
+            var orig = new MapTileUVData[uvs?.Length ?? 0];
+            for (int i = 0; i < orig.Length; i++) orig[i] = uvs[i];
+            snapshot[data.Pointer] = (data, orig);
             return orig;
         }
 
@@ -119,12 +120,21 @@ namespace PrKit.Ff6
             return new MapTileUVData(id, frames);
         }
 
-        // the cell's new entry: a copy of an original cell (its own animation kept) or a tile id
+        // The cell's new entry: a copy of an original cell (its own animation kept) or a tile id. The copy gets a list of
+        // frames of its own: MapTileUVData.Destroy empties the list of the cell it runs on, and a shared one with it.
         static MapTileUVData Copy(MapTileUVData src)
         {
             if (src == null) return null;
             var anim = src.TileAnimDatas;
-            return anim != null && anim.Length > 0 ? new MapTileUVData(src.TileId, anim) : Frame(src.TileId);
+            int n = anim?.Length ?? 0;
+            var frames = new Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppReferenceArray<TileMapTileAnimData>(n);
+            for (int i = 0; i < n; i++)
+            {
+                var frame = anim[i];
+                if (frame == null) return Frame(src.TileId);   // a cell the game has let go
+                frames[i] = frame;
+            }
+            return n > 0 ? new MapTileUVData(src.TileId, frames) : Frame(src.TileId);
         }
 
         static readonly string[] Order = { "bottom", "ground", "upper", "ceil" };

@@ -13,12 +13,15 @@ namespace PrKit
     // that wants it is up. No picture ships, only the changes, by room or by tile sheet:
     //  - rooms: a mod's map that is one of the game's in another palette (a night, a snowfield, a cave of another stone).
     //    Rooms of one map group can differ, and the game's own rooms keep the game's colors.
+    //    A room can also have tiles of its group's other sheets: the game draws a whole room from one, so they are copied
+    //    to squares its own sheet leaves empty (`sheet`, `tiles`: one_sheet.py).
     //  - sheets: every map that draws with a tile sheet, with its animated colors, the far and near pictures behind and
     //    before it and the color of its water. A room's own entry comes before its sheet's.
     //
     //   RoomColors.Install(harmony, file);     in the plugin's Load, or a seed's file each time it changes (null: the game's)
     //   RoomColors.Tick();                     every frame, for `rooms`
-    //   file: {"grades": {"<name>": "<ColorGrade>"}, "rooms": {"<map id>": {"map": "Map_20230_2", "grade": "<name>"}},
+    //   file: {"grades": {"<name>": "<ColorGrade>"}, "rooms": {"<map id>": {"map": "Map_20230_2", "grade": "<name>"}
+    //              or {"map": .., "sheet": "map278", "tiles": {"map277": [square, tile, ...]}} or both},
     //          "sheets": {"<texture>": "<name>"}}           (one of the two will do; ff6_palettes.py writes sheets)
     //
     // A map's layers all draw from its group's tile atlases (MapTileGroupData.TileTexture), which the game loads once for
@@ -33,7 +36,8 @@ namespace PrKit
         // what a layer's shader is told of its water (WaterLayer, WorldmapFarBgOcean)
         static readonly string[] WaterColors = { "_WaterColor", "_OceanBaseColor", "_OceanAddColor" };
 
-        static readonly Dictionary<int, (string Map, ColorGrade Grade)> rooms = new Dictionary<int, (string, ColorGrade)>();
+        static readonly Dictionary<int, (string Map, ColorGrade Grade, RoomTiles Tiles)> rooms =
+            new Dictionary<int, (string, ColorGrade, RoomTiles)>();                             // Grade, Tiles: null without
         static readonly Dictionary<string, (string Name, ColorGrade Grade)> sheets =
             new Dictionary<string, (string, ColorGrade)>(StringComparer.OrdinalIgnoreCase);       // Grade null: the game's
         static readonly PaintedTextures painted = new PaintedTextures("room colors");
@@ -90,7 +94,8 @@ namespace PrKit
         {
             var grades = new Dictionary<string, ColorGrade>();
             ColorGrade Of(string text) => text == null ? null : grades.TryGetValue(text, out var g) ? g : grades[text] = ColorGrade.Parse(text);
-            foreach (var (id, name, grade) in RoomGrades.Read(json)) rooms[id] = (name, Of(grade));
+            var tiles = RoomGrades.Tiles(json);
+            foreach (var (id, name, grade) in RoomGrades.Read(json)) rooms[id] = (name, Of(grade), tiles.GetValueOrDefault(id));
             foreach (var (texture, name, grade) in RoomGrades.Sheets(json)) sheets[texture] = (name, Of(grade));
         }
 
@@ -135,11 +140,46 @@ namespace PrKit
         static void Show(Texture2D texture, string of)
         {
             if (texture == null) return;
-            if (rooms.TryGetValue(shownIn, out var room) && texture.name == of)
-                painted.Paint(texture, $"{revision}|room {room.Map}", room.Grade);
+            if (rooms.TryGetValue(shownIn, out var room) && texture.name == of && (room.Grade != null || room.Tiles?.Sheet == of))
+                painted.Paint(texture, $"{revision}|room {room.Map}", own => Room(texture, own, room.Grade, room.Tiles?.Sheet == of ? room.Tiles : null));
             else if ((Find(texture.name, out var change) || Find(of, out change)) && change.Grade != null)
                 painted.Paint(texture, $"{revision}|{change.Name}", change.Grade, marks: true);
             else painted.PutBack(texture.Pointer);
+        }
+
+        // the room's sheet with its borrowed tiles, in the room's colors
+        static Color32[] Room(Texture2D texture, Func<Color32[]> own, ColorGrade grade, RoomTiles tiles)
+        {
+            var px = own();
+            if (tiles != null)
+                foreach (var from in tiles.From)
+                {
+                    var other = Beside(texture, from.Key);
+                    if (other == null) painted.Warn($"{texture.name}+{from.Key}", $"map {shownIn}: no sheet {from.Key} beside {texture.name}; its tiles are left out");
+                    else RoomTiles.Copy(px, texture.width, painted.Own(other), other.width, from.Value);
+                }
+            if (grade != null) PaintedTextures.Repaint(px, grade);
+            return px;
+        }
+
+        // another sheet of the map group a sheet is of: the game loads them together
+        static Texture2D Beside(Texture2D texture, string name)
+        {
+            var groups = MapLoadProcessor.GetMapManager()?.tilesetList;
+            if (groups == null) return null;
+            foreach (var group in groups)
+            {
+                Texture found = null;
+                bool here = false;
+                foreach (var sheet in group.Value)
+                {
+                    if (sheet.Value == null) continue;
+                    here |= sheet.Value.Pointer == texture.Pointer;
+                    if (sheet.Value.name == name) found = sheet.Value;
+                }
+                if (here && found != null) return found.TryCast<Texture2D>();
+            }
+            return null;
         }
 
         // what a texture takes: its own entry, or the one of the name before an ending
@@ -172,7 +212,7 @@ namespace PrKit
                 Open(__2);
                 sheet = tiles.name;
                 int n = Take(tiles);
-#if !FF4_BUILD      // FF IV's rooms have no texture for their palette's animation
+#if FF5_BUILD || FF6_BUILD      // FF I to IV's rooms have no texture for their palette's animation
                 n += Take(__2?.paletteAnimTex);
 #endif
                 if (__1?.scenerySpriteList != null)
@@ -232,6 +272,56 @@ namespace PrKit
                 m.SetColor(name, changed);
                 water[(m.Pointer, name)] = m.GetColor(name);
             }
+        }
+
+        // for the harness: the sheets the room's layers draw from as they are now, and of each borrowed tile how many
+        // harness: the sheets as they are now, a PNG each in `folder`
+        internal static string Save(string folder)
+        {
+            System.IO.Directory.CreateDirectory(folder);
+            var names = new List<string>();
+            foreach (var (texture, of) in seen.Values)
+            {
+                if (texture == null) continue;
+                var copy = new Texture2D(texture.width, texture.height, TextureFormat.RGBA32, false);
+                copy.SetPixels32(PaintedTextures.Pixels(texture));
+                System.IO.File.WriteAllBytes(System.IO.Path.Combine(folder, $"{names.Count}-{texture.name}.png"), ImageConversion.EncodeToPNG(copy));
+                UnityEngine.Object.Destroy(copy);
+                names.Add($"{texture.name} ({of}) {texture.width}x{texture.height}");
+            }
+            return $"room colors: saved {names.Count} sheets: {string.Join(", ", names)}";
+        }
+
+        // pixels its square shows and how many the tile has
+        public static string Sheets()
+        {
+            var lines = new List<string> { Describe() };
+            rooms.TryGetValue(shownIn, out var room);
+            foreach (var (texture, of) in seen.Values)
+            {
+                if (texture == null) continue;
+                lines.Add($"{texture.name} ({of}): {texture.width}x{texture.height} {texture.format}{(room.Tiles?.Sheet == of ? ", the room's own" : "")}");
+                if (room.Tiles?.Sheet != of) continue;
+                var now = PaintedTextures.Pixels(texture);
+                foreach (var from in room.Tiles.From)
+                {
+                    var other = Beside(texture, from.Key);
+                    if (other == null) { lines.Add($"  {from.Key}: not there"); continue; }
+                    var px = painted.Own(other);
+                    var squares = new List<string>();
+                    for (int i = 0; i + 1 < from.Value.Length; i += 2)
+                        squares.Add($"{from.Value[i]}: {Drawn(now, texture, from.Value[i])} of {Drawn(px, other, from.Value[i + 1])}");
+                    lines.Add($"  {from.Key} {other.width}x{other.height} {other.format}: {string.Join(", ", squares)}");
+                }
+            }
+            return string.Join("\n", lines);
+        }
+
+        static int Drawn(Color32[] px, Texture2D of, int tile)
+        {
+            var square = new Color32[RoomTiles.Side * RoomTiles.Side];
+            RoomTiles.Copy(square, RoomTiles.Side, px, of.width, new[] { 0, tile });
+            return Array.FindAll(square, p => p.a > 0).Length;
         }
 
         public static string Describe() =>

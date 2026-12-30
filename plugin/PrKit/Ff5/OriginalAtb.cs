@@ -273,7 +273,7 @@ namespace PrKit.Ff5
             var c = u.GetOwnedCharacterData();
             if (c?.EquipmentData == null) return false;
             foreach (var kv in c.EquipmentData)
-                if (kv.Value != null && kv.Value.Weapon != null && kv.Value.ItemId == R.FirstTurnWeapon) return true;
+                if (kv.Value != null && kv.Value.Weapon != null && kv.Value.ItemId == R.FirstTurnWeapon) return !WeaponRules.Plain(kv.Value.ContentId);
             return false;
         }
 
