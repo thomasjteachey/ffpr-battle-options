@@ -448,5 +448,25 @@
   ["S1:145&!S1:166", "Dive near the site of the first tower. Plan the route back before going deep."],
   ["S1:145&!S1:148", "Search the sea floor for a long trench. Check the switches around the underground shops."],
   ["S1:145&!S1:150", "Look underwater for a passage to the falls in the northwest. Search along the water."]
+ ],
+ "goals": [
+  {"title": "Learning skills", "hint": "Keep Learning equipped. Let an enemy hit a learner with its technique, then win. Use Control for support skills and match level requirements for targeted attacks.", "when": "S1:16", "soon": "", "answer": "There are 30 Blue Magic spells. Try Goblin Punch, Aero and Vampire early. Use Control for White Wind and Mighty Guard."},
+  {"title": "Village stage", "hint": "Sit by the stage at the first village pub. Wait for the way to clear, then play the piano.", "when": "S1:16&(!S1:84|S1:138)&!S1:220", "soon": "", "answer": "Play the piano in Tule. Each town counts only once."},
+  {"title": "Port piano", "hint": "Play at the pub in the port south of the wrecks.", "when": "S1:29&(!S1:84|S1:138)&!S1:221", "soon": "", "answer": "Play the piano in Carwen. Each town counts only once."},
+  {"title": "Western piano", "hint": "Play at the pub in the town surrounded by fire.", "when": "S1:38&(!S1:84|S1:138)&!S1:222", "soon": "", "answer": "Play the piano in Karnak. Each town counts only once."},
+  {"title": "Southwest piano", "hint": "Sail southwest to the town by the cave. Play at the pub.", "when": "S1:52&(!S1:84|S1:138)&!S1:223", "soon": "", "answer": "Play the piano in Jachol. Each town counts only once."},
+  {"title": "Island piano", "hint": "Visit the musician's house on the crescent island. Play the piano and speak to the owner.", "when": "S1:52&(!S1:84|S1:138)&!S1:224", "soon": "", "answer": "Play the piano in Crescent. Each town counts only once."},
+  {"title": "Hidden piano", "hint": "At the first town beyond the long bridge, walk through the left wall of the pub to play.", "when": "S1:87&(!S1:126|S1:138)&!S1:225", "soon": "", "answer": "Play the piano in Regole. Each town counts only once."},
+  {"title": "Forest piano", "hint": "Play in the pub in the village just west of the great forest.", "when": "S1:115&(!S1:126|S1:138)&!S1:226", "soon": "", "answer": "Play the piano in Moore. Each town counts only once."},
+  {"title": "Backstage piano", "hint": "Walk in the narrow strip of southern forest until you find a village. Check behind the pub and follow the hidden passages.", "when": "S1:138&!S1:227", "soon": "", "answer": "Play the piano in Phantom Village. Each town counts only once."},
+  {"title": "Encore", "hint": "After playing all eight pianos, perform again for the musician on the crescent island. Speak to the musician more than once.", "when": "S1:219&!S2:2", "soon": "", "answer": "Return to Crescent for Hero's Rime. Check for Sinewy Etude too."},
+  {"title": "Mountain rescue", "hint": "On the mountain north of the beast village, watch for a fight where one target calls for help. Defeat only its attackers and use the item afterwards.", "when": "S1:97&!S1:126", "soon": "", "answer": "Protect Golem on Drakenvale. Avoid group damage. Use the Golem item to learn the summon."},
+  {"title": "Village lesson", "hint": "Talk to the group running in circles in the village below the mountain.", "when": "S1:97&!S1:255", "soon": "", "answer": "Ask a werewolf in Quelb about Requiem."},
+  {"title": "Castle lesson", "hint": "Search the bedroom in the castle west of the small island. Read the book by the bed.", "when": "S1:102&!S1:210", "soon": "", "answer": "Read the book in Castle Surgate for Swift Song."},
+  {"title": "Timed challenge", "hint": "Enter the cave near the western village and take the long route to the basement under a castle. Save before examining the figure there.", "when": "S1:138&!S2:29", "soon": "", "answer": "Use Jachol Cave to reach Odin under Castle Bal. Win within a minute."},
+  {"title": "Sealed pedestals", "hint": "Bring each tablet back to the sealed castle. Release three weapons per tablet and check all twelve pedestals.", "when": "S1:138&!(S1:180&S1:181&S1:182&S1:183&S1:184&S1:185&S1:186&S1:187&S1:188&S1:189&S1:190&S1:191)", "soon": "", "answer": "Take the tablets from the Pyramid of Moore, Island Shrine, Great Sea Trench and Istory Falls to Kuza."},
+  {"title": "Completion targets", "hint": "Master all 22 jobs on one character and bring everyone to level 50. Aim for 2,000 enemies defeated and 500,000 gil earned.", "when": "S1:138", "soon": "", "answer": ""},
+  {"title": "Optional challenge", "hint": "Save before approaching the roaming figure by the waterfall. Prepare for repeated counters and try lightning.", "when": "S1:153&!monster:254", "soon": "", "answer": "Omega patrols the waterfall in the Interdimensional Rift."},
+  {"title": "Guarded chest", "hint": "Save before opening the chests in the crystal passages. Equip water protection before the fight.", "when": "S1:153&!monster:385", "soon": "", "answer": "Shinryu guards a chest in the final stretch of the Rift. Coral Rings help against the opening attack."}
  ]
 }

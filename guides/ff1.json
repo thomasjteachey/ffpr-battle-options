@@ -33,5 +33,35 @@
     "S1:47&!S1:48": "Bring the unusual metal back to the smith west of the first castle."
   },
   "hints": {},
-  "locations": {}
+  "locations": {},
+  "goals": [
+    {
+      "when": "S1:9",
+      "title": "Ship puzzle",
+      "hint": "While sailing, hold Confirm and tap Cancel repeatedly until the puzzle opens. Starting it is enough."
+    },
+    {
+      "when": "S1:13",
+      "title": "Locked doors",
+      "hint": "Retrace your steps through both early castles, the ruined keep, the marsh, the first shrine and the western caves. Search behind the buildings too.",
+      "answer": "Revisit Cornelia Castle, Elfheim Castle, Western Keep, Marsh Cave, Chaos Shrine and Mount Duergar."
+    },
+    {
+      "when": "S1:25&!monster:87",
+      "title": "Rare encounter",
+      "hint": "Try the desert around the tall tower in the east. Keep encounters on and check your bestiary after each new fight.",
+      "answer": "Look for Tyrannosaur in the Yahnikurm Desert."
+    },
+    {
+      "when": "S1:33&!monster:119",
+      "title": "Bridge patrol",
+      "hint": "On the highest floor beyond the desert tower, walk the long bridge before the far platform. A rare encounter here can take many tries.",
+      "answer": "Warmech appears on Flying Fortress 5F."
+    },
+    {
+      "when": "S1:25",
+      "title": "Completion targets",
+      "hint": "Reach level 50 with everyone. Aim for 500 enemies defeated and 100,000 gil earned. Enter every marked location, even if it has no treasure."
+    }
+  ]
 }

@@ -46,6 +46,7 @@ namespace BattleOptions
 
         static Area[] areas;
         static (Rule When, string Hint)[] route, side;
+        static (Rule When, Rule Soon, string Title, string Hint, string Answer)[] goals;
         static int[] bestiary;
         static Dictionary<int, (bool World, int[] Enemies)> encounters;
         static Box[] allChests, allHidden;
@@ -138,6 +139,8 @@ namespace BattleOptions
                     .Select(r => (Rule.Parse(r[0].GetString()), r[1].GetString())).ToArray();
                 route = Steps("route");
                 side = Steps("side");
+                goals = root.GetProperty("goals").EnumerateArray().Select(g =>
+                    (Rule.Parse(Text(g, "when")), Warning(Text(g, "soon")), Text(g, "title"), Text(g, "hint"), Text(g, "answer"))).ToArray();
                 bestiary = Numbers(root.GetProperty("bestiary"));
                 encounters = root.GetProperty("maps").EnumerateArray().ToDictionary(m => m.GetProperty("map").GetInt32(),
                     m => (m.GetProperty("world").GetBoolean(), Numbers(m.GetProperty("enemies"))));
@@ -393,6 +396,9 @@ namespace BattleOptions
             if (seed != null)
                 lines.Add(new Line { Stage = Stage.Guide, Title = "Shuffled pickups",
                     Detail = "Check each room before leaving. The guide tracks treasure flags. Contents, enemies and special rewards vary by seed." });
+            if (seed != null)
+                foreach (var tip in seed.RunTips())
+                    lines.Add(new Line { Stage = Stage.Side, Title = tip.Title, Detail = tip.Hint });
             foreach (var p in places) p.Now = StageOf(p.Opens, p.Soon, p.Closes);
 
             // an enemy is out of reach only when every place it lives in has closed, and counts once
@@ -486,11 +492,23 @@ namespace BattleOptions
                     $"Missable objectives completed: {Found}    Out of reach: {Missed}\n" +
                     "Area counts include rooms you may need to return to. Missables are listed separately.",
                 Reveal = $"Chests: {ch}/{allChests.Length}\nHidden items: {hi}/{allHidden.Length}\nBestiary: {met}/{bestiary.Length}\n" +
-                    "These totals cover the game tables. Some entries may be unavailable in a modified game.",
+                    "Counts use unique pickup flags. Achievement totals can differ. Mods may change which entries are available.",
             });
+            if (seed == null)
+                foreach (var goal in goals)
+                {
+                    if (!goal.When.Holds) continue;
+                    bool urgent = goal.Soon?.Holds == true;
+                    lines.Add(new Line
+                    {
+                        Stage = urgent ? Stage.ClosingSoon : Stage.Side, Title = goal.Title,
+                        Count = urgent ? "Check before leaving" : "Guide tip", Detail = goal.Hint,
+                        Reveal = goal.Answer.Length > 0 ? goal.Answer : null,
+                    });
+                }
             int trip = 0;
             foreach (var step in side)
-                if (step.When.Holds)
+                if (seed?.ShuffledRecruits != true && step.When.Holds)
                     lines.Add(new Line { Stage = Stage.Side, Title = $"Detour {++trip}", Detail = step.Hint });
             return lines.OrderBy(l => l.Stage).ThenByDescending(l => l.Here).ToList();
         }
@@ -585,6 +603,13 @@ namespace BattleOptions
                 if (!soon) { announced.Remove(e); continue; }
                 if (announced.Add(e) && !e.Done.Holds) left++;
             }
+            if (Seed == null)
+                foreach (var goal in goals)
+                {
+                    if (goal.Soon == null) continue;
+                    if (!goal.When.Holds || !goal.Soon.Holds) announced.Remove(goal.Soon);
+                    else if (announced.Add(goal.Soon)) left++;
+                }
             return left;
         }
 
