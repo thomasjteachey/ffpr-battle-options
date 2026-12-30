@@ -21,6 +21,7 @@ namespace BattleOptions
         public int CheckBank { get; set; }
         public int HuntBank { get; set; }
         public int[] HuntFlags { get; set; }
+        public bool OwnEvents { get; set; }   // its events run in an interpreter of its own, not in the game's
 
         static Dictionary<string, Dictionary<string, SeedGuide>> profiles;
 
@@ -34,6 +35,9 @@ namespace BattleOptions
             }
             return profiles.TryGetValue(game, out var mods) && mods.TryGetValue(tags[0], out var guide) ? guide : null;
         }
+
+        internal static bool RunsOwnEvents(string game, List<string> tags) =>
+            tags != null && tags.Any(t => Find(game, new List<string> { t })?.OwnEvents == true);
 
         // The library replaces state.json on seed switches, including switches caused by a load.
         // Cache only the mode and flags, never the save's progress or the seed's reward tables.

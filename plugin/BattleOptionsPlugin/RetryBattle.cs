@@ -37,12 +37,10 @@ namespace BattleOptions
     // the battle's own copy of the window instead (BeforeLossEnds), and its Yes and its title question do what the field's do.
     sealed class RetryBattle : Feature
     {
-        // Career Day's events run in the kit's SNES interpreter, which notes the loss as soon as it is decided and would play
-        // the lost fight's branch after a retry that was won (SnesEventPrHost).
-        static readonly string[] OwnEvents = { "CareerDay" };
-
         internal static bool Hooked { get; private set; }
-        internal static bool Offered => Hooked && !(GameFeatures.SaveTags?.Any(t => OwnEvents.Contains(t)) ?? false);
+        // Not in a mod whose events run in the kit's SNES interpreter: that notes the loss as soon as it is decided and would
+        // play the lost fight's branch after a retry that was won (SnesEventPrHost).
+        internal static bool Offered => Hooked && !SeedGuide.RunsOwnEvents(Missables.GameId, GameFeatures.SaveTags);
         internal static bool Wanted => Offered && Settings.RetryBattle?.Value == true;
 
         // --- the fight's start --------------------------------------------------------------------------------------------
