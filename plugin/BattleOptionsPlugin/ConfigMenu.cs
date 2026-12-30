@@ -51,6 +51,7 @@ namespace BattleOptions
         internal const int SmoothWalkingType = 7135;
         internal const int AlwaysWalkType = 7136;
         internal const int TagInType = 7137;
+        internal const int MoreSavesType = 7139;
         // the Extra Options page's submenus (Groups): a row that opens one, GroupType + its Group
         internal const int GroupType = 7180;
         internal const int MissablesType = 7133;
@@ -96,24 +97,28 @@ namespace BattleOptions
             catch (Exception) { return 0; }
         }
 
-        // The Extra Options page's submenus, in menu order: where in the game a row's setting shows
-        enum Group { Battle, EnemyInfo, Exploration, Graphics, Menus, Multipliers }
+        // The Extra Options page's submenus: where in the game a row's setting shows. Everything that scales the game
+        // by a factor is in Multipliers, which has submenus of its own.
+        enum Group { Battle, EnemyInfo, Exploration, Graphics, Menus, Multipliers, PartyRates, EnemyRates, RewardRates, PaceRates }
 
-        static readonly (Group Group, string Key, string Name)[] Groups =
+        // in menu order; In: the submenu it is inside (null: on the Extra Options page itself)
+        static readonly (Group Group, Group? In, string Key, string Name)[] Groups =
         {
-            (Group.Battle, "Battle", Words.BattleGroupName),
-            (Group.Multipliers, "Multipliers", "Multipliers"),
-            (Group.EnemyInfo, "EnemyInfo", Words.EnemyGroupName),
-            (Group.Exploration, "Exploration", Words.ExplorationGroupName),
-            (Group.Graphics, "Graphics", Words.GraphicsGroupName),
-            (Group.Menus, "Menus", Words.MenusGroupName),
+            (Group.Battle, null, "Battle", Words.BattleGroupName),
+            (Group.Multipliers, null, "Multipliers", Words.MultipliersGroupName),
+            (Group.PartyRates, Group.Multipliers, "PartyMultipliers", Words.PartyRatesGroupName),
+            (Group.EnemyRates, Group.Multipliers, "EnemyMultipliers", Words.EnemyRatesGroupName),
+            (Group.RewardRates, Group.Multipliers, "RewardMultipliers", Words.RewardRatesGroupName),
+            (Group.PaceRates, Group.Multipliers, "PaceMultipliers", Words.PaceRatesGroupName),
+            (Group.EnemyInfo, null, "EnemyInfo", Words.EnemyGroupName),
+            (Group.Exploration, null, "Exploration", Words.ExplorationGroupName),
+            (Group.Graphics, null, "Graphics", Words.GraphicsGroupName),
+            (Group.Menus, null, "Menus", Words.MenusGroupName),
         };
 
         // Our rows, each submenu's in menu order: submenu, type, boolean setting (null for the background mode), name, help, offered
         static readonly List<(Group Group, int Type, Func<BepInEx.Configuration.ConfigEntry<bool>> Entry, string Name, string Help, Func<bool> Offered)> OurRows = new()
         {
-            (Group.Battle, BattleSpeedType, () => null, Words.BattleSpeedName, Words.BattleSpeedHelp, () => PrKit.AutoBattleSpeed.Hooked),
-            (Group.Battle, AutoSpeedType, () => null, Words.AutoSpeedName, Words.AutoSpeedHelp, () => PrKit.AutoBattleSpeed.Hooked),
             (Group.Battle, CastBarsType, () => Settings.CastBars, Words.CastBarsName, Words.CastBarsHelp, () => GameFeatures.HasCastBars),
             (Group.Battle, TurnOrderType, () => Settings.TurnOrder, Words.TurnOrderName, Words.TurnOrderHelp, () => TurnOrder.Offered),
             (Group.Battle, CombatLogType, () => Settings.CombatLog, Words.CombatLogName, Words.CombatLogHelp, () => CombatLog.Available),
@@ -121,6 +126,10 @@ namespace BattleOptions
 #if FF6_BUILD
             (Group.Battle, TagInType, () => Settings.TagIn, Words.TagInName, Words.TagInHelp, () => TagIn.Offered),
 #endif
+
+            (Group.PaceRates, BattleSpeedType, () => null, Words.BattleSpeedName, Words.BattleSpeedHelp, () => PrKit.AutoBattleSpeed.Hooked),
+            (Group.PaceRates, AutoSpeedType, () => null, Words.AutoSpeedName, Words.AutoSpeedHelp, () => PrKit.AutoBattleSpeed.Hooked),
+            (Group.PaceRates, EncounterFrequencyType, () => null, Words.EncounterFrequencyName, Words.EncounterFrequencyHelp, () => RandomEncounterFrequency.Available),
 
             (Group.EnemyInfo, EnemyHpType, () => Settings.EnemyHp, Words.EnemyHpName, Words.EnemyHpHelp, () => true),
             (Group.EnemyInfo, EnemyMpType, () => Settings.EnemyMp, Words.EnemyMpName, Words.EnemyMpHelp, () => true),
@@ -131,7 +140,6 @@ namespace BattleOptions
             (Group.EnemyInfo, EnemyElementsType, () => Settings.EnemyElements, Words.EnemyElementsName, Words.EnemyElementsHelp, () => EnemyInfo.ElementsOffered),
             (Group.EnemyInfo, EnemyItemsType, () => Settings.EnemyItems, Words.EnemyItemsName, Words.EnemyItemsHelp, () => GameFeatures.HasEnemyItems),
 
-            (Group.Exploration, EncounterFrequencyType, () => null, Words.EncounterFrequencyName, Words.EncounterFrequencyHelp, () => RandomEncounterFrequency.Available),
             (Group.Exploration, SmoothWalkingType, () => Settings.SmoothWalking, Words.SmoothWalkingName, Words.SmoothWalkingHelp, () => SmoothWalk.Hooked),
             (Group.Exploration, AlwaysWalkType, () => Settings.AlwaysWalk, Words.AlwaysWalkName, Words.AlwaysWalkHelp, () => true),
             (Group.Exploration, PartyFollowersType, () => Settings.PartyFollowers, Words.PartyFollowersName, Words.PartyFollowersHelp, () => PartyFollowers.Offered),
@@ -152,6 +160,7 @@ namespace BattleOptions
             (Group.Menus, WindowGreenType, () => null, Words.WindowGreenName, Words.WindowChannelHelp, () => true),
             (Group.Menus, WindowBlueType, () => null, Words.WindowBlueName, Words.WindowChannelHelp, () => true),
             (Group.Menus, TypewriterType, () => null, Words.TypewriterName, Words.TypewriterHelp, () => PrKit.Typewriter.Hooked),
+            (Group.Menus, MoreSavesType, () => Settings.MoreSaves, Words.MoreSavesName, Words.MoreSavesHelp, () => true),
             (Group.Menus, SaveActionsType, () => Settings.SaveActions, Words.SaveActionsName, Words.SaveActionsHelp, () => true),
             (Group.Menus, FreeRespecType, () => Settings.FreeRespec, Words.FreeRespecName, Words.FreeRespecHelp, () => BnwEspers),
         };
@@ -160,7 +169,9 @@ namespace BattleOptions
         {
             int type = Multipliers.FirstType;
             foreach (var rate in Multipliers.Rows)
-                OurRows.Add((Group.Multipliers, type++, () => null, rate.Name, rate.Help, () => rate.Entry != null && rate.Available));
+                OurRows.Add((Array.IndexOf(Multipliers.Party, rate) >= 0 ? Group.PartyRates
+                    : Array.IndexOf(Multipliers.Enemies, rate) >= 0 ? Group.EnemyRates : Group.RewardRates,
+                    type++, () => null, rate.Name, rate.Help, () => rate.Entry != null && rate.Available));
         }
 
         static string KeyOf(int type) => type switch
@@ -187,7 +198,7 @@ namespace BattleOptions
         static string GroupHelp(int type)
         {
             var group = Groups[GroupOf(type)].Group;
-            if (group == Group.Multipliers) return "Adjust party and enemy stats, damage and battle rewards. 100% is normal.";
+            if (group == Group.Multipliers) return Words.MultipliersGroupHelp;
             var names = new List<string>();
             foreach (var r in OurRows)
                 if (r.Group == group && r.Type != WindowRedType && r.Type != WindowGreenType && r.Type != WindowBlueType && r.Offered())
@@ -264,21 +275,25 @@ namespace BattleOptions
             // at the very top of the list (the user, 12-03), the page's rows behind it until InitList_Postfix takes them out
             var parent = list[0].transform.parent;
             int sibling = list[0].transform.GetSiblingIndex() - 1, at = -1;
-            // the page's row first, then each submenu's row, then the submenus' rows
+            // the page's row first, then each submenu's row, its own submenus and its rows
             var root = new Page { Name = Words.ExtraOptionsName };
             var plan = new List<(int Type, string Key, Page In, Page Opens)> { (ExtraOptionsType, "ExtraOptions", null, root) };
-            var inside = new List<(int Type, string Key, Page In, Page Opens)>();
-            foreach (var (group, key, name) in Groups)
+            void Fill(Group? parentGroup, Page page)
             {
-                var submenu = new Page { Name = name, Parent = root };
-                int before = inside.Count;
-                foreach (var r in OurRows)
-                    if (r.Group == group && r.Offered()) inside.Add((r.Type, KeyOf(r.Type), submenu, null));
-                if (inside.Count == before) continue;   // nothing of it in this game
-                root.Submenus.Add(submenu);
-                plan.Add((GroupType + (int)group, key, root, submenu));
+                foreach (var (group, inGroup, key, name) in Groups)
+                {
+                    if (inGroup != parentGroup) continue;
+                    var submenu = new Page { Name = name, Parent = page };
+                    int before = plan.Count;
+                    plan.Add((GroupType + (int)group, key, page, submenu));
+                    Fill(group, submenu);
+                    foreach (var r in OurRows)
+                        if (r.Group == group && r.Offered()) plan.Add((r.Type, KeyOf(r.Type), submenu, null));
+                    if (plan.Count == before + 1) plan.RemoveAt(before);   // nothing of it in this game
+                    else page.Submenus.Add(submenu);
+                }
             }
-            plan.AddRange(inside);
+            Fill(null, root);
             var made = new List<Row>();
             foreach (var (type, key, on, opens) in plan)
             {
@@ -311,14 +326,14 @@ namespace BattleOptions
         // --- the Extra Options page ------------------------------------------------------------------
         // The main list keeps the game's rows (Font Style among them) under one Extra Options row of ours, first.
         // Confirm on it swaps the list for the page's rows, one per submenu, and Confirm on one of those for the
-        // submenu's; Cancel swaps back a level, cursor on the row that opened it.
+        // submenu's, which can hold submenus too; Cancel swaps back a level, cursor on the row that opened it.
         // The game walks commandList live (Cursor.SkipNextIndex counts it each press) and the kit hides
         // rows the same way (ConfigRows.HideRows: out of the list, object inactive).
 
         sealed class Page
         {
             public string Name;
-            public Row Entry;      // the row that opens it, on the main list or on its Parent
+            public Row Entry;      // the row that opens it, on the main list or on its Parent's page
             public Page Parent;    // null: the Extra Options page itself
             public readonly List<Page> Submenus = new List<Page>();
             public readonly List<Row> Rows = new List<Row>();
@@ -339,16 +354,30 @@ namespace BattleOptions
         static Page OpenedBy(Page root, Row row)
         {
             if (root == null || row == null) return null;
-            if (root.Entry != null && root.Entry.Pointer == row.Pointer) return root;
-            foreach (var submenu in root.Submenus)
-                if (submenu.Entry != null && submenu.Entry.Pointer == row.Pointer) return submenu;
+            foreach (var page in AllPages(root))
+                if (page.Entry != null && page.Entry.Pointer == row.Pointer) return page;
             return null;
+        }
+
+        // the page and every submenu in it, each before its own submenus
+        static List<Page> AllPages(Page root)
+        {
+            var all = new List<Page> { root };
+            for (int i = 0; i < all.Count; i++) all.AddRange(all[i].Submenus);
+            return all;
         }
 
         static void CloseAll(Menu menu, Page root)
         {
-            foreach (var submenu in root.Submenus) if (submenu.Open) Close(menu, submenu, select: false);
-            if (root.Open) Close(menu, root, select: false);
+            var all = AllPages(root);
+            for (int i = all.Count - 1; i >= 0; i--) if (all[i].Open) Close(menu, all[i], select: false);   // the innermost first
+        }
+
+        // a page, with the pages it is inside opened on the way
+        static void OpenTo(Menu menu, Page page)
+        {
+            if (page.Parent != null) OpenTo(menu, page.Parent);
+            Open(menu, page);
         }
 
         static Page PageOf(Menu menu)
@@ -379,12 +408,11 @@ namespace BattleOptions
             }
         }
 
-        // the submenu rows, then every submenu's own
+        // the page's rows, then every submenu's own
         static IEnumerable<Row> AllRows(Page root)
         {
-            foreach (var row in root.Rows) yield return row;
-            foreach (var submenu in root.Submenus)
-                foreach (var row in submenu.Rows) yield return row;
+            foreach (var page in AllPages(root))
+                foreach (var row in page.Rows) yield return row;
         }
 
         public static void InitList_Postfix(Menu __instance)
@@ -487,7 +515,7 @@ namespace BattleOptions
             Kit.Info($"[config] {Title(page)} page open: {list.Count} rows");
         }
 
-        static string Title(Page page) => page.Parent == null ? page.Name : page.Parent.Name + " > " + page.Name;
+        static string Title(Page page) => page.Parent == null ? page.Name : Title(page.Parent) + " > " + page.Name;
 
         static void Hide(Page page, GameObject go)
         {
@@ -995,26 +1023,18 @@ namespace BattleOptions
                 if (menu == null || !menu.gameObject.scene.IsValid() || !menu.gameObject.activeInHierarchy) continue;
                 var root = PageOf(menu);
                 if (root == null) continue;
-                foreach (var on in root.Submenus)
+                foreach (var on in AllPages(root))
                     foreach (var row in on.Rows)
                     {
-                        int t = TypeOf(row), at = OurRow(t);
-                        if (at < 0 || !Is(wanted, t, OurRows[at].Name, KeyOf(t))) continue;
+                        int t = TypeOf(row), at = OurRow(t), group = GroupOf(t);
+                        if (at < 0 && group < 0) continue;
+                        string name = at >= 0 ? OurRows[at].Name : Groups[group].Name;
+                        if (!Is(wanted, t, name, at >= 0 ? KeyOf(t) : Groups[group].Key)) continue;
                         CloseAll(menu, root);
-                        Open(menu, root);
-                        Open(menu, on);
+                        OpenTo(menu, on);
                         Select(menu, menu.commandList.IndexOf(row));
-                        return $"cursor on {Title(on)} > {OurRows[at].Name}";
+                        return $"cursor on {Title(on)} > {name}";
                     }
-                foreach (var row in root.Rows)
-                {
-                    int t = TypeOf(row), at = GroupOf(t);
-                    if (at < 0 || !Is(wanted, t, Groups[at].Name, Groups[at].Key)) continue;
-                    CloseAll(menu, root);
-                    Open(menu, root);
-                    Select(menu, menu.commandList.IndexOf(row));
-                    return $"cursor on {Title(root)} > {Groups[at].Name}";
-                }
                 return $"error: no row '{wanted}' offered here";
             }
             return "error: no open Config menu with an Extra Options row";
