@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.IO;
 using System.Text.Json;
 using BepInEx.Configuration;
 using HarmonyLib;
@@ -66,7 +67,11 @@ namespace BattleOptions
         internal static int Found { get; private set; }
         internal static int Missed { get; private set; }
 
-        internal static bool Offered => Load();
+        static string GameId => Game.Current.ToString().ToLowerInvariant();
+        static SeedGuide Seed => SeedGuide.Find(GameId, GameFeatures.SaveTags);
+        static string SeedRoot => Path.Combine(Game.BepInExDir, GameFeatures.SaveTags[0]);
+        internal static string Header => Seed?.Title ?? $"Missables   Found {Found}   Missed {Missed}";
+        internal static bool Offered => Seed != null || Load();
         internal static bool Wanted => Settings.Missables?.Value == true && Offered;
 
         // --- the data --------------------------------------------------------------------------------------------
@@ -88,13 +93,15 @@ namespace BattleOptions
             return modLists.TryGetValue(game, out var mods) && mods.TryGetValue(tags[0], out var list) ? list : null;
         }
 
-        static bool Load()
+        static bool Load(bool shuffle = false)
         {
-            string list = ListName();
+            string list = shuffle ? GameId : ListName();
             if (list == null) return false;
             string name = $"BattleOptions.Missables.{list}.json";
-            if (loaded == name) return places != null;
-            loaded = name;
+            string key = shuffle ? name + ".shuffle" : name;
+            if (loaded == key) return places != null;
+            announced.Clear();
+            loaded = key;
             places = null;
             events = null;
             try
@@ -141,6 +148,14 @@ namespace BattleOptions
                 }).ToArray();
                 allChests = areas.SelectMany(a => a.Chests).Concat(foundPlaces.SelectMany(p => p.Chests)).DistinctBy(b => b.Flag).ToArray();
                 allHidden = areas.SelectMany(a => a.Hidden).Concat(foundPlaces.SelectMany(p => p.Hidden)).DistinctBy(b => b.Flag).ToArray();
+                // In a shuffled story the original chest flags still describe the rooms.
+                // Never infer event prizes, enemy availability or chest contents from the base game.
+                if (shuffle)
+                {
+                    foundEvents.Clear();
+                    encounters.Clear();
+                    foreach (var place in foundPlaces) place.Enemies = Array.Empty<int>();
+                }
                 events = foundEvents;
                 places = foundPlaces;
                 Kit.Info($"[missables] {name.Split('.')[2]}: {places.Count} places and {events.Count} events that can close");
@@ -337,13 +352,47 @@ namespace BattleOptions
         {
             var lines = new List<Line>();
             Found = Missed = 0;
-            if (!Load()) return lines;
+            var seed = Seed;
+            if (seed != null)
+            {
+                try
+                {
+                    if (seed.Metadata != null) seed.Refresh(SeedRoot);
+                    if (!seed.Story)
+                    {
+                        Type track = null;
+#if PRKIT_PORTS
+                        if (seed.Kind == "port")
+                        {
+                            // The public host delegate identifies the active copy of the kit.
+                            var assembly = PrKit.Events.SnesEventHost.Other?.Method.Module.Assembly ?? typeof(PrKit.Events.PortTrack).Assembly;
+                            track = assembly.GetType(typeof(PrKit.Events.PortTrack).FullName);
+                        }
+#endif
+                        return seed.Rows(SeedRoot, (bank, index) => Stored(DataStorage.Category.kScenarioFlag1 + (bank - 1), index), track)
+                            .Select(row => new Line { Stage = Stage.Guide, Title = row.Title, Count = row.Count, Detail = row.Hint, Reveal = row.Reveal }).ToList();
+                    }
+                }
+                catch (Exception e)
+                {
+                    Hooks.WarnOnce("seed guide", e);
+                    return new List<Line> { new Line { Stage = Stage.Guide, Title = "Seed guide",
+                        Detail = "Could not read this run's progress. Check the active seed and its Track menu." } };
+                }
+            }
+            if (!Load(seed != null)) return lines;
             int here = CurrentArea;
             int map = UserDataManager.Instance()?.CurrentMapId ?? 0;
             var visited = areas.Where(a => a.Id == here || a.Visits.Any(f => Flag(DataStorage.Category.kScenarioFlag1, f)))
                 .OrderByDescending(a => a.Id == here).ToList();
             string KnownName(int area, string clue) => area == here || visited.Any(a => a.Id == area) ? AreaName(area) : clue;
             lines.Add(new Line { Stage = Stage.Guide, Title = "Next step", Detail = route.Last(r => r.When.Holds).Hint });
+            if (seed?.ShortRun == true)
+                lines.Add(new Line { Stage = Stage.Guide, Title = "Short race",
+                    Detail = "Finish any detours before defending the snowy town. That battle ends this run." });
+            if (seed != null)
+                lines.Add(new Line { Stage = Stage.Guide, Title = "Shuffled pickups",
+                    Detail = "Check each room before leaving. The guide tracks treasure flags. Contents, enemies and special rewards vary by seed." });
             foreach (var p in places) p.Now = StageOf(p.Opens, p.Soon, p.Closes);
 
             // an enemy is out of reach only when every place it lives in has closed, and counts once
@@ -384,7 +433,7 @@ namespace BattleOptions
                     Stage = stage, Area = group.Key.Area, Here = group.Key.Area == here,
                     Title = KnownName(group.Key.Area, group.First().Clue), Count = Counts(chests.Count, hidden.Count, enemies.Count),
                     Detail = SearchHint(chests, hidden, enemies.Count, map, stage),
-                    Reveal = AreaName(group.Key.Area) + "\n" + string.Join("\n", new[] { Items("Chests", chests), Items("Hidden", hidden), Foes(enemies) }.Where(t => t != null)),
+                    Reveal = AreaName(group.Key.Area) + "\n" + string.Join("\n", new[] { Items("Chests", chests, seed != null), Items("Hidden", hidden, seed != null), Foes(enemies) }.Where(t => t != null)),
                 });
             }
 
@@ -413,7 +462,7 @@ namespace BattleOptions
                 {
                     Stage = a.Id == here ? Stage.Guide : Stage.Explore, Area = a.Id, Title = AreaName(a.Id),
                     Count = Counts(chests.Count, hidden.Count, 0), Detail = SearchHint(chests, hidden, 0, map, Stage.Explore),
-                    Reveal = string.Join("\n", new[] { Items("Chests", chests), Items("Hidden", hidden) }.Where(t => t != null)),
+                    Reveal = string.Join("\n", new[] { Items("Chests", chests, seed != null), Items("Hidden", hidden, seed != null) }.Where(t => t != null)),
                 });
             }
             if (encounters.TryGetValue(map, out var pool))
@@ -473,11 +522,12 @@ namespace BattleOptions
         }
 
         // "Chests: 1F - Potion, Ether x2;  2F - Elixir.": what each floor still holds
-        static string Items(string label, List<Box> boxes)
+        static string Items(string label, List<Box> boxes, bool shuffled)
         {
             if (boxes.Count == 0) return null;
             return $"{label}: " + string.Join(";  ", boxes.GroupBy(b => FloorName(b.Map) ?? "").Select(floor =>
-                (floor.Key.Length > 0 ? floor.Key + " - " : "") + Listed(floor.Select(b => ContentName(b.Content) ?? Words.MissableUnnamed)))) + ".";
+                (floor.Key.Length > 0 ? floor.Key + " - " : "") +
+                (shuffled ? (floor.Count() == 1 ? "1 pickup" : $"{floor.Count()} pickups") : Listed(floor.Select(b => ContentName(b.Content) ?? Words.MissableUnnamed))))) + ".";
         }
 
         static string Foes(List<int> enemies)
@@ -505,6 +555,13 @@ namespace BattleOptions
             try
             {
                 if (!Wanted || !PlayerFree()) return;
+                var seed = Seed;
+                if (seed != null)
+                {
+                    if (seed.Kind != "shuffle") return;
+                    seed.Refresh(SeedRoot);
+                    if (!seed.Story || !Load(true)) return;
+                }
                 int left = Announce();
                 if (left > 0) MissablesWindow.Notify(left == 1 ? Words.MissableNoticeOne : string.Format(Words.MissableNotice, left));
             }
@@ -556,7 +613,7 @@ namespace BattleOptions
 
         internal static string Describe()
         {
-            if (ListName() == null) return "missables: off, another mod's game";
+            if (!Offered) return "missables: off, another mod's game";
             var lines = Build();
             return $"missables: {(Wanted ? "on" : "off")}; found {Found}, missed {Missed}; area {CurrentArea} {AreaName(CurrentArea)}; " +
                 $"{lines.Count} lines; {MissablesWindow.Describe()}" +

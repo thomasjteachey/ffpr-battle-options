@@ -1,0 +1,27 @@
+{
+  "ff6": {
+    "WorldsCollide": {
+      "Title": "Worlds Collide",
+      "Kind": "checks",
+      "Metadata": "wc_seed.json",
+      "Checks": "wc_track.json",
+      "GateFlag": "-cg",
+      "RecruitBase": 100,
+      "RecruitCount": 14,
+      "CheckBank": 4
+    },
+    "BeyondChaos": {
+      "Title": "Beyond Chaos",
+      "Kind": "shuffle",
+      "Metadata": "bc_seed.json",
+      "HuntBank": 2,
+      "HuntFlags": [108, 138, 148, 166, 175, 178, 220, 225]
+    }
+  },
+  "ff5": {
+    "CareerDay": {
+      "Title": "Career Day",
+      "Kind": "port"
+    }
+  }
+}

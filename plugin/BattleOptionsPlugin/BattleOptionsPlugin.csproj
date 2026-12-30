@@ -35,6 +35,7 @@
     <EmbeddedResource Include="snes_party_feet_ff6.json" LogicalName="BattleOptions.snes_party_feet_ff6.json" />
     <!-- Guide data (tools/missables.py builds it from guides/ and missables/), read by Missables.cs -->
     <EmbeddedResource Include="..\..\missables\mods.json" LogicalName="BattleOptions.Missables.mods.json" />
+    <EmbeddedResource Include="..\..\guides\seeds.json" LogicalName="BattleOptions.SeedGuides.json" />
     <EmbeddedResource Include="Missables\*.json" LogicalName="BattleOptions.Missables.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Portraits\*.png" LogicalName="BattleOptions.Portraits.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Shaders\pixel-crt.bundle" LogicalName="BattleOptions.Shaders.pixel-crt.bundle" />
