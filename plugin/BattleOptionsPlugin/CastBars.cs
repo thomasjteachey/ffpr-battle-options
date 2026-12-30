@@ -34,7 +34,7 @@ namespace BattleOptions
         {
             int chants = AtbDisplayHooks.PatchChant(h, typeof(CastBars), nameof(Chant_Postfix), Priority.Last) ? 1 : 0;
             bool first = AtbDisplayHooks.PatchGauge(h, typeof(CastBars), nameof(Given_Prefix), priority: Priority.First);
-            bool last = AtbDisplayHooks.PatchGauge(h, typeof(CastBars), nameof(Bar_Prefix), priority: Priority.Last);
+            bool last = AtbDisplayHooks.PatchGauge(h, typeof(CastBars), nameof(Bar_Prefix), nameof(Color_Postfix), priority: Priority.Last);
             BattleLifecycle.Entered += _ =>
             {
                 lock (totals) totals.Clear();
@@ -70,6 +70,27 @@ namespace BattleOptions
                 }
             }
             catch (Exception e) { Hooks.WarnOnce("cast.given", e); }
+        }
+
+        // UpdateATB also runs for full gauges and with Cast Bars disabled.
+        public static void Color_Postfix(InfoController __instance, BattlePlayerData player)
+        {
+            if (player == null || !Hooks.IsA<InfoController>(__instance)) return;
+            try
+            {
+                var contents = __instance.contentList;
+                if (contents == null) return;
+                foreach (var content in contents)
+                {
+                    if (content?.TargetData?.Pointer != player.Pointer) continue;
+                    var view = content.view;
+                    var tint = AtbColors.For(player);
+                    AtbColors.Apply(view?.atbGauge?.gaugeImage, tint);
+                    AtbColors.Apply(view?.maxGaugeImage, tint);
+                    break;
+                }
+            }
+            catch (Exception e) { Hooks.WarnOnce("atb.party.color", e); }
         }
 
         // last: the wait left, or the game's own value with Cast Bars off
