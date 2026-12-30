@@ -156,7 +156,9 @@ namespace BattleOptions
             public GameOverLoadPopup Popup;
             public CommonCommand Yes, No, Retry;
             public UnityEngine.UI.HorizontalLayoutGroup Row;
+            public UnityEngine.UI.LayoutElement Cell;   // ours: how much of the row it takes
             public float Gap;
+            public int Left, Right;   // the row's own margins
             public Il2CppSystem.Action Load, Decline;
             public GameOverPopupController Menu;
             public bool Clicks;   // ours takes the mouse
@@ -177,7 +179,7 @@ namespace BattleOptions
                 commands.Add(choice.No);
                 Number(commands);
                 choice.Retry.gameObject.SetActive(false);
-                if (choice.Row != null) choice.Row.spacing = choice.Gap;
+                Spread(false);
             }
             catch (Exception e) { Hooks.WarnOnce("RetryBattle.BeforeWindow", e); }
         }
@@ -203,8 +205,8 @@ namespace BattleOptions
                 Number(commands);
                 popup.InitializeButton();
                 Clicks(false);
-                // (a longer word than Yes and No, with the hand before it)
-                if (choice.Row != null) choice.Row.spacing = choice.Gap + 60;
+                Spread(true);
+                Fit();
                 popup.selectCursor.Index = commands.Count - 1;   // on ours: Confirm pressed through the defeat keeps the fight
                 popup.SetCommandSelectCursor();
                 popup.UpdateFocus();
@@ -226,8 +228,26 @@ namespace BattleOptions
             // the cursor sits on the selected command: a copy of the one that has it now would show a second
             foreach (var cursor in copy.GetComponentsInChildren<Last.UI.Cursor>(true)) UnityEngine.Object.Destroy(cursor.gameObject);
             var row = no.transform.parent.GetComponent<UnityEngine.UI.HorizontalLayoutGroup>();
-            return new Choice { Popup = popup, Yes = yes, No = no, Retry = copy.GetComponent<CommonCommand>(), Row = row, Gap = row?.spacing ?? 0 };
+            var cell = copy.GetComponent<UnityEngine.UI.LayoutElement>() ?? copy.AddComponent<UnityEngine.UI.LayoutElement>();
+            return new Choice
+            {
+                Popup = popup, Yes = yes, No = no, Retry = copy.GetComponent<CommonCommand>(), Cell = cell,
+                Row = row, Gap = row?.spacing ?? 0, Left = row?.padding.left ?? 0, Right = row?.padding.right ?? 0,
+            };
         }
+
+        // The row shares its width out evenly, and a word too long for its share is drawn smaller. With three in it, it gets
+        // wider at both ends, with room for the hand between them, and ours takes what its word needs (Fit).
+        static void Spread(bool three)
+        {
+            if (choice.Row == null) return;
+            choice.Row.spacing = choice.Gap + (three ? 60 : 0);
+            int more = three ? 60 : 0;
+            var own = choice.Row.padding;
+            choice.Row.padding = new RectOffset(choice.Left - more, choice.Right - more, own.top, own.bottom);
+        }
+
+        static void Fit() => choice.Cell.minWidth = Mathf.Min(choice.Retry.Text.preferredWidth, 340);
 
         // Each command's own number for the mouse: a click on the one the hand is on confirms it, on another moves the hand there
         // (InitializeButton).
@@ -246,6 +266,7 @@ namespace BattleOptions
         static void Listen()
         {
             if (choice == null || choice.Clicks || choice.Retry == null || !Available) return;
+            Fit();   // (Menu Font puts its letters in a little later)
             if (choice.Menu?.stateMachine?.Current == MenuState.SaveLoadPopup && Il2CppSystem.Fade.FadeManager.Instance?.IsStateFadeIn() == true) Clicks(true);
         }
 
