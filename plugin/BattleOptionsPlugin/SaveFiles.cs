@@ -119,7 +119,7 @@ namespace BattleOptions
                 if (hadEntry) manager.ExistenceSaveSlots[destination] = existed;
                 else manager.ExistenceSaveSlots.Remove(destination);
                 foreach (var entry in originals.Reverse())
-                    try { Write(entry.Key, entry.Value); }
+                    try { Put(entry.Key, entry.Value); }
                     catch (Exception e) { Kit.Warn($"[saves] Could not restore {Path.GetFileName(entry.Key)}: {e.Message}"); }
                 throw;
             }
@@ -166,24 +166,21 @@ namespace BattleOptions
         static void Change(Dictionary<string, byte[]> originals, string path, byte[] content)
         {
             originals.Add(path, ReadIfPresent(path));
-            Write(path, content);
+            Put(path, content);
         }
 
-        // null deletes the file; else the file is whole at every moment
+        // null: no file there
+        static void Put(string path, byte[] content)
+        {
+            if (content != null) Write(path, content);
+            else File.Delete(path);
+        }
+
+        // The file is whole at every moment: written beside its place, then moved there.
         internal static void Write(string path, byte[] content)
         {
-            if (content == null)
-            {
-                File.Delete(path);
-                return;
-            }
-            string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-            try
-            {
-                File.WriteAllBytes(temp, content);
-                File.Move(temp, path, overwrite: true);
-            }
-            finally { File.Delete(temp); }
+            File.WriteAllBytes(path + ".new", content);
+            File.Move(path + ".new", path, true);
         }
     }
 }
