@@ -41,13 +41,13 @@
     "S2:97&!S2:152": "Land in the gap in the star-shaped mountains. Prepare two groups and alternate between them.",
     "S2:97&!S2:154": "Look for a rare encounter on the isolated triangular island. Let it draw the whole party in.",
     "S2:97&!S2:173": "Travel between deserts in the castle. When it stops, explore through the prison cells.",
-    "S2:97&!S2:183": "Take the swordsman to his old castle and rest there. Check the rooms again afterwards."
+    "S2:97&!S2:199": "Take the swordsman to his old castle and rest there. Check the rooms again afterwards."
   },
   "hints": {
     "returners-answer": "Save before answering. Agreeing immediately and declining three times offer different rewards. You can also decline once and check by the storeroom.",
     "mobliz-letters": "Help with the mail five times. Between visits to the post office, speak to the person in bed and stop at a shop.",
     "factory-magicite": "In the room with the hook, pick up both objects on the floor. Check the left side and the right doorway.",
-    "narshe-thief": "Save on the snowy cliff. Approach the right side for the unique item.",
+    "narshe-thief": "Save on the snowy cliff. The left side opens a limited chance to learn a skill. The right gives an item instead.",
     "palace-guest": "Speak to all 24 guards within the time limit. Check side rooms and win the battles.",
     "palace-perfect-guest": "Aim for 90 points. Choose the toast about home, stand by your friends and remember the order of your questions. Do not repeat one.",
     "palace-elite": "Accept the break. Speak to the group in the hall and finish their challenge before time runs out.",
@@ -87,5 +87,142 @@
     "23": "Route through the cars",
     "52": "Passage after the cars",
     "19": "Beyond the passage"
-  }
+  },
+  "goals": [
+    {
+      "when": "S1:14&!S1:22",
+      "title": "Optional reaction",
+      "hint": "In the next fight against a pair of machines, cast a spell instead of only attacking to see an extra reaction.",
+      "answer": "Have Terra use magic against the two Magitek Armor enemies near Figaro Castle.",
+      "soon": "S1:14"
+    },
+    {
+      "when": "S1:203&!S2:30&!(S1:204&S1:205)",
+      "title": "Auction lots",
+      "hint": "Return to the auction town with plenty of gil. Leave and reenter to change the lots. Two special lots count toward the collection.",
+      "answer": "Win Golem for 20,000 gil and Zona Seeker for 10,000 gil at Jidoor."
+    },
+    {
+      "when": "S1:203&!S1:206&!S2:30",
+      "title": "Hidden merchant",
+      "hint": "Check behind the trees in the town at the foot of the mountains. You can wait for a lower price.",
+      "answer": "The thief in Tzen sells Seraph for 3,000 gil now or 10 gil later."
+    },
+    {
+      "when": "S1:215&!S2:30",
+      "title": "River dance",
+      "hint": "If the water dance is missing, bring the dancer down the river or through the underwater current. Win a battle there without dancing before setting out from the deck.",
+      "answer": "Recruit Mog on the cliff and learn Water Harmony on the Lethe River or Serpent Trench. Return via Nikeah.",
+      "soon": "S2:28"
+    },
+    {
+      "when": "S2:97&!(S1:204&S1:205)",
+      "title": "Auction lots",
+      "hint": "Keep bidding on the two unusual stones at the auction. Exit and reenter to change lots.",
+      "answer": "Jidoor sells Golem and Zona Seeker. Budget 30,000 gil for both."
+    },
+    {
+      "when": "S2:97&!S1:206&!S2:57",
+      "title": "Hidden merchant",
+      "hint": "Search the trees in the town at the foot of the mountains. Speak to the person hidden there.",
+      "answer": "Buy Seraph in Tzen for 10 gil."
+    },
+    {
+      "when": "S2:97&!S2:215",
+      "title": "Beach visit",
+      "hint": "Fly back to the tiny southern island and walk down to the beach. Check the sand.",
+      "answer": "Collect Quetzalli on Solitary Island."
+    },
+    {
+      "when": "S2:97&!S2:216",
+      "title": "Search the skies",
+      "hint": "Fly long diagonal sweeps over the map. If a rare opponent escapes, keep looking and finish the next encounter without instant removal.",
+      "answer": "Defeat Deathgaze normally for Bahamut."
+    },
+    {
+      "when": "S2:97&!S2:118",
+      "title": "Plains cave",
+      "hint": "Explore the cave on the hunting plains. Search the side branches for a blade before following the passage under the ledge.",
+      "answer": "Search the Cave on the Veldt for the Ichigeki. Follow Interceptor."
+    },
+    {
+      "when": "S2:97&S2:42&S2:118&!S2:119",
+      "title": "Arena wager",
+      "hint": "Check the bed in the eastern village, then wager the blade from the plains cave at the northwestern arena.",
+      "answer": "Bet the Ichigeki at the Dragon's Neck Coliseum and fight Shadow."
+    },
+    {
+      "when": "S2:97&!ally:12",
+      "title": "Open party slot",
+      "hint": "Take just three people to the hunting plains. Win ordinary encounters there with a space free.",
+      "answer": "Leave room for Gau on the Veldt."
+    },
+    {
+      "when": "S2:135&!S2:136",
+      "title": "Tower entrance",
+      "hint": "Bring the painter to the base of the tower surrounded by mountains. Talk to the group outside.",
+      "answer": "Bring Relm to the Cultists' Tower to recruit Strago."
+    },
+    {
+      "when": "S2:136&!S2:205",
+      "title": "Coastal errand",
+      "hint": "Bring the painter and the lore user to their home village. Explore the rock offshore and save up food before offering it.",
+      "answer": "Visit Thamasa with Relm and Strago. Offer 22 pieces of coral together at Ebot's Rock."
+    },
+    {
+      "when": "S2:97&!S2:208",
+      "title": "Training visit",
+      "hint": "Bring the martial artist to the isolated clearing near the snowy town.",
+      "answer": "Take Sabin to Duncan's Cabin."
+    },
+    {
+      "when": "S2:199&!S2:200",
+      "title": "Throne room",
+      "hint": "After waking up at the swordsman's castle, inspect the throne before leaving.",
+      "answer": "Pick up Alexander in Doma Castle."
+    },
+    {
+      "when": "S2:172&!S2:176",
+      "title": "One-way exchange",
+      "hint": "Learn the spells you want from the stone before changing it. Count five steps down from the right throne, examine the floor and search the side room.",
+      "answer": "In the Ancient Castle, the queen transforms Odin into Raiden. Learn Meteor first.",
+      "soon": "S2:173"
+    },
+    {
+      "when": "S2:97&!S2:221",
+      "title": "Eight challenges",
+      "hint": "Check the snowy ridge, rainy mountain, opera stage, underground castle, split-party cave and magic tower. Two more await inside the tall southern structure.",
+      "answer": "Defeat all eight dragons. Two are in Kefka's Tower. The other six are in Narshe, Mt. Zozo, the Opera House, Ancient Castle, Phoenix Cave and Cultists' Tower."
+    },
+    {
+      "when": "S2:97&item:213",
+      "title": "Equipment trial",
+      "hint": "Equip the troublesome shield along with protection against status effects. Keep winning battles with it equipped.",
+      "answer": "Use a Ribbon and fight 256 battles with the Cursed Shield to obtain the Paladin's Shield."
+    },
+    {
+      "when": "S2:97",
+      "title": "Skill goals",
+      "hint": "Collect all eight tools, eight martial techniques and eight sword skills. Aim for 20 enemy spells and 50 hunting skills. Check the slot command and win an arena wager.",
+      "answer": "Collect all Tools, Blitzes and Bushido skills. Learn 20 Lores and 50 Rages. Get the winning Joker's Death with Slots and win at the Coliseum."
+    },
+    {
+      "when": "S2:97",
+      "title": "Completion targets",
+      "hint": "Check for 25 stones, all recruits at level 50, 2,000 enemies defeated and 500,000 gil earned. Return to each marked place and check hidden items."
+    },
+    {
+      "when": "(S2:50|S2:51)&!S2:58",
+      "title": "Rescue route",
+      "hint": "Enter the town at the foot of the mountains. Save beforehand. Search the lower floor and leave enough time to get back outside.",
+      "answer": "Visit Tzen and rescue the child in the Crumbling House to recruit Sabin."
+    },
+    {
+      "when": "S2:97&S2:136&!S2:239",
+      "title": "One-time lesson",
+      "hint": "Put the lore user in group one or three. When the teams meet, send that group left. Keep the learner alert and wait for a barrier before winning.",
+      "answer": "Strago needs to witness Fiend use Force Field. Pause attacks after the boss flashes. It is optional for the 20-Lore achievement.",
+      "soon": "S2:217"
+    }
+  ]
 }
