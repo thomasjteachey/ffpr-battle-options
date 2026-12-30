@@ -4,6 +4,7 @@ using System.Text;
 using Last.Entity.Field;
 using Last.Map;
 using PrKit;
+using FieldState = Last.Management.SubSceneManagerMainGame.State;
 using UnityEngine;
 
 namespace BattleOptions
@@ -74,19 +75,14 @@ namespace BattleOptions
                 if (fc == null) return;                // a battle, the title: whoever steps is out of sight
                 long from = System.Diagnostics.Stopwatch.GetTimestamp();
                 Gather(fc);
-                // Give the field back to the game during dialogue, including choices that outlast the text.
                 // Just skipping Step can leave someone standing on one foot until the next turn.
-                // IsOpen can go false as soon as the text finishes, while the page is still on screen.
-                var message = Last.Message.MessageWindowManager.Instance;
-                bool dialogue = (message != null && (message.IsOpen() || message.currentWindowController?.gameObject.activeInHierarchy == true))
-                    || Last.Message.MessageSelectWindowManager.Instance?.IsOpen() == true
-                    || Last.Management.MessageChoiceWindowManager.Instance?.IsOpen() == true;
-                if (!dialogue) clock += Time.deltaTime;
+                bool paused = EventRunning() || DialogueOpen();
+                if (!paused) clock += Time.deltaTime;
                 int beat = (int)(clock / PoseTime);
                 foreach (var w in walkers.Values)
                 {
                     if (w.Entity is null) continue;
-                    try { if (dialogue) Stand(w); else Step(w, beat); }
+                    try { if (paused) Stand(w); else Step(w, beat); }
                     catch (Exception e) { errors++; w.Entity = null; Hooks.WarnOnce("always walk: a character", e); }
                 }
                 spent += (System.Diagnostics.Stopwatch.GetTimestamp() - from) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
@@ -94,6 +90,27 @@ namespace BattleOptions
                 if (traceLeft > 0) Trace();
             }
             catch (Exception e) { errors++; Hooks.WarnOnce("always walk", e); }
+        }
+
+        static bool EventRunning()
+        {
+            var state = FieldMaps.MainGameState;
+            if (state is FieldState.Event or FieldState.Message) return true;
+
+            // Some events run in Player state. A map's background script can also stay alive
+            // for the whole visit, even while the player walks around freely.
+            var core = Last.Interpreter.Integrator.Instance;
+            return MapScripts.MainCoreAlive(core)
+                && !(state == FieldState.Player && core.scriptName?.StartsWith("sc_map_", StringComparison.Ordinal) == true);
+        }
+
+        static bool DialogueOpen()
+        {
+            // IsOpen can go false while the page is still visible, and choices can outlast the text.
+            var message = Last.Message.MessageWindowManager.Instance;
+            return (message != null && (message.IsOpen() || message.currentWindowController?.gameObject.activeInHierarchy == true))
+                || Last.Message.MessageSelectWindowManager.Instance?.IsOpen() == true
+                || Last.Management.MessageChoiceWindowManager.Instance?.IsOpen() == true;
         }
 
         // the characters the game draws now: its list of whom it places each frame (the leader, townspeople, a scene's
