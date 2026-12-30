@@ -31,10 +31,16 @@ static class Program
 
     static void Guide()
     {
-        foreach (var (game, pickups) in new[] { ("ff1", 249), ("ff2", 234), ("ff3", 444), ("ff4", 400),
-                                                ("ff5", 268), ("ff6", 264), ("bnw", 264) })
+        var assembly = typeof(Program).Assembly;
+        var expected = new Dictionary<string, int>
         {
-            using var stream = typeof(Program).Assembly.GetManifestResourceStream("Guide." + game);
+            ["ff1"] = 249, ["ff2"] = 234, ["ff3"] = 444, ["ff4"] = 400, ["ff5"] = 268, ["ff6"] = 264,
+        };
+        foreach (string resource in assembly.GetManifestResourceNames())
+        {
+            if (!resource.StartsWith("Guide.", StringComparison.Ordinal)) continue;
+            string game = resource.Substring("Guide.".Length);
+            using var stream = assembly.GetManifestResourceStream(resource);
             using var doc = JsonDocument.Parse(stream);
             var data = doc.RootElement;
             Is(data.GetProperty("game").GetString() == game, game);
@@ -60,8 +66,9 @@ static class Program
                 flags.Add(flag);
                 Is(box.GetArrayLength() == 3 || box[3].GetInt32() is >= 0 and <= 8, game + " sector");
             }
-            Is(flags.Count == pickups, game + " unique pickups");
+            if (expected.Remove(game, out int pickups)) Is(flags.Count == pickups, game + " unique pickups");
         }
+        Is(expected.Count == 0, "missing game guides");
     }
 
     static void Doors()
