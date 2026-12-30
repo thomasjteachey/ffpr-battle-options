@@ -180,6 +180,8 @@ namespace BattleOptions
             try { Plugin.Features?.Get<BattleWindowStyle>()?.Tick(); }
             catch (Exception e) { Hooks.WarnOnce("retro menus", e); }
             AlwaysWalk.Tick();
+            try { NumberRoom.LateUpdate(); }
+            catch (Exception e) { Hooks.WarnOnce("limits.digits", e); }
             if (TestRun.Headless) ClassicMenuLayout.RecordFrame(BattleWindowStyle.MenuRoot());
         }
         void OnGUI() => Plugin.Features?.OnGUI();

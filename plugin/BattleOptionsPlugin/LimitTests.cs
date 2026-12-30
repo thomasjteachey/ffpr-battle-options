@@ -150,6 +150,7 @@ namespace BattleOptions
             var kind = targets.Count > 1 ? (own ? Last.Battle.BattleActData.TargetType.AllMember : Last.Battle.BattleActData.TargetType.AllEnemy)
                 : own ? Last.Battle.BattleActData.TargetType.SingleMember : Last.Battle.BattleActData.TargetType.SingleEnemy;
             var act = new Last.Battle.BattleActData(players[slot], array, magic, spells, Last.Battle.BattleActData.ActType.Interrupt, kind);
+            NumberRoom.CountAgain();
             battle.BattleActExection.SetBattleActData(act);
             return $"limits cast: {players[slot].ownedCharacterData?.Name} ability {ability} (command {magic?.Id}) on {at}";
         }

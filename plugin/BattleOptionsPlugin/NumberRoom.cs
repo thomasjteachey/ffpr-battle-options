@@ -9,13 +9,14 @@ using DamageView = Last.Battle.ViewDamageEntity;
 namespace BattleOptions
 {
     // Room for numbers past the games' limits (Limits):
-    //  * A damage number is drawn into its prefab's children, one digit each, and there are four (the game stops with an
-    //    exception at a fifth digit): longer ones get copies of the last child, a digit's step further on.
-    //  * An HP or MP field holds four digits; a Text wraps what doesn't fit and hides it. A longer number is written
-    //    smaller, so that it ends inside its field. Whatever fits stays as it is.
+    //  * A damage number is drawn into its prefab's children, one digit each, and there are four or five (the game stops with
+    //    an exception at the next digit): longer ones get copies of the last child. The number's one animation moves and
+    //    fades the children by their names, so a copy does what the digit before it does, a digit's step further on.
+    //  * An HP field holds four digits and an MP field three; a Text wraps what doesn't fit and hides it. A longer number
+    //    is written smaller, so that it ends inside its field. Whatever fits stays as it is.
     static class NumberRoom
     {
-        const int Least = 5, Most = 200;   // digits from which a field is looked at; fields waiting for their window
+        const int Least = 4, Most = 200;   // digits from which a field is looked at; fields waiting for their window
 
         internal static bool Wanted
         {
@@ -26,7 +27,11 @@ namespace BattleOptions
             }
         }
 
-        sealed class Own { internal Text Field; internal int Size; internal HorizontalWrapMode Wrap; }
+        // a field's own size and wrapping, and what it was last fitted for (the battle writes its numbers every frame)
+        sealed class Own { internal int Id, Size, FittedSize; internal bool Shrunk; internal HorizontalWrapMode Wrap; internal string Shown; internal float Room; }
+
+        sealed class Copy { internal Transform Digit, Before, BeforeThat; }
+        static readonly List<Copy> copies = new();   // of the damage numbers on the screen
 
         static bool wanted, watching;
         static Harmony harmony;
@@ -51,13 +56,32 @@ namespace BattleOptions
                 if (slots == null || slots.childCount < 2 || digits <= slots.childCount) return;
                 while (slots.childCount < digits)
                 {
-                    var end = slots.GetChild(slots.childCount - 1);
-                    var step = end.localPosition - slots.GetChild(slots.childCount - 2).localPosition;
-                    UnityEngine.Object.Instantiate(end.gameObject, slots, false).transform.localPosition = end.localPosition + step;
+                    int n = slots.childCount;
+                    var copy = UnityEngine.Object.Instantiate(slots.GetChild(n - 1).gameObject, slots, false).transform;
+                    copies.Add(new Copy { Digit = copy, Before = slots.GetChild(n - 1), BeforeThat = slots.GetChild(n - 2) });
                 }
+                LateUpdate();
                 grown++;
             }
             catch (Exception e) { Hooks.WarnOnce("limits.digits", e); }
+        }
+
+        // every frame, after the animation: the copies follow
+        internal static void LateUpdate()
+        {
+            for (int i = 0; i < copies.Count; i++)
+            {
+                var c = copies[i];
+                if (c.Digit == null || c.Before == null || c.BeforeThat == null) { copies.RemoveAt(i--); continue; }
+                Vector3 at = c.Before.localPosition, step = at - c.BeforeThat.localPosition;
+                c.Digit.localPosition = new Vector3(at.x + step.x, at.y, at.z);
+                c.Digit.localScale = c.Before.localScale;
+                if (c.Digit.GetComponent<SpriteRenderer>() is { } face && c.Before.GetComponent<SpriteRenderer>() is { } model)
+                {
+                    face.color = model.color;
+                    face.enabled = model.enabled;
+                }
+            }
         }
 
         // the hook on every text only goes in once a cap on HP or MP is off
@@ -103,21 +127,34 @@ namespace BattleOptions
 
         static void Fit(IntPtr at, Text text)
         {
-            if (fitted.TryGetValue(at, out var own))
+            string shown = text.text;
+            float room = text.rectTransform.rect.width;
+            if (room <= 1) return;
+            int id = text.GetInstanceID();
+            if (!fitted.TryGetValue(at, out var own) || own.Id != id)   // (a new field can stand where a destroyed one did)
+                fitted[at] = own = new Own { Id = id, Size = text.fontSize, Wrap = text.horizontalOverflow };
+            else if (own.Shown == shown && own.Room == room && own.FittedSize == text.fontSize) return;
+            else
             {
-                text.fontSize = own.Size;
-                text.horizontalOverflow = own.Wrap;
+                if (text.fontSize == own.FittedSize) text.fontSize = own.Size;
+                else own.Size = text.fontSize;                          // the game or an interface style resized it
+                if (own.Shrunk) text.horizontalOverflow = own.Wrap;
+                own.Shrunk = false;
             }
-            int digits = Run(text.text);
-            float room = text.rectTransform.rect.width, need = text.preferredWidth;
-            if (digits < Least || room <= 1 || need <= room + 0.5f || text.resizeTextForBestFit) return;
-            if (own == null) fitted[at] = own = new Own { Field = text, Size = text.fontSize, Wrap = text.horizontalOverflow };
-            if (own.Wrap == HorizontalWrapMode.Overflow) return;   // the game lets it stand out itself
-            text.horizontalOverflow = HorizontalWrapMode.Overflow;
-            text.fontSize = Math.Max(own.Size / 2, (int)(own.Size * room / need));
-            shrunk++;
-            last = $"{text.name} \"{text.text}\" {need:0} in {room:0}: size {own.Size} -> {text.fontSize}";
+            float need = text.preferredWidth;
+            // (a field that may stand out by itself is left alone)
+            if (Run(shown) >= Least && need > room + 0.5f && own.Wrap == HorizontalWrapMode.Wrap && !text.resizeTextForBestFit)
+            {
+                text.horizontalOverflow = HorizontalWrapMode.Overflow;
+                text.fontSize = Math.Max(own.Size / 2, (int)(own.Size * room / need));
+                own.Shrunk = true;
+                shrunk++;
+                last = $"{text.name} \"{shown}\" {need:0} in {room:0}: size {own.Size} -> {text.fontSize}";
+            }
+            (own.Shown, own.Room, own.FittedSize) = (shown, room, text.fontSize);
         }
+
+        internal static void CountAgain() => grown = 0;   // (tests: before the next number)
 
         internal static string Describe() => $"numbers: {grown} grown, {shrunk} written smaller, last {last}";
     }

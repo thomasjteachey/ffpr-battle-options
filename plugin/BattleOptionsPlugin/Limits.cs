@@ -176,8 +176,9 @@ namespace BattleOptions
             int most = raise ? LimitRules.MostHit : LimitRules.GameHit;
             foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())   // every kit mod's copy of the damage engine
             {
-                if (asm.IsDynamic || asm.GetType("PrKit.Ff6.BattleCalcRules") is not { } rules || rules.Assembly == typeof(Limits).Assembly) continue;
-                rules.GetField("MaxValue")?.SetValue(null, most);
+                if (asm.IsDynamic || asm == typeof(Limits).Assembly || asm.GetType("PrKit.Ff6.BattleCalcRules") is not { } rules) continue;
+                // (a constant in older kits: such a mod's rules keep their 9999)
+                if (rules.GetField("MaxValue") is { IsLiteral: false } max) max.SetValue(null, most);
             }
             return PrKit.Ff6.HitLimit.Set(most) ?? NativeLiterals.Set(Spells, SixteenBits, raise ? 0xFFFFFF : SixteenBits, SpellClamps);
         }
