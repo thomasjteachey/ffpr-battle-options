@@ -667,6 +667,8 @@ namespace BattleOptions
                     else input.onEndEdit.Invoke(name);
                     return $"confirmed name {name}";
                 }
+                if (args.Length >= 1 && args[0] is "limits" or "rewards") return LimitTests.Run(args);
+                if (args.Length >= 3 && args[0] == "set" && LimitTests.Set(args[1], args[2]) is { } limited) return limited;
                 if (args.Length >= 1 && args[0] == "localbattle")
                 {
                     var fc = UnityEngine.Object.FindObjectOfType<FieldMap>()?.fieldController;

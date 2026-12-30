@@ -24,6 +24,8 @@ static class Program
         Check("Guide covers every game and keeps full answers separate from hints", Guide);
         Check("Multipliers preserve normal values, zero rewards and safe limits", Rates);
         Check("Battle HP and MP round-trip, including KO and spent MP", Pools);
+        Check("Battle rewards: shares, full amounts and the game's own division", Shares);
+        Check("Level-up recovery: none, full and the same percentage", LevelUps);
         Check("SNES Tiles: a mod's own room is left alone, every other room gets them", Rooms);
         Check("SNES Tiles: a claim made or given back while the room is up", ClaimChanges);
         Check("SNES Tiles: a sheet the mod repainted, in any room", Sheets);
@@ -223,13 +225,51 @@ static class Program
         Is(MultiplierRules.Scale(17, 100) == 17, "default");
         Is(MultiplierRules.Scale(7, 150) == 11, "fractional reward");
         Is(MultiplierRules.Scale(2998, 200) == 5996, "battle gil payout");
-        Is(MultiplierRules.ScaleMagicPlan((1, 3, 3), 200) == (1, 6, 6), "stack learning with the seed, preserve Morph");
-        Is(MultiplierRules.ScaleMagicPlan((1, 3, 3), 0) == (1, 0, 0), "disable AP without disabling Morph");
-        Is(MultiplierRules.ScaleMagicPlan((1, 0, 0), 200) == (1, 0, 0), "respect disabled seed learning");
+        Is(MultiplierRules.ChangeMagicPlan((1, 3, 3), ap => MultiplierRules.Scale(ap, 200)) == (1, 6, 6), "stack learning with the seed, preserve Morph");
+        Is(MultiplierRules.ChangeMagicPlan((1, 3, 3), ap => MultiplierRules.Scale(ap, 0)) == (1, 0, 0), "disable AP without disabling Morph");
+        Is(MultiplierRules.ChangeMagicPlan((1, 0, 0), ap => MultiplierRules.Scale(ap, 200)) == (1, 0, 0), "respect disabled seed learning");
         Is(MultiplierRules.Scale(7, 0) == 0 && MultiplierRules.Scale(0, 500) == 0, "no reward");
         Is(MultiplierRules.Scale(1, 25) == 1, "positive minimum");
         Is(MultiplierRules.Scale(int.MaxValue, 1000) == int.MaxValue, "overflow");
         Is(Array.IndexOf(MultiplierRules.Rates, 0) < 0 && MultiplierRules.Rewards[0] == 0, "zero only for rewards");
+    }
+
+    static void Shares()
+    {
+        Is(RewardRules.PerHead(1000, 4, true) == 250 && RewardRules.PerHead(1000, 3, true) == 333, "split");
+        Is(RewardRules.PerHead(2, 4, true) == 1, "never less than 1");
+        Is(RewardRules.PerHead(0, 4, true) == 0 && RewardRules.PerHead(0, 4, false) == 0, "nothing stays nothing");
+        Is(RewardRules.PerHead(1000, 4, false) == 1000, "full to each");
+        foreach (int total in new[] { 1, 7, 999, 123456 })
+        foreach (int earners in new[] { 1, 2, 3, 4 })
+        foreach (bool split in new[] { true, false })
+        for (int heads = earners; heads <= 14; heads++)
+        {
+            int each = RewardRules.PerHead(total, heads, split);
+            Is(RewardRules.TotalFor(each, earners) / earners == each, "the game divides it back to the same share");
+        }
+        Is(RewardRules.TotalFor(int.MaxValue, 4) > 0, "overflow");
+        Is(LimitRules.Within(12000, 9999) == 9999 && LimitRules.Within(-12000, 9999) == -9999 && LimitRules.Within(5, 9999) == 5, "both signs");
+        Is(LimitRules.Digits(9999) == 4 && LimitRules.Digits(-10000) == 5 && LimitRules.Digits(0) == 1 && LimitRules.Digits(int.MinValue) == 10, "digits");
+    }
+
+    static void LevelUps()
+    {
+        const int None = RewardRules.KeepAmount, Full = RewardRules.Full, Share = RewardRules.KeepShare;
+        Is(RewardRules.Recover(None, 40, 100, 120) == 40, "none");
+        Is(RewardRules.Recover(Full, 40, 100, 120) == 120, "full");
+        Is(RewardRules.Recover(Share, 40, 100, 120) == 48, "same percentage");
+        Is(RewardRules.Recover(Share, 100, 100, 120) == 120, "a full bar stays full");
+        Is(RewardRules.Recover(Share, 0, 100, 120) == 0, "empty stays empty");
+        Is(RewardRules.Recover(Share, 1, 9000, 9001) == 1, "at least 1");
+        Is(RewardRules.Recover(Share, 0, 0, 5) == 5, "the first MP or charge comes filled");
+        Is(RewardRules.Recover(Full, 130, 100, 120) == 130, "never lowers what is there");
+        for (int max = 1; max <= 60; max++)
+        for (int now = 1; now <= max; now++)
+        {
+            int after = RewardRules.Recover(Share, now, max, max + 7);
+            Is(after >= now && after <= max + 7, "bounds");
+        }
     }
 
     static void Pools()

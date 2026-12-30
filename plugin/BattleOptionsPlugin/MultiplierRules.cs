@@ -14,9 +14,10 @@ namespace BattleOptions
             return (int)Math.Clamp(((long)value * percent + 50) / 100, 1, int.MaxValue);
         }
 
-        internal static (int Morph, int Learning, int Display) ScaleMagicPlan(
-            (int Morph, int Learning, int Display) plan, int percent) =>
-            (plan.Morph, Scale(plan.Learning, percent), Scale(plan.Display, percent));
+        // Morph's share of a battle's magic points stays as it is
+        internal static (int Morph, int Learning, int Display) ChangeMagicPlan(
+            (int Morph, int Learning, int Display) plan, Func<int, int> change) =>
+            (plan.Morph, change(plan.Learning), change(plan.Display));
 
         // A smaller battle pool loses precision. Keep the original count for an unchanged pool,
         // especially at 1 HP, so entering and leaving battles can't heal the party by rounding.

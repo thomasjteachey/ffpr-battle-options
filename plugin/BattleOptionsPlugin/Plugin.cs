@@ -22,6 +22,8 @@ namespace BattleOptions
     //  * Missables: a spoiler-free list on the main menu of what the story will close for good (Missables.cs)
     //  * More Save Files: 100 files instead of 20, the last three autosaves instead of one (MoreSaves.cs)
     //  * New Game+: a new game with a finished file's levels, abilities, items and gil (NewGamePlus.cs)
+    //  * Limits: the caps on damage, healing, max HP and max MP, each on or off (Limits.cs, NumberRoom.cs)
+    //  * EXP and Level Ups: who earns, split or in full, and what a level-up does to HP and MP (BattleRewards.cs)
     //  * Enemy Status Glow: a pulsing outline on an enemy under Haste, Stop, Slow, Protect, Shell or Reflect (EnemyGlow.cs)
     //  * SNES Graphics (FF4/5/6): the original SNES sprites and monsters (SnesArt.cs)
     //  * Always Walk Animation: everyone on the field steps in place while standing still (AlwaysWalk.cs)
@@ -72,7 +74,9 @@ namespace BattleOptions
                 }
             }
             catch (Exception e) { Kit.Warn($"[test] request: {e.Message}"); Features.TestRuns = false; }
+            Features.Add(new Limits());
             Features.Add(new Multipliers());
+            Features.Add(new BattleRewards());   // after Multipliers: it shares out the scaled totals
             Features.Add(new ConfigMenu());
             if (GameFeatures.HasAtb)
             {
