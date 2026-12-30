@@ -632,6 +632,13 @@ namespace BattleOptions
                 if (args.Length >= 1 && args[0] == "ngplus") return NewGamePlus.Test(args);
                 if (args.Length >= 3 && args[0] == "missables" && args[1] == "flags") return Missables.TestFlags(args);
                 if (args.Length >= 1 && args[0] == "missables") return args.Length > 1 ? MissablesWindow.Test(args[1]) : Missables.Describe();
+                if (args.Length >= 1 && args[0] == "retry")
+                {
+                    if (args.Length > 1 && args[1] == "lose") return RetryBattle.Lose();
+                    if (args.Length > 2 && args[1] == "gil" && int.TryParse(args[2], out int gil)) RetryBattle.SetGil(gil);
+                    if (args.Length > 1 && args[1] == "fail") RetryBattle.failNext = true;   // the next retry gives up halfway
+                    return RetryBattle.Describe();
+                }
                 if (args.Length >= 1 && args[0] == "summary") return BattleSummary.Describe(args.Length >= 2 && args[1] == "labels");
 #if FF6_BUILD
                 if (args.Length >= 1 && args[0] == "tagin") return TagIn.Test(args);
@@ -798,6 +805,7 @@ namespace BattleOptions
                     else if (args[1] == "turnorder") Settings.Set(Settings.TurnOrder, on);
                     else if (args[1] == "summary") Settings.Set(Settings.BattleSummary, on);
                     else if (args[1] == "combatlog") Settings.Set(Settings.CombatLog, on);
+                    else if (args[1] == "retry") Settings.Set(Settings.RetryBattle, on);
                     else if (args[1] == "tagin" && Settings.TagIn != null) Settings.Set(Settings.TagIn, on);
                     else if (args[1] == "followers" && Settings.PartyFollowers != null) Settings.Set(Settings.PartyFollowers, on);
                     else if (args[1] == "missables") Settings.Set(Settings.Missables, on);

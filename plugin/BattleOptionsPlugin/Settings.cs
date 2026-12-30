@@ -22,7 +22,7 @@ namespace BattleOptions
         internal static ConfigEntry<PrKit.FlashLimiter.Level> Flashes;
         internal static ConfigEntry<float> AutoSpeed;
         internal static ConfigEntry<float> BattleSpeed, EncounterFrequency;
-        internal static ConfigEntry<bool> CombatLog, BattleSummary, TagIn, SaveActions;
+        internal static ConfigEntry<bool> CombatLog, BattleSummary, TagIn, RetryBattle, SaveActions;
         internal static ConfigEntry<int> TypewriterSpeed;
         internal static ConfigEntry<bool> WindowColor;
         internal static ConfigEntry<int> WindowRed, WindowGreen, WindowBlue;
@@ -63,6 +63,8 @@ namespace BattleOptions
             if (Game.Current == PrGame.FF6)
                 TagIn = cfg.Bind("Settings", "TagIn", false,
                     "Wherever the story lets you change the party, a battle command under Defend that trades the character whose turn it is for one who isn't in the party. Config menu: Tag In.");
+            RetryBattle = cfg.Bind("Settings", "RetryBattle", false,
+                "After a lost battle, the window that offers the last save also has Retry Battle: the same battle again with the party, items, gil and story as they were when it began. FF VI opens that window right after the battle, without its game over scene. Config menu: Retry Battle.");
             SaveActions = cfg.Bind("Settings", "SaveActions", true,
                 "On the Save screen, Copy Save (Left) and Delete Save (Right) for the highlighted file. Config menu: Save File Actions.");
             EncounterFrequency = cfg.Bind("Settings", "EncounterFrequency", 1f,
@@ -224,6 +226,8 @@ namespace BattleOptions
         internal const string BattleSummaryName = "Battle Summary";
         internal const string BattleSummaryHelp = "Show each party member's damage dealt, healing, damage taken and biggest hit with the victory screen.";
         internal const string BattleSummaryDealt = "Damage", BattleSummaryHealed = "Healing", BattleSummaryTaken = "Taken", BattleSummaryTop = "Top Hit";
+        internal const string RetryBattleName = "Retry Battle";
+        internal const string RetryBattleHelp = "Adds Retry Battle to the game over window: start a lost battle again with your party and items as they were.";
         internal const string TagInName = "Tag In";
         internal const string TagInHelp = "Adds a command under Defend that trades the character for one outside the party, for that battle.";
         internal const string EnemyHpName = "Enemy HP";
