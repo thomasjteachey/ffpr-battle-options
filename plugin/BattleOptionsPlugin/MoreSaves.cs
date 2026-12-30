@@ -503,7 +503,7 @@ namespace BattleOptions
                 if (autosave) __0.Id = __state;
                 var rows = __instance.contentList;
                 if (!On || rows == null || __1 < 0 || __1 >= rows.Count) return;
-                if (autosave) rows[__1].SetSlotNameText($"{rows[__1].SlotName} {__state - Autosave2 + 2}");
+                if (autosave) rows[__1].SetSlotNameText($"{rows[__1].slotName} {__state - Autosave2 + 2}");
                 // the Load list counts from the row, and the Save list's game number is the slot's
                 else if (__state != SaveSlotManager.AutoSlotId && __state != SaveSlotManager.SuspendedSlotId)
                     rows[__1].SetSlotNumText(FileNumber(__state).ToString());
@@ -526,7 +526,7 @@ namespace BattleOptions
             if (content == null || !IsOurs(slot)) return;
             try
             {
-                if (slot >= Autosave2) content.SetSlotNameText($"{content.SlotName} {slot - Autosave2 + 2}");
+                if (slot >= Autosave2) content.SetSlotNameText($"{content.slotName} {slot - Autosave2 + 2}");
                 else content.SetSlotNumText(FileNumber(slot).ToString());
             }
             catch (Exception e) { Hooks.WarnOnce("more saves window", e); }
@@ -590,7 +590,7 @@ namespace BattleOptions
                 var rows = list.contentList;
                 int at = list.selectCursor?.Index ?? -1;
                 if (rows == null || at < 0 || at >= rows.Count) continue;
-                string Row(int i) => i < rows.Count ? $"{rows[i].SlotName}{rows[i].slotNum}" : "-";
+                string Row(int i) => i < rows.Count ? $"{rows[i].slotName} {rows[i].slotNum}" : "-";
                 var bar = list.view?.CustomScrollView?.GetComponentInChildren<ScrollRect>();
                 text += $"; {(list.currentMode == 0 ? "save" : "load")} list: page {ViewOf(list).Page + 1} ({pageIcon?.view?.KeyText?.text}), {rows.Count} rows, {list.DataList.Count} data, on row {at} \"{Row(at)}\" slot {rows[at].SlotData?.Id}, " +
                     $"scroll {(bar == null ? -1 : bar.verticalNormalizedPosition):0.000}; first rows {Row(0)}, {Row(1)}, {Row(2)}, {Row(3)}, {Row(4)}; last {Row(rows.Count - 1)}";
