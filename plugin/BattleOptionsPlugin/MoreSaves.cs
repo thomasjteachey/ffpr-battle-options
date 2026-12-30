@@ -82,6 +82,7 @@ namespace BattleOptions
                     typeof(MoreSaves), prefix: nameof(Saving), postfix: nameof(Saved))
                 && Hooks.Patch(harmony, list, "SetContentData", typeof(MoreSaves), prefix: nameof(Showing), postfix: nameof(Shown))
                 && Hooks.Patch(harmony, list, "CreateDataList", typeof(MoreSaves), postfix: nameof(Listed))
+                && Hooks.Patch(harmony, list, "UpdateView", typeof(MoreSaves), postfix: nameof(Filled))
                 && Hooks.Patch(harmony, list, "SetActive", typeof(MoreSaves), postfix: nameof(Opened))
                 && Hooks.Patch(harmony, list, "ResetCursor", typeof(MoreSaves), postfix: nameof(CursorReset))
                 && Hooks.Patch(harmony, list, "SetLatestTimestampIndex", typeof(MoreSaves), prefix: nameof(ToLatest))
@@ -509,6 +510,19 @@ namespace BattleOptions
                     rows[__1].SetSlotNumText(FileNumber(__state).ToString());
             }
             catch (Exception e) { Hooks.WarnOnce("more saves row", e); }
+        }
+
+        // The Load list greys an empty row by what the row held before: a turned page reuses rows that held a save.
+        // (IsExistData is true for an empty row.)
+        public static void Filled(SaveListController __instance)
+        {
+            try
+            {
+                var rows = __instance.contentList;
+                if (!On || rows == null || __instance.currentMode == 0) return;
+                for (int i = 0; i < rows.Count; i++) if (rows[i].IsExistData) rows[i].SetColor(true, false);
+            }
+            catch (Exception e) { Hooks.WarnOnce("more saves colors", e); }
         }
 
         // The windows that ask before overwriting or loading (and the game over's) call the save by its slot's id.
