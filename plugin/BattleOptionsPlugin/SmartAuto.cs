@@ -371,6 +371,17 @@ namespace BattleOptions
         // the list the battle menu shows: this command's spells up to its level, learned ones only
         static IEnumerable<Ability> SpellsOf(OwnedCharacterData character, Command command)
         {
+#if FF1_BUILD
+            // FF I's menu reads the slots of each spell level (its CreateDataList); the list below is empty there
+            var levels = character.OwnedAbilitySlotDataList;
+            if (levels == null) yield break;
+            foreach (var level in levels)
+            {
+                if (level?.SlotInfo == null) continue;
+                foreach (var slot in level.SlotInfo)
+                    if (slot.Value?.Ability != null) yield return slot.Value.Ability;
+            }
+#else
             var list = AbilityFilter.GetAbilityList(MasterManager.Instance, command, character.OwnedAbilityList, true);
             if (list == null) yield break;
             foreach (var owned in list)
@@ -381,6 +392,7 @@ namespace BattleOptions
 #endif
                 yield return owned.Ability;
             }
+#endif
         }
 
         static IEnumerable<OwnedItemData> Bag()

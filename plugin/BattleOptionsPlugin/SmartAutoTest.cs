@@ -150,6 +150,8 @@ namespace BattleOptions
             {
 #if FF6_BUILD
                 PrKit.Ff6.StartSkills.Teach(PrKit.Ff6.StartSkills.Owned().FirstOrDefault(c => c.Id == who.Id), id);   // (it has a share learned for each)
+#elif FF1_BUILD
+                client.SetSlotAbility(who.Id, id);   // as the spell shops do: three slots a level
 #else
                 if (!who.OwnedAbilityList.ToArray().Any(o => o?.Ability?.Id == id)) client.AddAbility(who.Id, id);
 #endif
