@@ -172,7 +172,7 @@ namespace BattleOptions
                     if (gauges != null && gauges.ContainsKey(enemy)) amount = lastAmount[id] = Mathf.Clamp01(gauges[enemy] / max);
                     else amount = -1f;
                 }
-                if (GameFeatures.HasAtb) tints[id] = SafeTint(enemy);
+                if (ShowGauge) tints[id] = AtbColors.For(enemy);
                 var cam = CameraFor(body.gameObject.layer);
                 if (cam == null) continue;
                 var b = body.bounds;
@@ -399,55 +399,7 @@ namespace BattleOptions
         const float KoGraceSeconds = 6f;
         const float DeathLabelSeconds = 1.5f;
 
-        // Stop, Slow and Haste on an enemy's gauge: red, yellow, green, as Brave New World colours the
-        // party's bars (the user, 2026-11-28: hasted or slowed enemies gave no clue). The ConditionType
-        // names are looked up by name, so a game without one just skips it (FF IV / V / VI share them).
         static readonly Dictionary<int, Color?> tints = new Dictionary<int, Color?>();
-        internal static readonly Color StopTint = new Color(213 / 255f, 41 / 255f, 41 / 255f);
-        internal static readonly Color SlowTint = new Color(1f, 222 / 255f, 0f);
-        internal static readonly Color HasteTint = new Color(41 / 255f, 213 / 255f, 41 / 255f);
-        static (Last.Defaine.ConditionType Type, Color Tint)[] tintTypes;
-        static bool tintBroken;
-
-        // StatusTint's body names FF6's BattleUnitDataInfo.GetConfirmedConditionType: in a game whose interop
-        // lacks it (the same DLL runs in FF IV / V) it fails as it compiles, which only a caller can catch
-        internal static Color? SafeTint(BattleUnitData unit)
-        {
-            if (tintBroken) return null;
-            try { return StatusTint(unit); }
-            catch (Exception e)
-            {
-                tintBroken = true;
-                Kit.Info($"[enemy atb] no status colours in this game ({e.GetType().Name})");
-                return null;
-            }
-        }
-
-        [MethodImpl(MethodImplOptions.NoInlining)]
-        static Color? StatusTint(BattleUnitData unit)
-        {
-#if !FF6_BUILD
-            return null;
-#else
-            if (tintTypes == null)
-            {
-                var found = new List<(Last.Defaine.ConditionType, Color)>();
-                foreach (var (name, c) in new[] { ("Stop", StopTint), ("Slow", SlowTint), ("Heist", HasteTint) })
-                    if (Enum.TryParse(name, out Last.Defaine.ConditionType t)) found.Add((t, c));
-                tintTypes = found.ToArray();
-                Kit.Info($"[enemy atb] status colours for {found.Count} of 3 statuses (Stop, Slow, Haste)");
-            }
-            try
-            {
-                var have = unit?.BattleUnitDataInfo?.GetConfirmedConditionType();
-                if (have == null) return null;
-                foreach (var (t, c) in tintTypes)
-                    if (have.Contains(t)) return c;
-            }
-            catch (Exception e) { Hooks.WarnOnce("enemy-atb-tint", e); }
-            return null;
-#endif
-        }
         static float lastAction = -100f;
 
         static bool Dying(int id, BattleSpriteEntity entity)
