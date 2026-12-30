@@ -108,14 +108,19 @@ namespace BattleOptions
             return string.Join("; ", parts);
         }
 
-        // bo rate [<key> <percent> | hurt <hp> | heal <hp> | saved]: the party's HP and MP, scaled (normal); "saved" is
+        // bo rate [<key> <percent> | hurt <hp> | heal <hp> | base <hp> | saved]: the party's HP and MP, scaled (normal); "saved" is
         // what a save file would hold now
         internal static string Test(string[] a)
         {
             var user = UserDataManager.Instance();
             if (a.Length == 2 && int.TryParse(a[1], out int number))
             {
-                if (a[0] is "hurt" or "heal")
+                if (a[0] == "base")
+                {
+                    foreach (var who in user.OwnedCharacterList)
+                        (who.Parameter.AddtionalMaxHp, who.Parameter.AddtionalMaxMp) = (number, Math.Min(number, 999));
+                }
+                else if (a[0] is "hurt" or "heal")
                 {
                     var client = new OwnedCharacterClient();
                     foreach (var who in user.OwnedCharacterList)
