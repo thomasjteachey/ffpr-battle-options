@@ -262,18 +262,8 @@ namespace PrKit.Seeds
         }
         protected string LastSaid => note ?? "";
 
-        public static bool TitleScene()
-        {
-            try
-            {
-                var m = global::Last.Management.SceneManager.Instance?.GetCurrentSubSceneManager();
-                return m != null && m.TryCast<global::Last.Management.SubSceneManagerTitle>() != null;
-            }
-            catch (Exception) { return false; }
-        }
+        public static bool TitleScene() => FieldMaps.AtTitle;
 
-        // the title scene is the current sub-scene: a field read, not a search of every object in the
-        // scene (that ran 3 times a second, a hitch on the Deck)
         bool IsTitle()
         {
             if (++titleCheck % 10 == 1) onTitle = OnTitle();

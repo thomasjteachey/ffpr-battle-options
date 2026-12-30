@@ -12,6 +12,9 @@ namespace PrKit
     // A mod's own data beside each save slot (any PR): a sidecar is text the mod writes when the game saves a slot and
     // gets back when that slot loads; a new game starts it fresh. The file sits next to the slot in the game's save
     // folder as "<mod tag>_<name>_<slot>.txt" (ModSaves.Tag; Steam Cloud syncs the folder), so it travels with the save.
+    // A mod with a save list per seed (ModSaves.Lists): beside the slot in the list's own folder, for slot 3 of one seed
+    // isn't slot 3 of another. Until 2026-12-27 those shared one file in the save folder, so the seed saved last gave its
+    // story state to the others' slot; a slot without a file of its own still reads that one.
     // Test runs never write the save folder: their sidecars go to BepInEx/test-sidecars, and the harness's
     // `sidecar save|load <slot>` drives the same code (the game's own saves are blocked there).
     public static class SaveSidecars
@@ -46,16 +49,46 @@ namespace PrKit
             Harness.Register("sidecar", Command, "sidecar save|load <slot> | list: the mods' save sidecars (test runs: BepInEx/test-sidecars)");
         }
 
+        static bool InTestFolder => (TestRun.Running || ModSaves.IsTestRun()) && !TestRun.WritesSaves;
+
         public static string Folder()
         {
-            if (TestRun.Running || ModSaves.IsTestRun()) return Path.Combine(Game.BepInExDir, "test-sidecars");
+            if (InTestFolder) return Path.Combine(Game.BepInExDir, "test-sidecars");
+            if (ModSaves.Lists && ModSaves.ListDir(ModSaves.CurrentList()) is { } list) return list;
+            return Shared();
+        }
+
+        // the save folder itself, that every list of a mod is in
+        static string Shared()
+        {
             try { return SaveSlotManager.Instance()?.GetSavePath(); } catch (Exception) { return null; }
         }
+
+        static string FileName(string name, int slot) => $"{ModSaves.Tag ?? "game"}_{name}_{slot}.txt";
 
         public static string PathFor(string name, int slot)
         {
             var dir = Folder();
-            return string.IsNullOrEmpty(dir) ? null : Path.Combine(dir, $"{ModSaves.Tag ?? "game"}_{name}_{slot}.txt");
+            return string.IsNullOrEmpty(dir) ? null : Path.Combine(dir, FileName(name, slot));
+        }
+
+        // the file a slot's text is read from: its own, else the one all lists shared (see above); null: none
+        static string Existing(string name, int slot)
+        {
+            var own = PathFor(name, slot);
+            if (own != null && File.Exists(own)) return own;
+            var shared = InTestFolder || !ModSaves.Lists ? null : Shared();
+            if (string.IsNullOrEmpty(shared) || !File.Exists(shared = Path.Combine(shared, FileName(name, slot)))) return null;
+            Kit.Info($"[sidecar] slot {slot}: {Path.GetFileName(shared)} read from the save folder: the slot has none of its own yet");
+            // (written with a save, so a good deal newer than this one means another list's)
+            try
+            {
+                var save = Path.Combine(Folder(), ModSaves.FileName($"slot{slot}.sav"));
+                var later = File.GetLastWriteTimeUtc(shared) - File.GetLastWriteTimeUtc(save);
+                if (File.Exists(save) && later > TimeSpan.FromMinutes(2)) Kit.Warn($"[sidecar] slot {slot}: that file is {later.TotalMinutes:0} minutes newer than the save: probably another seed's");
+            }
+            catch (Exception e) { Hooks.WarnOnce("sidecar-age", e); }
+            return shared;
         }
 
         public static int WriteAll(int slot)
@@ -87,8 +120,8 @@ namespace PrKit
             {
                 try
                 {
-                    var path = PathFor(s.Name, slot);
-                    string text = path != null && File.Exists(path) ? File.ReadAllText(path) : null;
+                    var path = Existing(s.Name, slot);
+                    string text = path != null ? File.ReadAllText(path) : null;
                     s.Read?.Invoke(text);
                     if (text != null) n++;
                 }
@@ -100,7 +133,7 @@ namespace PrKit
 
         public static void Saved(int __0, bool __runOriginal)
         {
-            if (!__runOriginal || TestRun.Running) return;   // a save the test run blocked wrote nothing: neither do its sidecars
+            if (!__runOriginal || TestRun.Running && !TestRun.WritesSaves) return;   // a save the test run blocked wrote nothing: neither do its sidecars
             WriteAll(__0);
             Kit.Info($"[sidecar] {LastNote}");
         }

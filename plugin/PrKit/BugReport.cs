@@ -498,9 +498,13 @@ namespace PrKit
             part["found"] = found.Count;
             part["copied"] = listed;
 
-            // the mods' sidecars for those slots: "<tag>_<name>_<slot>.txt" beside the saves (SaveSidecars)
+            // the mods' sidecars for those slots: "<tag>_<name>_<slot>.txt" beside the saves, in a list's own folder too
+            // (SaveSidecars)
             var sidecars = new List<string>();
             var folders = new List<string> { dir, Path.Combine(Game.BepInExDir, "test-sidecars") };
+            foreach (var file in chosen)
+                if (Path.GetDirectoryName(file.Path) is { } list && !folders.Any(f => Path.GetFullPath(f).TrimEnd('/', '\\') == Path.GetFullPath(list).TrimEnd('/', '\\')))
+                    folders.Add(list);
             foreach (var folder in folders)
             {
                 if (!Directory.Exists(folder)) continue;
@@ -508,7 +512,7 @@ namespace PrKit
                     foreach (var path in Directory.GetFiles(folder, $"*_{slot}.txt"))
                     {
                         if (sidecars.Count >= MaxSidecars) break;
-                        string zip = $"saves/sidecars/{(folder == dir ? "" : "test-sidecars/")}{Path.GetFileName(path)}";
+                        string zip = $"saves/sidecars/{(folder == dir ? "" : Path.GetFileName(folder) + "/")}{Path.GetFileName(path)}";
                         items.Add(BundleItem.OfFile(zip, path, 1024 * 1024));
                         sidecars.Add(zip);
                     }

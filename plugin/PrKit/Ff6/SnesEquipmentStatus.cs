@@ -10,6 +10,7 @@ namespace PrKit.Ff6
     public static class SnesEquipmentStatus
     {
         static Func<bool> active;
+        public static int Cured;     // tests
         static bool On => active == null || active();
 
         // on: while it answers false the game's own rules stand (null: always on)
@@ -18,8 +19,11 @@ namespace PrKit.Ff6
             active = on;
             Hooks.Patch(h, typeof(EquipUtility), "RecoveryConditionsFromEquipment", typeof(SnesEquipmentStatus),
                 prefix: nameof(RecoverOnEquip));
-            Hooks.Patch(h, typeof(BattleConditionController), "Init", typeof(SnesEquipmentStatus),
-                prefix: nameof(CureAtBattleStart));
+            // the last of BattleController.InitBattleData's steps before the statuses' own functions start: the units and
+            // their equipment are there, no status acts yet. BattleConditionController.Init comes next, but the game's
+            // compiler copied it into InitBattleData, so a hook on it never ran (hook_sites.py, 2026-12-27).
+            Hooks.Patch(h, typeof(BattleController), "InitArBattleRecoveryCondition", typeof(SnesEquipmentStatus),
+                postfix: nameof(CureAtBattleStart));
         }
 
         // C3/91CB skips the field menu's equip cure. The wearer keeps the status until battle.
@@ -44,8 +48,10 @@ namespace PrKit.Ff6
                         var condition = conditions[i];
                         // KO is never cured by equipment that prevents instant death.
                         if (condition == null || condition.ConditionType == (int)ConditionType.UnableFight) continue;
-                        if (resistance.TryGetValue(condition.Id, out int value) && value == (int)ResistanceConditionType.Resist)
-                            conditions.RemoveAt(i);
+                        if (!resistance.TryGetValue(condition.Id, out int value) || value != (int)ResistanceConditionType.Resist) continue;
+                        conditions.RemoveAt(i);
+                        Cured++;
+                        Kit.Info($"[equipment] {unit.ownedCharacterData?.Name}: {(ConditionType)condition.ConditionType} gone as the battle begins (worn immunity)");
                     }
                 }
             }

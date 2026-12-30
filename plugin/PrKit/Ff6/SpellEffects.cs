@@ -7,6 +7,7 @@ using Last.Battle;
 using Last.Battle.Function;
 using Last.Data;
 using Last.Data.Master;
+using Last.Defaine;
 using Last.Defaine.Master;
 using Last.Management;
 using Last.Systems;
@@ -19,7 +20,8 @@ namespace PrKit.Ff6
     //   targets    after the game's own extraction (BattleTargets), once per act, the same for each of its functions;
     //   hits       inside HitCalc: the native loop calculates every entry of the act's targets and sums the entries of
     //              one unit, so the targets are repeated for that loop only, with the act's own number of targets kept
-    //              for the damage that is split;
+    //              for the damage that is split. Attacks that take a share of the HP a unit has each take it of what the
+    //              one before left, so those are worked out on the result of one;
     //   amounts    on the calculator's result, before the mod's and the game's later steps (BattleCalcs);
     //   statuses   in the calculator's add-status results, which decide both what is shown and what is applied;
     //   thefts     in BattleFunction52FF6.StealItem.
@@ -204,6 +206,7 @@ namespace PrKit.Ff6
                 }
                 __state = active = cast;
                 if (cast.Type != FunctionType.Magic && cast.Type != FunctionType.Physical && cast.Type != FunctionType.BaseValueFixedHPMagic) return;
+                if (cast.Type == FunctionType.BaseValueFixedHPMagic && TakesShare(act.abilityList[0])) return;   // (HitCalc_Postfix)
                 var repeated = new List<BattleUnitData>();
                 for (int round = 0, left = 1; left > 0; round++)
                 {
@@ -245,6 +248,8 @@ namespace PrKit.Ff6
         {
             if (__state == null) return;
             Restore(__state);
+            try { Shares(__instance, __state); }
+            catch (Exception e) { Hooks.WarnOnce("spell-effects-shares", e); }
             Note(__state.Plan, () =>
             {
                 var text = new List<string>();
@@ -256,6 +261,32 @@ namespace PrKit.Ff6
                             text.Add($"{Harness.Who(unit)} {r.GetHitType()} {r.GetValue(false)}{Names(r.GetConditions())}");
                 return $"{__state.Type}{(__state.Calculations > 0 ? $" ({__state.Calculations} attacks)" : "")}: {string.Join(", ", text)}";
             });
+        }
+
+        // damage of a share of the target's current HP (function 33: 1/n or a percentage)
+        static bool TakesShare(Ability ability)
+        {
+            var group = Master.Get<FunctionGroup>(ability?.BattleFunctionGroupId ?? 0);
+            return group != null && EquipmentEffects.Functions(group).Any(f => f.Id == (int)FunctionType.BaseValueFixedHPMagic && f.Value2 is 2 or 3);
+        }
+
+        static void Shares(BattleBasicFunction function, Cast cast)
+        {
+            var targets = cast.Plan.Act.TargetUnitDatas;
+            if (cast.Type != FunctionType.BaseValueFixedHPMagic || targets == null || function.ICalcResultDic == null || !TakesShare(cast.Plan.Act.abilityList[0])) return;
+            foreach (var unit in targets)
+            {
+                int hits = Attacks(cast.Plan, unit, targets.Length);
+                if (hits <= 1 || unit == null || !function.ICalcResultDic.TryGetValue(unit, out var r) || r == null || r.GetHitType() == HitType.Miss) continue;
+                int one = r.GetValue(false), all = Math.Min(SpellEffectRule.Repeated(one, unit.BattleUnitDataInfo?.Parameter?.CurrentHP ?? 0, hits), MaxValue());
+                if (all == one) continue;
+                // the dictionary holds a copy, which is the number shown; the unit's HP loses the result its own calculation
+                // kept (FunctionBase.calcResult, read by UpdateParameter; GetCalcResult only gives out another copy)
+                r.SetValue(all);
+                if (function.functionBases != null && function.functionBases.TryGetValue(unit, out var calculated) && calculated != null)
+                    foreach (var its in calculated) its?.TryCast<FunctionBase>()?.calcResult?.SetValue(all);
+                cast.Calculations = Math.Max(cast.Calculations, 0) + hits;
+            }
         }
 
         public static void HitCalc_Finalizer(Cast __state)
@@ -283,6 +314,9 @@ namespace PrKit.Ff6
             var by = c.Provider.attack;
             if (by == null) return null;
             int now = r.Scale(c.Value, r.Humans > 1 && Human(c.Target), by.ConfirmedLevel(), by.ConfirmedVitality(), by.CurrentHP, by.ConfirmedMaxHp());
+            if (r.Defended && c.Kind == CalcSite.RecoveryKind && c.Provider.target != null)
+                now = SpellEffectRule.Behind(now, c.Provider.target.ConfirmedAbilityDefense(),
+                                             AirborneTargets.Has(c.Target, (int)ConditionType.Shell), AirborneTargets.Has(c.Target, (int)ConditionType.Defend));
             if (now == c.Value) return null;
             Note(plan, () => $"scaled on {Harness.Who(c.Target)}: {now} (the game's {c.Value})");
             return (double)now / c.Value;

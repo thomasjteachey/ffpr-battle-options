@@ -24,11 +24,47 @@ namespace PrKit
                     var sv = string.Join(",", ins.operands?.sValues ?? new string[0]).Trim(',');
                     var iv = ins.operands?.iValues == null ? "" : string.Join(",", ins.operands.iValues.Take(4));
                     parts.Add($"core {c.coreID}{(c.type == 1 ? " main" : c.type == 2 ? " puppet" : $" type {c.type}")} at " +
-                              $"{c.programCounter?.currentAddress}: {ins.mnemonic} [{iv}]{(sv.Length > 0 ? " " + sv : "")}");
+                              $"{c.programCounter?.currentAddress}: {ins.mnemonic} [{iv}]{(sv.Length > 0 ? " " + sv : "")}{Walk(c)}");
                 }
             }
             catch (Exception e) { parts.Add("cores: " + e.Message); }
             return parts.Count == 0 ? "no core runs" : string.Join(" | ", parts);
+        }
+
+        // a walk a puppet core waits for (Move / MoveTo): who, from where to where, and who stands on the cell it asks for.
+        // FieldEntity.MoveTo refuses a taken cell while the walker's collision is on, and asks again every frame for good.
+        static string Walk(Last.Interpreter.Core c)
+        {
+            if (c.type != 2 || c.currentInstruction.mnemonic is not ("Move" or "MoveTo")) return "";
+            try
+            {
+                var pc = c.TryCast<Last.Interpreter.PuppetCore>();
+                var e = pc?.entity;
+                if (pc == null) return " (walk: not a puppet core)";
+                if (ReferenceEquals(e, null)) return $" (entity {pc.entityID}: none)";
+                if (e == null) return $" (entity {pc.entityID} is gone from the room, {e.movementPositionList?.Count ?? 0} steps ahead)";
+                var at = e.GetEntityPosition();
+                var ahead = e.movementPositionList;
+                string r = $" (entity {pc.entityID} at {at.x:0.#},{at.y:0.#}, step {e.moveTimer:0.##}/{e.moveTime:0.##} s, " +
+                           $"{ahead?.Count ?? 0} ahead, collision {(e.IsOnCollision ? "on" : "off")}{(e.pauseMoving ? ", paused" : "")}";
+                if (ahead == null || ahead.Count == 0) return r + ")";
+                var next = ahead[0];
+                r += $", next {next.x:0.#},{next.y:0.#}";
+                var field = FieldMaps.Controller;
+                if (field == null) return r + ")";
+                var there = new List<string>();
+                void Look(Last.Entity.Field.FieldEntity o, string name)
+                {
+                    if (o == null || o.Pointer == e.Pointer) return;
+                    var p = o.GetEntityPosition();
+                    if (Math.Abs(p.x - next.x) < 16 && Math.Abs(p.y - next.y) < 16)
+                        there.Add($"{name} {p.x:0.#},{p.y:0.#}{(o.IsOnCollision ? "" : " no collision")}{(o.gameObject.activeInHierarchy ? "" : " hidden")}");
+                }
+                Look(field.player, "the leader");
+                foreach (var o in field.entityList) Look(o, "entity " + (o?.Property?.EntityId.ToString() ?? "?"));
+                return r + (there.Count == 0 ? ", nobody there)" : ", there: " + string.Join("; ", there) + ")");
+            }
+            catch (Exception x) { return " (walk: " + x.Message + ")"; }
         }
 
         // end every running script (Integrator.ExitAll), not during a battle (its script waits for the battle):

@@ -5,8 +5,26 @@ namespace PrKit.Ff6
 {
     public static class HarnessShop
     {
-        public static void Register() =>
+        public static void Register()
+        {
             Harness.Register("shopbuy", Buy, "shopbuy <content id> [buy]: read the open shop's product and optionally buy one");
+            Harness.Register("shopopen", Open, "shopopen <product group>: open that shop on the field, as its keeper would");
+            Harness.Register("shoplist", _ => List(), "shoplist: the open shop's wares: content id, name, price");
+        }
+
+        static string Open(string[] args) =>
+            args.Length == 1 && int.TryParse(args[0], out int group)
+                ? $"shopopen: product group {group}, the game answers {(global::Last.Interpreter.Instructions.SystemCall.Current.OpenShopCommon(group, true))}"
+                : "error: shopopen <product group>";
+
+        static string List()
+        {
+            var shop = ShopUIManager.Instance;
+            if (shop == null || !shop.IsOpen || shop.controller?.productDataList == null) return "shoplist: no shop open";
+            var wares = new System.Collections.Generic.List<string>();
+            foreach (var p in shop.controller.productDataList) wares.Add($"{p.ContentId} {p.ProductName} {p.Buy}");
+            return $"shoplist: {wares.Count} wares: {string.Join("; ", wares)}";
+        }
 
         static string Buy(string[] args)
         {

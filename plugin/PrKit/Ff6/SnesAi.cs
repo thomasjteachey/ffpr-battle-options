@@ -356,6 +356,22 @@ namespace PrKit.Ff6
             public readonly List<SnesAiAction> Out = new List<SnesAiAction>();
         }
 
+        // A turn's acts without the earlier uses of an attack that only acts on its user (`own`) and comes again in the
+        // same turn: the SNES keeps the last one's victim (C2/3D0F writes $33F8/$33F9 over), and once the first is done
+        // the user can't act any more.
+        public static List<SnesAiAction> LastOwnCasts(List<SnesAiAction> acts, Func<int, bool> own)
+        {
+            var kept = new List<SnesAiAction>(acts.Count);
+            for (int i = 0; i < acts.Count; i++)
+                if (acts[i].Op != SnesAiOp.Attack || acts.FindIndex(i + 1, x => x.Op == SnesAiOp.Attack && x.Attack == acts[i].Attack) < 0 ||
+                    !own(acts[i].Attack)) kept.Add(acts[i]);
+            return kept;
+        }
+
+        // does a turn hold one of these battle events (F7)
+        public static bool HasEvent(List<SnesAiAction> acts, HashSet<int> events) =>
+            acts.Exists(a => a.Op == SnesAiOp.BattleEvent && events.Contains(a.B1));
+
         // A normal turn (ExecMonsterAction). confused: the monster is muddled (its attacks get no target).
         public static List<SnesAiAction> RunMain(SnesAiMonster m, int self, ISnesAiBattle b, bool confused = false)
         {

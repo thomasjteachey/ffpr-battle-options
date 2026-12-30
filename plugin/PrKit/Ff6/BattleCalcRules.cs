@@ -28,7 +28,9 @@ namespace PrKit.Ff6
         //  2. multipliers: every finite, non-negative factor joins one product, applied once and rounded half to even;
         //  3. override: the first answer sets the value, optionally the hit type, and conditions to add;
         //  4. clamp: only when a policy changed the value or hit type. The first answer gives the limits; otherwise a
-        //     positive native value that still lands stays at least 1, and nothing goes past MaxValue.
+        //     native value other than 0 that still lands stays at least 1, and nothing goes past MaxValue.
+        // A heal inside a hit is a negative value (a healing weapon's strike, an element the target absorbs: the game
+        // turns the sign after its own limit). Factors keep the sign, and the limits hold for its size.
         // A policy that throws abstains. A value every policy left alone is not written back.
         public static Composed Compose(int native, int nativeHit,
             IReadOnlyList<(string Name, Func<int, int?> Choose)> bases,
@@ -52,7 +54,7 @@ namespace PrKit.Ff6
                 double? f = Try(name, () => factor(value), onError);
                 if (f is double x && x >= 0 && !double.IsInfinity(x) && !double.IsNaN(x)) c.Factor *= x;
             }
-            if (c.Factor != 1.0) value = (int)Math.Round(Math.Min(value * c.Factor, int.MaxValue));
+            if (c.Factor != 1.0) value = (int)Math.Round(Math.Clamp(value * c.Factor, -int.MaxValue, int.MaxValue));
             int hit = nativeHit;
             foreach (var (name, choose) in overrides)
             {
@@ -68,7 +70,7 @@ namespace PrKit.Ff6
             c.Changed = value != native || hit != nativeHit || c.AddConditions != null;
             if (c.Changed)
             {
-                int min = native > 0 && Lands(hit) ? 1 : 0, max = MaxValue;
+                int min = native != 0 && Lands(hit) ? 1 : 0, max = MaxValue;
                 foreach (var (name, limits) in clamps)
                 {
                     int current = value;
@@ -77,7 +79,8 @@ namespace PrKit.Ff6
                     (min, max) = (lo, hi);
                     break;
                 }
-                value = Math.Clamp(value, min, max);
+                bool heals = value < 0 || (value == 0 && native < 0);
+                value = heals ? -Math.Clamp(-value, min, max) : Math.Clamp(value, min, max);
                 c.Changed = value != native || hit != nativeHit || c.AddConditions != null;
             }
             c.Value = value;

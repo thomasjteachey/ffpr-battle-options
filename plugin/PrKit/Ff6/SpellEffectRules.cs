@@ -19,6 +19,8 @@ namespace PrKit.Ff6
     //   "times": {"own_hp": "level"}         x level x (HP / 256 + 1) / (max HP / 256 + 1) / 64 + 1 of the caster;
     //                                        "stamina" instead of its level counts twice, up to 254
     //   "times": {"humans": n, "part": n}    x n on a human; 1/n
+    //   "times": {"defended": true}          its healing is cut by the target's Magic Defense, Shell and Defend, as the
+    //                                        SNES cuts any healing not marked "ignores defense" (the PR's never is)
     //   "only": condition row                hits only targets that have it
     //   "keep": n                            each target stays one time in n
     //   "steal": n                           its theft is tried one time in n
@@ -36,6 +38,7 @@ namespace PrKit.Ff6
         public bool MpOfMax;
         public string OwnHp;
         public int Humans = 1, Part = 1;
+        public bool Defended;
         public int OnlyCondition;
         public int Keep = 1;
         public int StealChance;
@@ -43,7 +46,7 @@ namespace PrKit.Ff6
         public bool PicksTargets => RandomTargets || OnlyCondition > 0 || Keep > 1;
         public bool ChangesStatus => OneStatus || StatusDraws > 0 || StatusChance > 1;
         public bool OwnAmount => StepsDivisor > 0 || LevelFactor > 0 || MpShare > 0 || Fixed > 0;
-        public bool Scales => OwnHp != null || Humans > 1 || Part > 1;
+        public bool Scales => OwnHp != null || Humans > 1 || Part > 1 || Defended;
 
         // next(n): a random number under n
         public int Strikes(Func<int, int> next)
@@ -126,6 +129,23 @@ namespace PrKit.Ff6
             return (int)Math.Min(v / Part, int.MaxValue);
         }
 
+        // Healing by a spell that doesn't ignore defense, on its target.
+        public static int Behind(int value, int magicDefense, bool shell, bool defending)
+        {
+            long v = (long)value * (255 - Math.Min(Math.Max(magicDefense, 0), 255)) / 256 + 1;
+            if (shell) v = v * 170 / 256 + 1;
+            return (int)Math.Max(1, defending ? v / 2 : v);
+        }
+
+        // What `times` attacks take together when each takes its share of the HP the one before left: `value`, the first's.
+        public static int Repeated(int value, int hp, int times)
+        {
+            if (value <= 0 || hp <= value) return value;
+            long left = hp;
+            for (int i = 0; i < times; i++) left -= left * value / hp;
+            return (int)(hp - left);
+        }
+
         // The rules of a mod's list (a JSON array); an entry that isn't understood throws, naming its ability.
         public static List<SpellEffectRule> Parse(JsonElement list)
         {
@@ -188,6 +208,7 @@ namespace PrKit.Ff6
                 case "amount.fixed": r.Fixed = Positive(v, id, name); break;
                 case "amount.of": r.MpOfMax = v.GetString() == "max"; break;
                 case "times.humans": r.Humans = Positive(v, id, name); break;
+                case "times.defended": r.Defended = v.GetBoolean(); break;
                 case "times.part": r.Part = Positive(v, id, name); break;
                 case "times.own_hp":
                     r.OwnHp = v.GetString();

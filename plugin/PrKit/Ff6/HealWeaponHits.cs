@@ -62,7 +62,7 @@ namespace PrKit.Ff6
                 var attacker = act?.AttackUnitData?.TryCast<BattlePlayerData>();
                 if (attacker?.ownedCharacterData == null || abilities == null || abilities.Count == 0 ||
                     abilities[0]?.Id != __0.Id) return;
-                var arm = act.GetFightAttackArmType();
+                var arm = StrikingHand.Of(act);
                 if (!CalcExecuteCorrection.IsNomarlAttackHealWeapon(attacker.ownedCharacterData, __0, arm)) return;
                 var parameter = attacker.BattleUnitDataInfo?.Parameter?.TryCast<PlayerCharacterParameter>();
                 if (parameter == null || parameter.GetArmConfirmedAccuracyRate(arm, true) < 255) return;
@@ -78,12 +78,7 @@ namespace PrKit.Ff6
             var owned = c.userCharaData;
             var ability = c.ability;
             if (owned == null || ability == null) return false;
-            var info = c.calcInfo;
-            var weapon = info?.userWeapon;
-            var left = info?.userLeftWeapon;
-            var arm = weapon != null && left != null && weapon.Id == left.Id && (info.userRightWeapon == null || info.userRightWeapon.Id != left.Id)
-                ? BattleActData.ArmType.Left : BattleActData.ArmType.Right;
-            return CalcExecuteCorrection.IsNomarlAttackHealWeapon(owned, ability, arm);
+            return CalcExecuteCorrection.IsNomarlAttackHealWeapon(owned, ability, StrikingHand.Arm);
         }
 
         // a party member's Fight that heals with either hand's weapon (auto-battle keeps its ally target)

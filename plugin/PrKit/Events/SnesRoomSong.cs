@@ -10,7 +10,11 @@ namespace PrKit.Events
     // Room.Song) and leaves it alone when it already plays; with the dialect's KeepSongBit set the song that plays goes on.
     // The PR picks a room's music otherwise: the room's row, and for some rooms a load script that goes by the PR's own
     // story flags, which a mod's story doesn't set. So once the room and that script are done the room's song is put
-    // right. Rooms the VM doesn't own keep the PR's music, unless an event brought the party there: the scene is the mod's.
+    // right. Rooms the VM doesn't own keep the PR's music, unless an event brought the party there (the scene is the mod's) or a
+    // song goes on.
+    // A world map's song goes by one event bit (WorldSongs); the PR's goes by its own story flags too, so it is told the
+    // SNES game's whenever it asks (walking in, leaving a vehicle, after a load).
+    // In a game whose events load maps without their songs (the dialect's EventKeepsSong) the song that plays goes on there.
     // A song that is a place's sound (the package's Ambience: birds at night) is the PR's sound on its ambient channel,
     // with no music under it.
     //
@@ -31,8 +35,8 @@ namespace PrKit.Events
             return before;
         }
 
-        static bool GoesOn => SnesEventRunner.Dialect is { KeepSongBit: >= 0 } d && SnesEventRunner.State != null
-            && SnesEventRunner.State.Bit(d.KeepSongBit);
+        static bool GoesOn => SnesEventRunner.Dialect is { } d && (d.EventKeepsSong && SnesEventRunner.Busy
+            || d.KeepSongBit >= 0 && SnesEventRunner.State != null && SnesEventRunner.State.Bit(d.KeepSongBit));
 
         static int Plays(AudioManager audio) => audio.IsPlaying(BgmChannel.Primary) ? audio.GetPlayingBgmId(BgmChannel.Primary) : 0;
 
@@ -66,6 +70,20 @@ namespace PrKit.Events
             Hooks.Patch(h, typeof(FieldController), nameof(FieldController.StopBgm), typeof(SnesRoomSong), nameof(StopBgm_Prefix),
                 args: Type.EmptyTypes);
             return h;
+        }
+
+        public static void InstallWorldSongs(Harmony h) =>
+            Hooks.Patch(h, typeof(MapModel), nameof(MapModel.GetBgmId), typeof(SnesRoomSong), null, nameof(GetBgmId_Postfix));
+
+        public static void GetBgmId_Postfix(MapModel __instance, ref int __result)
+        {
+            if (!(SnesEventRunner.Package is { } p) || p.WorldSongs.Count == 0 || SnesEventRunner.State == null) return;
+            foreach (var c in p.Candidates(__instance.GetId()))
+                if (p.WorldSongs.TryGetValue(c.SnesMap, out var w))
+                {
+                    if (p.Songs.TryGetValue(SnesEventRunner.State.Bit(w.Bit) ? w.With : w.Without, out int bgm)) __result = bgm;
+                    return;
+                }
         }
 
         // the field ends the music on its way to a room with another song of its own
@@ -104,7 +122,10 @@ namespace PrKit.Events
         {
             coming = -1;
             var p = SnesEventRunner.Package;
-            if (p == null || !byEvent && !p.Owned.Contains(snesMap)) { Left(); return; }
+            // (a song that goes on does so through the rooms the VM doesn't own too: the escape from Karnak Castle)
+            bool mine = p != null && (byEvent || p.Owned.Contains(snesMap)
+                || GoesOn && current > 0 && p.Maps.TryGetValue(snesMap, out var room) && room.Song >= 0);
+            if (!mine) { Left(); return; }
             if (!GoesOn)
             {
                 current = SongOf(snesMap, out int place);
@@ -113,12 +134,39 @@ namespace PrKit.Events
             wanted = current; tries = 0;
         }
 
+        // A landing on the same map need not load a room or start a BGM (in particular,
+        // when the world has only ambient sound). Restore its music once control returns.
+        static int ridingRevision = -1;
+        static void Landed()
+        {
+            var p = SnesEventRunner.Package;
+            if (p == null || p.WorldSongs.Count == 0 || FieldMaps.Active is not { } field) return;
+            if (ridingRevision != field.Revision) ridingRevision = -1;
+            if (SnesEventRunner.Busy || MapScripts.Busy || SnesEventRunner.Host?.Quantity(null, "riding") is not int ride) return;
+            if (ride != 0) { ridingRevision = field.Revision; return; }
+            if (ridingRevision < 0) return;
+            ridingRevision = -1;
+            if (GoesOn || SnesEventRunner.State == null) return;
+            foreach (var c in p.Candidates(field.MapId))
+                if (p.WorldSongs.TryGetValue(c.SnesMap, out var w))
+                {
+                    int song = SnesEventRunner.State.Bit(w.Bit) ? w.With : w.Without;
+                    if (!p.Songs.TryGetValue(song, out int bgm)) return;
+                    p.Ambience.TryGetValue(song, out int place);
+                    Place(place);
+                    current = wanted = bgm;
+                    tries = 0;
+                    return;
+                }
+        }
+
         // each frame on the field
         public static void Update()
         {
-            if (wanted < 0) return;
             try
             {
+                Landed();
+                if (wanted < 0) return;
                 var audio = AudioManager.Instance;
                 if (audio == null) return;
                 int plays = Plays(audio);

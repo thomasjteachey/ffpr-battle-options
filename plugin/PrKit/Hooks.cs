@@ -81,11 +81,12 @@ namespace PrKit
                 var shortCode = ShortNativeCode(original);
                 if (shortCode != null)
                 {
-                    // a postfix-only hook runs the game's code on every call: it would crash on the first one
-                    if (prefix == null)
+                    // a hook that can't skip the game's code (no prefix, or one that returns nothing) runs it on every
+                    // call: the first call that takes the jump closes the game (DamageScope's on Mathf.Clamp did, 2026-12-28)
+                    if (prefix == null || AccessTools.Method(hooks, prefix)?.ReturnType != typeof(bool))
                     {
                         Kit.Warn($"[patch] {where} not patched: {shortCode}, which a detour breaks (the game's own code " +
-                                 "would run into the padding)");
+                                 $"would run into the padding, and {(prefix == null ? "there is no prefix" : $"the prefix {prefix} returns no bool")} to skip it)");
                         return false;
                     }
                     Kit.Warn($"[patch] {where}: {shortCode}, which a detour breaks: patched, but the game's own code " +
@@ -137,8 +138,10 @@ namespace PrKit
                 var field = Il2CppInterop.Common.Il2CppInteropUtils.GetIl2CppMethodInfoPointerFieldForGeneratedMethod(method);
                 var info = field == null ? IntPtr.Zero : (IntPtr)field.GetValue(null);
                 if (info == IntPtr.Zero) return null;
-                var code = *(byte**)info; // Il2CppMethodInfo.methodPointer is the first field
-                if (code == null) return null;
+                var at = *(byte**)info; // Il2CppMethodInfo.methodPointer is the first field
+                if (at == null) return null;
+                var code = GameCode(at, 8);
+                if (code == null) return null;   // hooked already: whoever did it first saw the game's code
                 var hex = $"{code[0]:X2} {code[1]:X2} {code[2]:X2} {code[3]:X2} {code[4]:X2} {code[5]:X2} {code[6]:X2} {code[7]:X2}";
                 if (code[0] == 0xC3) return $"empty (ret) [{hex}]";
                 if (code[0] == 0xE9 || code[0] == 0xEB) return $"a jump [{hex}]";
@@ -154,6 +157,47 @@ namespace PrKit
             }
         }
 
+        // The first bytes of a method as the game has them. A method somebody hooked already (another plugin, an earlier
+        // hook of this one, the harness) begins with the detour's jump instead, FF 25 and four bytes that depend on where
+        // Windows put things this time: one of them was C3 in 532 of 7414 test launches (up to 2026-12-27), which the
+        // checks here took for a ret, and the hook was left out for as long as the PC wasn't restarted (a New
+        // Game with Bartz alone: no KIT:member). So for one that begins with a jump the game's file is asked. Null: it is
+        // hooked and the file can't be read.
+        static unsafe byte[] GameCode(byte* at, int count)
+        {
+            var bytes = new byte[count];
+            for (int i = 0; i < count; i++) bytes[i] = at[i];
+            bool jump = at[0] == 0xE9 || at[0] == 0xEB || (at[0] == 0xFF && at[1] == 0x25) || (at[0] == 0x48 && at[1] == 0xFF && at[2] == 0x25);
+            if (!jump) return bytes;
+            try
+            {
+                var dll = (byte*)GetModuleHandle("GameAssembly.dll");
+                if (dll == null) return bytes;
+                long rva = at - dll;
+                byte* pe = dll + *(int*)(dll + 0x3C);                  // the PE header, then its section table
+                int sections = *(ushort*)(pe + 6);
+                byte* section = pe + 24 + *(ushort*)(pe + 20);
+                for (int i = 0; i < sections; i++, section += 40)
+                {
+                    long start = *(uint*)(section + 12), size = *(uint*)(section + 16), raw = *(uint*)(section + 20);
+                    if (rva < start || rva + count > start + size) continue;
+                    var path = new System.Text.StringBuilder(1024);
+                    if (GetModuleFileName((IntPtr)dll, path, path.Capacity) == 0) return null;
+                    using var file = new System.IO.FileStream(path.ToString(), System.IO.FileMode.Open, System.IO.FileAccess.Read,
+                                                              System.IO.FileShare.ReadWrite | System.IO.FileShare.Delete);
+                    file.Position = raw + (rva - start);
+                    for (int got = 0, n; got < count; got += n)
+                        if ((n = file.Read(bytes, got, count - got)) <= 0) return null;
+                    return bytes;
+                }
+                return bytes;   // not in the game's code at all
+            }
+            catch (Exception e) { WarnOnce("the game's own code", e); return null; }
+        }
+
+        [DllImport("kernel32", CharSet = CharSet.Unicode)]
+        static extern int GetModuleFileName(IntPtr module, System.Text.StringBuilder path, int size);
+
         // A short method (its ret, then int3 padding, within 24 bytes) with a short jump that lands inside it: the detour
         // copies the method's first instructions elsewhere, and that jump, moved with them, lands in the padding. Seen
         // 2026-11-21 (the mod's battles closed as they started): BattleUtility.GetBattleModeByConfigValue(int) is
@@ -167,7 +211,9 @@ namespace PrKit
                 var field = Il2CppInterop.Common.Il2CppInteropUtils.GetIl2CppMethodInfoPointerFieldForGeneratedMethod(method);
                 var info = field == null ? IntPtr.Zero : (IntPtr)field.GetValue(null);
                 if (info == IntPtr.Zero) return null;
-                var code = *(byte**)info;
+                var at = *(byte**)info;
+                if (at == null) return null;
+                var code = GameCode(at, 25);
                 if (code == null) return null;
                 int end = -1;
                 for (int i = 1; i < 24; i++)

@@ -6,7 +6,7 @@ using Last.Data.User;
 namespace PrKit.Ff6
 {
     // hits on|off: one log line for every number a battle act works out, with what the game worked it out from: the
-    // attacker's level, attack and strength, the weapon, its row and side, the target's defense, the game's own value
+    // attacker's level, attack and strength, the striking hand's weapon, its row and side, the target's defense, the game's own value
     // and the one it does. A test reads a hit that is off by some percent here instead of guessing from its size.
     static class HarnessHits
     {
@@ -31,7 +31,7 @@ namespace PrKit.Ff6
                 var arm = a.TryCast<PlayerCharacterParameter>();
                 from = $" by {c.userCharaData?.Name ?? "a monster"} Lv {a.ConfirmedLevel()} attack {a.ConfirmedAttack()}" +
                        $"{(arm != null ? $" (right {arm.GetArmConfirmedAttack(Last.Battle.BattleActData.ArmType.Right)}, left {arm.GetArmConfirmedAttack(Last.Battle.BattleActData.ArmType.Left)})" : "")}" +
-                       $" strength {a.ConfirmedPower()} magic {a.ConfirmedMagic()} weapon {info?.userWeapon?.Id ?? 0} row {info?.userCorpsId}" +
+                       $" strength {a.ConfirmedPower()} magic {a.ConfirmedMagic()} weapon {StrikingHand.Weapon(c)?.Id ?? 0} row {info?.userCorpsId}{(StrikingHand.Arm == Last.Battle.BattleActData.ArmType.Left ? " left hand" : "")}" +
                        $"{(info?.isSideAttack == true ? " from behind" : "")}, ability {c.ability?.Id ?? 0} on defense {c.target?.ConfirmedDefense()}/{c.target?.ConfirmedAbilityDefense()} row {info?.targetCorpsId}";
             }
             Kit.Info($"[hits] {CalcSite.Name(o.Site)}: the game's {o.NativeValue} {o.NativeHitType} -> {o.Value} {o.HitType}{from}");

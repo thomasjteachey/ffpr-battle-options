@@ -38,7 +38,7 @@ namespace PrKit.Seeds
         public Func<string, string, SeedInfo> Parse;               // (id, folder) -> the mod's seed (from JsonName), or null
         public Func<bool> ModOn = () => true;                      // the mod's data is installed (else seeds are off)
         public Func<bool> TestRunning = () => TestRun.Running;     // a headless self-test: no saves
-        public Func<int, bool> AllowsSave = _ => false;            // ... except the slots the test writes itself
+        public Func<int, bool> AllowsSave = _ => TestRun.WritesSaves;   // ... except the slots the test writes itself
         public Func<bool> RefuseSaves = () => false;               // the seed's own no-saving rule (the seed flag -nosaves)
         public string RefuseNote = "no saving";                    // its name in the log
         public Action<SeedInfo> BeforeApply;                       // repairs to a seed's files before it's applied
@@ -542,7 +542,7 @@ namespace PrKit.Seeds
         static bool AutoSave_Prefix(ref int __result)
         {
             if (current == null) return true;
-            bool test = Testing, refuse = !test && current.RefuseSaves();
+            bool test = Testing && !TestRun.WritesSaves, refuse = !test && current.RefuseSaves();
             if (!test && !refuse) return true;
             Kit.Info(test ? $"{current.TestTag} a script's autosave skipped (test run)" : $"{current.Tag} {current.RefuseNote}: a script's autosave skipped");
             __result = 0;
