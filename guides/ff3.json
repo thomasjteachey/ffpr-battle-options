@@ -1,0 +1,47 @@
+{
+  "route": {
+    "": "Examine the unusual rock. Use the spring to recover, then follow the passage to the altar.",
+    "S1:8": "Speak to the elder in your village and check the inn in the next town south. Search the nearby desert.",
+    "S1:11": "Visit the castle across the lake. In the cave to the north, examine a skull to open a passage.",
+    "S1:15": "Speak to the king, then return to the inn and smith in the mining village.",
+    "S1:19": "Approach the rock blocking the valley. Stop in the town beyond it and climb the mountain to the east.",
+    "S1:28": "Try shrinking the whole party in the southern woods. Bring an antidote and prepare offensive magic.",
+    "S1:29": "Follow the tunnel to the bay. Check the hideout and investigate the tiny opening in the temple.",
+    "S1:34": "Sail west. Talk to the people in the gulch near the castle, then use their spell in the tower to the north.",
+    "S1:44": "Sail to the island to the west. Investigate the water below the settlement, then return to the pedestal.",
+    "S1:50": "Search the hot cave on the same island. Return to the settlement afterwards.",
+    "S1:52": "Check the treasury and visit the woods by the desert before entering the coastal village.",
+    "S1:54": "Speak to the people in the first room and look for a tiny opening. Search the side rooms on the way up.",
+    "S1:60": "Speak to the king in the castle north of the desert. Take his gift back to the town beyond the pass.",
+    "S1:62": "Fly past the edge of the map. Search the small island to the northwest, then visit the shrine and cave to the south.",
+    "S1:66": "Ask around town and speak to the man by the canal. Explore the sewers before crossing the bog to the south.",
+    "S1:72": "Fly toward the large walled city in the northwest.",
+    "S1:73": "Start at the pub in the southwest. Check the southeast tower for gear before entering the castle.",
+    "S1:76": "Fly into the valley on the windy southern continent. Check the back of the manor.",
+    "S1:78": "Dive off the south of the western continent and search the submerged temple. Bring keys. Visit the nearby shrine afterwards.",
+    "S1:80": "Explore the ruins north of the shrine. Look for passages behind breakable rocks.",
+    "S1:83": "Cross the low mountains in the east in short hops. Take dark blades into the cave.",
+    "S1:84": "Revisit the manor in the windy valley. Explore the passage inside.",
+    "S1:87": "Cross the line of statues in the northeast. Check the first room in the maze and both doors at the tower base.",
+    "S1:94": "Keep a spare save outside. Check the side stairs on each floor before examining the mirror.",
+    "S1:96": "Visit all four corners before taking the middle path."
+  },
+  "side": {
+    "S1:21&!S1:23": "Search the town canal for medicine. Visit the bedside in the northwest house and check the wall.",
+    "S1:78&!S1:188": "Dive near the large walled city and explore the tunnels beneath it.",
+    "S1:83&!S1:189": "Return to the starting region. Hop over the hills to the lake and explore beneath it.",
+    "S1:83&!S1:190": "Cross the low hills near the mountain east of the canal town. Follow the cave to the far exit.",
+    "S1:87&!(S1:165&S1:166&S1:167&S1:168&S1:169)": "Take the lower route from the base of the tower. Examine the objects on the pedestals."
+  },
+  "hints": {
+    "living-woods-visit": "Walk into the woods near the desert before returning to the coastal village.",
+    "castle-hein-mini": "Talk to the injured person in the first room before taking the small passage.",
+    "saronia-dragon-mail": "With your guest along, speak to everyone outdoors in the southwest district.",
+    "saronia-wind-spear": "A second person outside in the southwest district also has a gift. Check both sides of the water."
+  },
+  "locations": {
+    "25": "Rooms beyond the village",
+    "27": "Ship on the island",
+    "52": "Passage under the manor"
+  }
+}

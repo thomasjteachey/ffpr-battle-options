@@ -14,9 +14,9 @@ using UiText = UnityEngine.UI.Text;
 
 namespace BattleOptions
 {
-    // The Missables window (Missables.cs has the list): over the main menu, opened with Shortcut while the hand is on
+    // The Guide window (Missables.cs has the list): over the main menu, opened with Shortcut while the hand is on
     // the menu's own commands. One line per place or event, under a heading for each stage, with the selected line's
-    // text below. Confirm reads on when that text is long; Back closes. Also the field's one-line notice.
+    // text below. Confirm reveals details for this row only. Also the field's one-line notice.
     static class MissablesWindow
     {
         const string HelpId = "MSG_EXTRA_OPTIONS_MISSABLES";
@@ -29,7 +29,7 @@ namespace BattleOptions
         sealed class Drawn { public RectTransform Root; public UiText Left, Right; }
 
         static MainMenuController menu;
-        static bool open;
+        static bool open, revealed;
         static readonly FreshKeys keys = new FreshKeys();   // the press that opens the window doesn't also close it
         static int openedFrame, selected, top, shown;
         static readonly List<Row> rows = new List<Row>();
@@ -113,6 +113,7 @@ namespace BattleOptions
         static void Open()
         {
             rows.Clear();
+            revealed = false;
             detailFrom = detailRest = 0;
             detailShown = default;
             Missables.Stage? stage = null;
@@ -121,8 +122,15 @@ namespace BattleOptions
                 if (stage != line.Stage)
                 {
                     stage = line.Stage;
-                    rows.Add(new Row { Heading = stage == Missables.Stage.ClosingSoon ? Words.MissablesClosing
-                        : stage == Missables.Stage.Open ? Words.MissablesOpen : Words.MissablesGone, Line = null });
+                    rows.Add(new Row { Heading = stage switch
+                    {
+                        Missables.Stage.ClosingSoon => "Missable - closing soon",
+                        Missables.Stage.Guide => "Right now",
+                        Missables.Stage.Open => "Missable - still available",
+                        Missables.Stage.Side => "Optional paths",
+                        Missables.Stage.Explore => "Places visited",
+                        _ => "Missed - out of reach",
+                    } });
                 }
                 rows.Add(new Row { Line = line });
             }
@@ -187,7 +195,13 @@ namespace BattleOptions
         // a text longer than its box goes on where it stopped, then starts again
         static void ReadOn()
         {
-            if (Selected != null) detailFrom = detailRest > 0 ? detailRest : 0;
+            if (Selected == null) return;
+            if (detailRest > 0) detailFrom = detailRest;
+            else
+            {
+                detailFrom = 0;
+                revealed = !revealed && Selected.Reveal != null;
+            }
         }
 
         static void Steer()
@@ -208,7 +222,11 @@ namespace BattleOptions
             int to = Math.Clamp(selected + count, 0, rows.Count - 1), step = Math.Sign(count);
             while (to >= 0 && to < rows.Count && rows[to].Line == null) to += step;
             if (to < 0 || to >= rows.Count) to = step < 0 ? 1 : selected;
-            if (selected != to) detailFrom = 0;
+            if (selected != to)
+            {
+                detailFrom = detailRest = 0;
+                revealed = false;
+            }
             selected = to;
         }
 
@@ -264,11 +282,16 @@ namespace BattleOptions
                 root2.offsetMin = new Vector2(0f, -(i + 1) * line);
                 root2.offsetMax = new Vector2(0f, -i * line);
                 var d = new Drawn { Root = root2, Left = Label(root2, "Name", TextAnchor.MiddleLeft, 1f), Right = Label(root2, "Left", TextAnchor.MiddleRight, 0.92f) };
+                d.Left.horizontalOverflow = HorizontalWrapMode.Wrap;
+                d.Left.verticalOverflow = VerticalWrapMode.Truncate;
+                d.Left.resizeTextForBestFit = true;
+                d.Left.resizeTextMinSize = 12;
+                d.Left.resizeTextMaxSize = d.Left.fontSize;
                 drawn.Add(d);
             }
             fingerAnchor = Box(window, "Hand", Vector2.zero, Vector2.zero);
             title.text = Words.MissablesTitle;
-            totals.text = $"Found {Missables.Found}   Missed {Missables.Missed}";
+            totals.text = $"Missables   Found {Missables.Found}   Missed {Missables.Missed}";
             Draw();
             return true;
         }
@@ -290,16 +313,27 @@ namespace BattleOptions
                 var line = row.Line;
                 Write(d.Left, line == null ? row.Heading : "  " + line.Title);
                 Write(d.Right, line == null ? "" : line.Count);
+                d.Left.rectTransform.offsetMax = new Vector2(line == null || line.Count == null ? 0 : -d.Right.preferredWidth - d.Right.fontSize, 0);
                 var color = line == null ? HeadingColor : line.Stage == Missables.Stage.Gone ? GoneColor
                     : line.Stage == Missables.Stage.ClosingSoon ? SoonColor : Color.white;
                 d.Left.color = d.Right.color = color;
             }
             var now = Selected;
-            if (now == null) { Write(detail, rows.Count > 0 ? "" : Missables.Any ? Words.MissablesNothing : Words.MissablesNever); Write(more, Words.MissableBackHint); }
-            else
+            if (now != null)
             {
-                WriteDetail(now.Detail);
-                Write(more, detailRest > 0 || detailFrom > 0 ? Words.MissableMoreHint : Words.MissableBackHint);
+                // Keep the warning visible when its section heading has scrolled off the top.
+                string warning = now.Stage switch
+                {
+                    Missables.Stage.ClosingSoon => "Missable - closing soon. ",
+                    Missables.Stage.Open => "Missable. ",
+                    Missables.Stage.Gone => "Out of reach. ",
+                    _ => "",
+                };
+                WriteDetail(warning + (revealed ? now.Reveal : now.Detail));
+                Write(more, detailRest > 0 ? Words.MissableMoreHint
+                    : revealed ? "Confirm: hide spoilers    Cancel: close"
+                    : now.Reveal != null ? "Confirm: reveal spoilers    Cancel: close"
+                    : detailFrom > 0 ? "Confirm: start over    Cancel: close" : Words.MissableBackHint);
             }
             PlaceFinger();
         }
