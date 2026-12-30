@@ -501,7 +501,8 @@ namespace BattleOptions
                     icon.BarBack.offsetMin = new Vector2(o, o);
                     icon.BarBack.offsetMax = new Vector2(-o, o + barH);
                     icon.Bar.anchorMax = new Vector2(Mathf.Clamp01(e.Progress), 1f);
-                    var fill = e.Phase == Phase.Casting ? WaitBar : e.Phase == Phase.Stopped ? EnemyAtb.StopTint : GaugeBar;
+                    var fill = e.Phase == Phase.Casting ? WaitBar : e.Phase == Phase.Stopped ? AtbColors.Stop
+                        : AtbColors.For(e.Unit) ?? GaugeBar;
                     if (icon.BarImage.color != fill) icon.BarImage.color = fill;
                 }
                 float pad = o + mine * 0.04f;

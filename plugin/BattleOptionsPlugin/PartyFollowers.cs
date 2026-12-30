@@ -312,6 +312,27 @@ namespace BattleOptions
             catch (Exception e) { Hooks.WarnOnce("party followers' new order", e); }
         }
 
+#if FF6_BUILD
+        // The leader dismounts first. A resident puppet can still be a chocobo with
+        // the character stored separately, sometimes even the previous slot occupant
+        // after a scripted party change. Never undress the game's own event actors.
+        static FieldEntityAssetStructure RiderArt(FieldController fc, int slot, FieldCharaEntity puppet)
+        {
+            var rider = puppet.ridingAssetStructure;
+            var member = fc.GetPartyAssetMaster(slot);
+            if (member == null || rider?.AssetId == member.Id) return rider;
+
+            var cache = fc.mapManager?.entityAssetStructureCacheList;
+            if (cache != null && !string.IsNullOrEmpty(member.AssetName) &&
+                cache.TryGetValue(member.AssetName, out var assets) && assets != null)
+            {
+                foreach (var entry in assets)
+                    if (entry.Value?.AssetId == member.Id) return entry.Value;
+            }
+            return null;   // Dress retries when this party member's field art loads
+        }
+#endif
+
         // who walks: the party's members in their order, without the leader on the map. False: someone's art isn't there yet
         static bool Dress(FieldController fc)
         {
@@ -324,7 +345,12 @@ namespace BattleOptions
             for (int slot = 0; slot < party.Count && slot < slots.Count && count < followers.Count; slot++)
             {
                 if (slot == leader || party[slot] == null || party[slot].CharacterId <= 0) continue;
-                var art = slots[slot]?.TryCast<FieldSpriteEntity>()?.AssetStructure;
+                var puppet = slots[slot]?.TryCast<FieldSpriteEntity>();
+                var art = puppet?.AssetStructure;
+#if FF6_BUILD
+                var actor = puppet?.TryCast<FieldCharaEntity>();
+                if (actor != null && actor.IsRiging) art = RiderArt(fc, slot, actor);
+#endif
                 if (art == null) { all = false; continue; }
                 var f = followers[count++];
                 f.Slot = slot;

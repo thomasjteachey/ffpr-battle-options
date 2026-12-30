@@ -11,23 +11,18 @@ using UnityEngine;
 
 namespace BattleOptions
 {
-    // Missables: what the player can still pick up, meet or do before the story closes it for good.
-    //
-    // Which places close and when is data, one file per game (Missables/<game>.json, built by tools/missables.py from
-    // missables/<game>.json and the game's own chest and encounter tables). This class reads it against the game's
-    // story flags, chest flags and Bestiary; MissablesWindow shows it on the main menu.
-    //
-    // It says where and what: the place, the floor, the item, the enemy, how to do a thing. It never tells the story:
-    // something still ahead isn't listed or counted, and a place that closes soon says that and not why.
+    // The Guide keeps the original setting and harness command. Only Reveal contains names of
+    // undiscovered things. Route and event hints are written separately from the detailed answers.
     sealed class Missables : Feature
     {
-        internal enum Stage { ClosingSoon, Open, Gone }
+        internal enum Stage { ClosingSoon, Guide, Open, Side, Explore, Gone }
 
-        sealed class Box { public int Flag, Map, Content; }
+        sealed class Box { public int Flag, Map, Content, Sector; }
 
         sealed class Place
         {
             public int Area;
+            public string Clue;
             public Rule Opens, Soon, Closes;   // Soon: null when nothing warns of it
             public Box[] Chests, Hidden;
             public int[] Enemies;
@@ -36,18 +31,31 @@ namespace BattleOptions
 
         sealed class Event
         {
-            public string Id, Kind, How, Label;
+            public string Hint, How;
             public int Area;
             public Rule Opens, Soon, Closes, Done;
         }
+
+        sealed class Area
+        {
+            public int Id;
+            public int[] Visits;
+            public Box[] Chests, Hidden;
+        }
+
+        static Area[] areas;
+        static (Rule When, string Hint)[] route, side;
+        static int[] bestiary;
+        static Dictionary<int, (bool World, int[] Enemies)> encounters;
+        static Box[] allChests, allHidden;
 
         // One line of the window
         internal sealed class Line
         {
             public Stage Stage;
-            public int Area, Left;
+            public int Area;
             public bool Here;
-            public string Title, Count, Detail;
+            public string Title, Count, Detail, Reveal;
         }
 
         static List<Place> places;
@@ -59,7 +67,6 @@ namespace BattleOptions
         internal static int Missed { get; private set; }
 
         internal static bool Offered => Load();
-        internal static bool Any => places?.Count > 0 || events?.Count > 0;   // FF I has nothing to miss
         internal static bool Wanted => Settings.Missables?.Value == true && Offered;
 
         // --- the data --------------------------------------------------------------------------------------------
@@ -100,8 +107,7 @@ namespace BattleOptions
                 foreach (var e in root.GetProperty("events").EnumerateArray())
                     foundEvents.Add(new Event
                     {
-                        Id = Text(e, "id"), Kind = Text(e, "kind"), How = Text(e, "how"),
-                        Label = e.TryGetProperty("label", out var label) ? label.GetString() : null,
+                        Hint = Text(e, "hint"), How = Text(e, "how"),
                         Area = e.GetProperty("area").GetInt32(),
                         Opens = Rule.Parse(Text(e, "opens")), Soon = Warning(Text(e, "soon")),
                         Closes = Rule.Parse(Text(e, "closes")), Done = Rule.Parse(Text(e, "done")),
@@ -116,11 +122,25 @@ namespace BattleOptions
                 foreach (var p in root.GetProperty("places").EnumerateArray())
                     foundPlaces.Add(new Place
                     {
-                        Area = p.GetProperty("area").GetInt32(),
+                        Area = p.GetProperty("area").GetInt32(), Clue = Text(p, "clue"),
                         Opens = Rule.Parse(Text(p, "opens")), Soon = Warning(Text(p, "soon")), Closes = Rule.Parse(Text(p, "closes")),
                         Chests = Boxes(p.GetProperty("chests")), Hidden = Boxes(p.GetProperty("hidden")),
                         Enemies = Numbers(p.GetProperty("enemies")),
                     });
+                (Rule, string)[] Steps(string key) => root.GetProperty(key).EnumerateArray()
+                    .Select(r => (Rule.Parse(r[0].GetString()), r[1].GetString())).ToArray();
+                route = Steps("route");
+                side = Steps("side");
+                bestiary = Numbers(root.GetProperty("bestiary"));
+                encounters = root.GetProperty("maps").EnumerateArray().ToDictionary(m => m.GetProperty("map").GetInt32(),
+                    m => (m.GetProperty("world").GetBoolean(), Numbers(m.GetProperty("enemies"))));
+                areas = root.GetProperty("areas").EnumerateArray().Select(a => new Area
+                {
+                    Id = a.GetProperty("area").GetInt32(), Visits = Numbers(a.GetProperty("visits")),
+                    Chests = Boxes(a.GetProperty("chests")), Hidden = Boxes(a.GetProperty("hidden")),
+                }).ToArray();
+                allChests = areas.SelectMany(a => a.Chests).Concat(foundPlaces.SelectMany(p => p.Chests)).DistinctBy(b => b.Flag).ToArray();
+                allHidden = areas.SelectMany(a => a.Hidden).Concat(foundPlaces.SelectMany(p => p.Hidden)).DistinctBy(b => b.Flag).ToArray();
                 events = foundEvents;
                 places = foundPlaces;
                 Kit.Info($"[missables] {name.Split('.')[2]}: {places.Count} places and {events.Count} events that can close");
@@ -133,7 +153,8 @@ namespace BattleOptions
         static string Text(JsonElement from, string name) => from.GetProperty(name).GetString() ?? "";
         static int[] Numbers(JsonElement from) => from.EnumerateArray().Select(n => n.GetInt32()).ToArray();
         static Box[] Boxes(JsonElement from) => from.EnumerateArray()
-            .Select(b => new Box { Flag = b[0].GetInt32(), Map = b[1].GetInt32(), Content = b[2].GetInt32() }).ToArray();
+            .Select(b => new Box { Flag = b[0].GetInt32(), Map = b[1].GetInt32(), Content = b[2].GetInt32(),
+                Sector = b.GetArrayLength() > 3 ? b[3].GetInt32() : -1 }).ToArray();
 
         // A condition of the lists (tools/missables.py documents them): story and chest flags, story variables, what the
         // party holds, the Bestiary and the roster, with ! & | and brackets. "" is always true.
@@ -218,7 +239,8 @@ namespace BattleOptions
 
         static int Stored(DataStorage.Category category, int index) => DataStorage.Instance?.Get(category, index) ?? 0;
 
-        static bool Opened(Box box) => Stored(DataStorage.Category.kTreasureFlag1, box.Flag) != 0;
+        static bool Flag(DataStorage.Category first, int id) => Stored(first + id / 256, id % 256) != 0;
+        static bool Opened(Box box) => Flag(DataStorage.Category.kTreasureFlag1, box.Flag);
 
         // The Bestiary: an entry can hold several versions of an enemy, and any of them fills it
         static bool Met(int monster)
@@ -317,6 +339,11 @@ namespace BattleOptions
             Found = Missed = 0;
             if (!Load()) return lines;
             int here = CurrentArea;
+            int map = UserDataManager.Instance()?.CurrentMapId ?? 0;
+            var visited = areas.Where(a => a.Id == here || a.Visits.Any(f => Flag(DataStorage.Category.kScenarioFlag1, f)))
+                .OrderByDescending(a => a.Id == here).ToList();
+            string KnownName(int area, string clue) => area == here || visited.Any(a => a.Id == area) ? AreaName(area) : clue;
+            lines.Add(new Line { Stage = Stage.Guide, Title = "Next step", Detail = route.Last(r => r.When.Holds).Hint });
             foreach (var p in places) p.Now = StageOf(p.Opens, p.Soon, p.Closes);
 
             // an enemy is out of reach only when every place it lives in has closed, and counts once
@@ -328,6 +355,7 @@ namespace BattleOptions
                     list.Add(p);
                 }
             var counted = new HashSet<int>();
+            var flaggedHere = new HashSet<int>();
 
             foreach (var group in places.Where(p => p.Now != null).GroupBy(p => (p.Area, p.Now.Value)))
             {
@@ -350,11 +378,13 @@ namespace BattleOptions
                 int left = chests.Count + hidden.Count + enemies.Count;
                 if (left == 0) continue;
                 if (stage == Stage.Gone) Missed += left;
+                else if (group.Key.Area == here) flaggedHere.UnionWith(enemies);
                 lines.Add(new Line
                 {
-                    Stage = stage, Area = group.Key.Area, Left = left, Here = group.Key.Area == here,
-                    Title = AreaName(group.Key.Area), Count = Counts(chests.Count, hidden.Count, enemies.Count),
-                    Detail = string.Join("\n", new[] { Items("Chests", chests), Items("Hidden", hidden), Foes(enemies) }.Where(t => t != null)),
+                    Stage = stage, Area = group.Key.Area, Here = group.Key.Area == here,
+                    Title = KnownName(group.Key.Area, group.First().Clue), Count = Counts(chests.Count, hidden.Count, enemies.Count),
+                    Detail = SearchHint(chests, hidden, enemies.Count, map, stage),
+                    Reveal = AreaName(group.Key.Area) + "\n" + string.Join("\n", new[] { Items("Chests", chests), Items("Hidden", hidden), Foes(enemies) }.Where(t => t != null)),
                 });
             }
 
@@ -366,12 +396,71 @@ namespace BattleOptions
                 if (stage == Stage.Gone) Missed++;
                 lines.Add(new Line
                 {
-                    Stage = stage.Value, Area = e.Area, Left = 1, Here = e.Area == here,
-                    Title = AreaName(e.Area), Count = e.Label ?? Words.MissableKind(e.Kind), Detail = e.How,
+                    Stage = stage.Value, Area = e.Area, Here = e.Area == here,
+                    Title = KnownName(e.Area, "On the way"), Count = "One-time opportunity",
+                    Detail = e.Hint, Reveal = AreaName(e.Area) + "\n" + e.How,
                 });
             }
-            // the place the player is in first, then the lists' (story) order
+            // The area list contains only pickups with no closing rule. Prefer this map's version
+            // when an older and a newer visit share flags.
+            var listed = new HashSet<int>();
+            foreach (var a in visited)
+            {
+                var chests = a.Chests.Where(b => !Opened(b) && listed.Add(b.Flag)).ToList();
+                var hidden = a.Hidden.Where(b => !Opened(b) && listed.Add(b.Flag)).ToList();
+                if (chests.Count + hidden.Count == 0) continue;
+                lines.Add(new Line
+                {
+                    Stage = a.Id == here ? Stage.Guide : Stage.Explore, Area = a.Id, Title = AreaName(a.Id),
+                    Count = Counts(chests.Count, hidden.Count, 0), Detail = SearchHint(chests, hidden, 0, map, Stage.Explore),
+                    Reveal = string.Join("\n", new[] { Items("Chests", chests), Items("Hidden", hidden) }.Where(t => t != null)),
+                });
+            }
+            if (encounters.TryGetValue(map, out var pool))
+            {
+                var unseen = pool.Enemies.Where(m => !flaggedHere.Contains(m) && !Met(m)).ToList();
+                if (unseen.Count > 0)
+                    lines.Add(new Line
+                    {
+                        Stage = Stage.Guide, Title = pool.World ? "Across this world map" : "On this floor",
+                        Count = Counts(0, 0, unseen.Count),
+                        Detail = pool.World ? "These random encounters span the whole map. Try different terrain and regions as you travel."
+                            : "These enemies can appear in random battles on this map. Win the fights to add them to your Bestiary.",
+                        Reveal = Foes(unseen),
+                    });
+            }
+            int ch = allChests.Count(Opened), hi = allHidden.Count(Opened), met = bestiary.Count(Met);
+            lines.Add(new Line
+            {
+                Stage = Stage.Guide, Title = "Collection record", Count = $"{ch + hi} pickups   {met} enemies",
+                Detail = $"Chests opened: {ch}\nHidden items found: {hi}\nBestiary entries: {met}\n" +
+                    $"Missable objectives completed: {Found}    Out of reach: {Missed}\n" +
+                    "Area counts include rooms you may need to return to. Missables are listed separately.",
+                Reveal = $"Chests: {ch}/{allChests.Length}\nHidden items: {hi}/{allHidden.Length}\nBestiary: {met}/{bestiary.Length}\n" +
+                    "These totals cover the game tables. Some entries may be unavailable in a modified game.",
+            });
+            int trip = 0;
+            foreach (var step in side)
+                if (step.When.Holds)
+                    lines.Add(new Line { Stage = Stage.Side, Title = $"Detour {++trip}", Detail = step.Hint });
             return lines.OrderBy(l => l.Stage).ThenByDescending(l => l.Here).ToList();
+        }
+
+        static string SearchHint(List<Box> chests, List<Box> hidden, int foes, int map, Stage stage)
+        {
+            if (stage == Stage.Gone) return "This opportunity has passed. Load an earlier save to try again.";
+            var parts = new List<string>();
+            string[] sectors = { "Northwest", "North", "Northeast", "West", "Center", "East", "Southwest", "South", "Southeast" };
+            var local = chests.Concat(hidden).Where(b => map > 0 && b.Map == map);
+            foreach (var sector in local.GroupBy(b => b.Sector).OrderBy(g => g.Key))
+            {
+                int boxes = sector.Count(chests.Contains);
+                parts.Add((sector.Key < 0 ? "On this map" : sectors[sector.Key]) + ": " + Counts(boxes, sector.Count() - boxes, 0) + ".");
+            }
+            if (chests.Any(b => b.Map != map || map == 0)) parts.Add("Look for chests in side rooms and along alternate paths.");
+            if (hidden.Any(b => b.Map != map || map == 0 || b.Sector < 0)) parts.Add("Examine pots, barrels, shelves and corners for hidden items.");
+            if (foes > 0) parts.Add("Check different floors and terrain for missing Bestiary entries. Some fights require an interaction.");
+            return string.Join(" ", parts);
         }
 
         static string Counts(int chests, int hidden, int enemies)

@@ -115,9 +115,9 @@ namespace BattleOptions
                 "Config menu: Smooth Walking.");
             AlwaysWalk = cfg.Bind("Settings", "AlwaysWalk", false,
                 "Characters on the field keep stepping while they stand still, at the same steady pace as while they move: the party, its followers and everyone else, as in the early Dragon Quest games. " +
-                "Stepping pauses during dialogue and choices. Poses and other animations in scenes play as they are. Config menu: Always Walk Animation.");
+                "Stepping pauses throughout events, dialogue and choices. Poses and other animations in scenes play as they are. Config menu: Always Walk Animation.");
             Missables = cfg.Bind("Settings", "Missables", false,
-                "A list on the main menu (Shortcut) of what can still be missed: chests, hidden items, enemies, allies and events the story closes for good. It never names anything still ahead. Config menu: Missables.");
+                "Guide on the main menu (Shortcut) with spoiler-free route hints, exploration progress and missable warnings.");
             NewGamePlus = cfg.Bind("Settings", "NewGamePlus", true,
                 "With a finished file in the save list, New Game on the title asks whether to start over with that file's levels, abilities, items and gil. Config menu: New Game+.");
             HighContrastMap = cfg.Bind("Settings", "HighContrastMap", false,
@@ -249,28 +249,19 @@ namespace BattleOptions
         internal const string SmoothWalkingName = "Smooth Walking";
         internal const string SmoothWalkingHelp = "The party moves evenly on the field, without stutter. Off uses the game's own movement, or another mod's.";
         internal const string AlwaysWalkName = "Always Walk Animation";
-        internal const string AlwaysWalkHelp = "Everyone steps at one steady pace, even at rest. Stepping pauses for dialogue and choices.";
+        internal const string AlwaysWalkHelp = "Everyone steps at one steady pace, even at rest. Stepping pauses for events, dialogue and choices.";
         internal const string PartyFollowersName = "Party Followers";
         internal const string PartyFollowersHelp = "The rest of the party walks behind the leader on the field. They step back inside the leader for dialogue and events.";
-        internal const string MissablesName = "Missables";
-        internal const string MissablesHelp = "Lists what can still be missed: where and what, with no story spoilers. Shortcut on the main menu opens it; the field warns you before things close.";
-        internal const string MissablesTitle = "Missables";
-        internal const string MissablesClosing = "Closing soon";
-        internal const string MissablesOpen = "Can still be missed";
-        internal const string MissablesGone = "Out of reach";
-        internal const string MissablesNothing = "Nothing can be missed right now.";
-        internal const string MissablesNever = "Nothing in this game can be missed for good.";
+        internal const string MissablesName = "Guide";
+        internal const string MissablesHelp = "Open the spoiler-free Guide with Shortcut on the main menu. See your next step, collection progress and missable warnings.";
+        internal const string MissablesTitle = "Guide";
         internal const string MissableNowhere = "Somewhere";
         internal const string MissableUnnamed = "an item";
         internal const string MissableGil = "Gil";
         internal const string MissableMoreHint = "Confirm: read on    Cancel: close";
         internal const string MissableBackHint = "Cancel: close";
-        internal const string MissableNotice = "{0} things will soon be out of reach. See Missables on the main menu.";
-        internal const string MissableNoticeOne = "Something will soon be out of reach. See Missables on the main menu.";
-        internal static string MissableKind(string kind) => kind switch
-        {
-            "item" => "An item", "ally" => "An ally", "ability" => "An ability", "enemy" => "An enemy", _ => "An event",
-        };
+        internal const string MissableNotice = "{0} things will soon be out of reach. See Guide on the main menu.";
+        internal const string MissableNoticeOne = "Something will soon be out of reach. See Guide on the main menu.";
         internal const string NewGamePlusName = "New Game+";
         internal const string NewGamePlusHelp = "After you finish the game, New Game on the title offers to start over with that file's levels, abilities, items and gil.";
         internal const string NewGamePlain = "New Game";

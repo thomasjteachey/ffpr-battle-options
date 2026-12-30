@@ -1,0 +1,56 @@
+{
+  "route": {
+    "": "Check the switches beside the treasure room, then climb the western tower to rest.",
+    "S1:5": "Follow the valley northwest through the mist. Continue to the village at the far end.",
+    "S1:7": "Head for the oasis and check the northeastern house. Follow the waterway north.",
+    "S1:10": "Take the waterway all the way through the falls. Visit the top floor of the castle beyond.",
+    "S1:15": "Cross the shallows east of the castle and search the cave. Return to the oasis with what you find.",
+    "S1:17": "Cross the shallows again and climb the mountain to the east. Check the side path by the save point.",
+    "S1:19": "Head east to the coastal castle. Prepare before going upstairs, then visit the inn and dock.",
+    "S1:22": "Visit the elder in town. Follow the eastern road and climb the mountain to its summit.",
+    "S1:28": "Return to the elder. Take the building with the special floor, then check the inn in your old town.",
+    "S1:30": "Check the locked door on the west side of town. Follow the waterway into the castle and visit the throne room.",
+    "S1:33": "Fly northwest and land on the narrow grass near the river. Visit the castle infirmary and ask in the throne room.",
+    "S1:34": "Take a black bird from the northern woods across the water. Remove magnetic equipment before exploring the cave.",
+    "S1:36": "Return to the castle infirmary and throne room. Check the treasury before boarding again.",
+    "S1:39": "Follow the stairs up. Look behind the doors off the main path before continuing past the save point.",
+    "S1:43": "Examine the well in the village on the small southern island. Investigate the opening from above.",
+    "S1:45": "Enter the nearby castle and speak to the king. Look for a passage behind the infirmary.",
+    "S1:46": "Take the underground passage west and follow the towers north. Search the side rooms on the climb.",
+    "S1:48": "Check the locked room on the way down, then return to the entrance.",
+    "S1:49": "Visit the workers in the mountains west of home. Use the hook to carry your small craft to the southwestern coast.",
+    "S1:50": "Cross the shallows near the abandoned castle. Follow the cave past the shops and up into the tower.",
+    "S1:55": "Return to the underground castle. Check the infirmary and speak to the king before crossing the lava.",
+    "S1:57": "Fly across the lava to the sealed entrance. Check every door, including the ones off the rope bridges.",
+    "S1:61": "Return to the underground king. Visit the workshop, then head back to the town of mages above ground.",
+    "S1:63": "Visit the elder in the town of mages. Use the central console for travel and the other controls to go outside.",
+    "S1:64": "Walk through the passages connecting the flat landing areas to the central palace.",
+    "S1:65": "Return to the surface when ready. Save before setting out and prepare for a long stretch away from shops.",
+    "S1:66": "Check every branch as you work inward. Finish the local checklist before passing the last save point.",
+    "S1:68": "Revisit the central palace. Check the room behind the main hall, then take the passage down.",
+    "S1:69": "Explore the invisible paths and side stairs. Save before continuing past the last rest area."
+  },
+  "side": {
+    "S1:33&!S1:72": "Search the treasury of the first desert castle. Take the unusual collectible to the tiny cave accessible by shallows once you can carry the hovercraft.",
+    "S1:57&!S1:87": "Float across the damaging floor in the cave west of the underground castle. Check the lower levels of the settlement beyond.",
+    "S1:57&!S1:76": "Explore the cave in the northwest of the underground map. Cast Float again on each floor and check the walls.",
+    "S1:65&!S1:71": "Return to the basement of the eastern tower in your home castle.",
+    "S1:65&!S1:85": "Explore the cave inside the ring of mountains away from the central palace.",
+    "S1:65&S1:72&!S1:74": "Revisit the smith in the southeast below ground. Ask about the old sword and check back after travelling."
+  },
+  "hints": {
+    "mist-general": "At the oasis, target the leader of the group first. Avoid attacks that hit everyone.",
+    "fabul-captain": "In the eastern castle, take out the officer before the rest of each squad.",
+    "calcobrena": "Clear one matching set first. Pause before clearing the other set, then focus your attacks on the new target.",
+    "barnabas-z": "High in the tower, take out the larger opponent first. Leave the smaller one alone for now.",
+    "babel-naga": "On the lower floors, leave a floating eye alone until it calls for help. Defeat the replacement.",
+    "last-arm": "Open the guarded chest on the inner path. Finish the encounter before moving on.",
+    "fabul-knife": "Visit the cottage deep in the northwest cave. Check the bedside in the eastern coastal castle, make the round trip and return what you borrowed."
+  },
+  "locations": {
+    "36": "Tower above the surface",
+    "45": "Tower below ground",
+    "38": "Tower by the coast",
+    "60": "Inside the giant"
+  }
+}
