@@ -25,6 +25,9 @@ namespace BattleOptions
         // the total that makes the game, which divides by `earners` itself, give each of them that much
         internal static int TotalFor(int perHead, int earners) => (int)Math.Min((long)perHead * earners, int.MaxValue / 8);
 
+        // the battle's total again, from the one the game was told: with the game's own boosts, without rounding by the shares
+        internal static int Shown(int now, int total, int told) => told <= 0 ? now : (int)Math.Min((long)now * total / told, int.MaxValue);
+
         // current HP or MP after the maximum grew; nobody is raised from 0 HP by it
         internal static int Recover(int mode, int current, int oldMax, int newMax) => mode switch
         {

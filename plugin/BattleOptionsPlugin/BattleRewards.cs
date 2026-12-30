@@ -38,6 +38,7 @@ namespace BattleOptions
         sealed class Plan
         {
             internal int Standing, Heads, Points;     // who the game rewards, everyone who earns, the points before they were split
+            internal int Total, Told;                 // the battle's EXP, and the total the game was given instead
             internal bool Splits;
             internal readonly List<OwnedCharacterData> Bench = new();
             internal readonly HashSet<int> Fallen = new();
@@ -93,6 +94,7 @@ namespace BattleOptions
                 p.Heads = p.Standing + p.Fallen.Count + p.Bench.Count;
                 int total = __1;
                 if (total > 0) __1 = RewardRules.TotalFor(RewardRules.PerHead(total, p.Heads, SplitExp), p.Standing);
+                (p.Total, p.Told) = (total, __1);
                 if (SplitPoints && HasPoints && __4 != null)
                 {
                     if (!SplitsPointsPlan(__4, p.Heads))
@@ -122,7 +124,7 @@ namespace BattleOptions
                 {
                     each = __result.GetExp / p.Standing;      // with the game's own boosts
                     // what the victory window shows
-                    __result.GetExp = SplitExp ? (int)Math.Min((long)each * p.Heads, int.MaxValue) : each;
+                    __result.GetExp = SplitExp ? RewardRules.Shown(__result.GetExp, p.Total, p.Told) : each;
                     __result.DistributionExpCount = SplitExp ? p.Heads : 1;
                 }
                 var rows = __result.CharacterList;
