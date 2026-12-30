@@ -10,8 +10,8 @@ Extra Options was called **Battle Options** before 0.4.36. Its files keep their 
 keeps your settings.
 
 On the in-game **Save** screen, highlight a manual file and use **Copy Save** (Left) or
-**Delete Save** (Right) in the control bar at the bottom. For a copy, use Left and Right to choose
-the destination, then confirm.
+**Delete Save** (Right) in the control bar at the bottom. A copy is offered the next empty file; use Left and Right to choose
+another destination (Up and Down move ten files), then confirm.
 Extra Options asks before deleting a file or replacing an occupied destination; that question
 starts on **Cancel**, so press Right to pick Delete (or Copy) first. Turn the actions off with
 **Save File Actions** under Config → Extra Options → Menus and Text.
@@ -104,9 +104,14 @@ scales the seed's spell learning points and leaves its Morph gauge gain unchange
 | **Interface Style** | Default / FF4 SNES / FF5 SNES / FF6 SNES | Changes the battle HUD and every field menu: roster, Items, Magic, Equip, Status, Save and Configuration, laid out and opened as that SNES game does. Any style works in any of the three games. In FINAL FANTASY IV the SNES styles' main menu shows each member's SNES portrait, as the SNES game does, not a walking sprite (0.5.3). In FINAL FANTASY V the roster's ABP (current / needed) moves with the Next column, so the needed ABP is no longer hidden under the command list (0.5.4). Under the SNES styles the battle's key hints are hidden, but Sabin's Blitz bar keeps its button icons (0.4.58). The blue bar on a targeted enemy's name sits under that name and its count (0.4.65). Under the FF4 style, Status closes as on the SNES: the page wipes up and its tab drops back into the command window (0.4.66). The Items page's Sort list opens over the description in the style's window (0.4.69, 0.4.70). In FINAL FANTASY VI, item equipment details open below the description so the item name, page controls and stats remain visible (0.5.38). Shops open in the style's windows, and the Save page shows each file's window whole at either end of the list (0.5.65). [Create an interface pack](plugin/BattleOptionsPlugin/Interfaces/README.md). |
 | **Window Color** / **Window Red** / **Green** / **Blue** | Default / Custom; 0-31 each | Menu, battle and message windows in a colour of your own, mixed from red, green and blue as on the SNES Config screens. Under the Default interface the remaster's own window fill takes the colour and keeps its shading and frame; the SNES styles draw their windows in it. Changing a colour value turns Window Color to Custom; Default (the default) keeps each style's own colour. All six games (0.5.19). |
 | **Typewriter Text** | Off / Slow / Normal / Fast | Message windows type their text out letter by letter, as the original releases do, instead of showing each page at once: 20, 40 or 80 letters a second. Lines wrap where they end up, so nothing moves as letters appear; the page-turn arrow waits for the last letter, and so does a choice (Yes/No or a list) under the page (0.5.65). A button press shows the rest of the page (it doesn't also turn the page); text after a mid-page stop types on from where it was. Off (the default) is the game's own. All six games (0.5.14). |
+| **More Save Files** | Off / On (on by default) | All six games: 100 save files instead of 20, and the last three autosaves instead of one. The Save and Load lists show them in five pages of 20 files: the Scroll Page buttons turn the page, and so does moving past the last or first file; the bar at the bottom says which page you are on. The lists open on the page of your latest save, and the autosaves and the quick save are on the Load list's first page. Each new autosave moves the one before it to Autosave 2, and that one to Autosave 3, in the Load list. Off hides the added files and keeps them. **Steam Cloud doesn't sync the added files**, see [Notes](#notes). |
 | **Save File Actions** | Off / On | On the Save screen, copy the highlighted file with Left or delete it with Right. Both ask first. |
 
 ### Notes
+
+More Save Files keeps File 21 to 100 and the two older autosaves in a folder called `Extra Files` beside your normal saves (Worlds Collide and Career Day: in the seed's own save folder).
+Steam Cloud syncs only the normal saves and stops at 100 files, so the added ones stay on the machine you made them on. To take one to another machine, use Copy Save to put it in File 1 to 20.
+Without Extra Options the game shows its own 20 files as before.
 
 SNES options automatically use available packs for their categories. Turning a sprite option Off restores Pixel Remaster sprites during play. FFIV includes Yoshitsune's party sprite pack.
 In FF VI the SNES draws both steps of a walk up or down with the same feet, which limps at the Pixel
