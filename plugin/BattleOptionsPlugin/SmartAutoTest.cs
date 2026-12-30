@@ -15,7 +15,9 @@ namespace BattleOptions
     //   set <p0..p4> <rules|off>         a member's rules, as the config file writes them ("set p1 revive heal=40")
     //   log | clear                      this battle's choices
     //   units                            every fighter: HP, MP or charges, statuses, their last command
-    //   hp <unit> <hp> [mp] [max]        a fighter's HP and MP now (max: their most HP too, past it anyway)
+    //   hp <unit> <hp|n%> [mp]           a fighter's HP and MP now (their most as well, when it is less)
+    //   down <unit>                      knocked out
+    //   calm                             every enemy's strength to nothing, so the party stays as it was set up
     //   charges <unit> <level> <n>       FF I and III: a spell level's charges left
     //   cond <unit> <+|-ConditionType>   a status put on or taken off
     //   learn <unit> <command> <ability>...   a command and spells
@@ -31,6 +33,13 @@ namespace BattleOptions
             if (what == "log") return Log.Count == 0 ? "smart auto: no choices" : string.Join(" | ", Log.Skip(Math.Max(0, Log.Count - 12)));
             if (what == "clear") { Log.Clear(); return "smart auto: log cleared"; }
             if (what == "units") return DescribeUnits();
+            if (what == "calm")
+            {
+                foreach (var enemy in Units(enemies: true))
+                    if (enemy.BattleUnitDataInfo?.Parameter is { } weak)
+                        weak.BasePower = weak.BaseAttack = weak.BaseMagic = weak.BaseIntelligence = weak.BaseAccuracyCount = weak.BaseLevel = 1;
+                return "smart auto: enemies calmed";
+            }
             if (what == "bag" && a.Length > 3) return Hold(int.Parse(a[2]), int.Parse(a[3]));
             if (what == "set" && a.Length > 3 && PlaceOf(a[2]) is { } member)
             {
@@ -51,9 +60,14 @@ namespace BattleOptions
             switch (what)
             {
                 case "hp":
-                    if (a.Contains("max") || Number(3) > p.ConfirmedMaxHp()) p.BaseMaxHp += Number(3) - p.ConfirmedMaxHp();
-                    p.CurrentHP = Number(3);
+                    int hp = a[3].EndsWith("%") ? Math.Max(1, p.ConfirmedMaxHp() * int.Parse(a[3].TrimEnd('%')) / 100) : Number(3);
+                    if (hp > p.ConfirmedMaxHp()) p.BaseMaxHp += hp - p.ConfirmedMaxHp();
+                    p.CurrentHP = hp;
                     if (a.Length > 4 && int.TryParse(a[4], out int mp)) { if (mp > p.ConfirmedMaxMp()) p.BaseMaxMp += mp - p.ConfirmedMaxMp(); p.CurrentMP = mp; }
+                    return DescribeUnit(a[2], unit);
+                case "down":
+                    p.CurrentHP = 0;
+                    BattlePlugManager.Instance().BattleConditionController.InterruptAddCondition(unit, Last.Defaine.ConditionType.UnableFight);
                     return DescribeUnit(a[2], unit);
                 case "charges":
                     var own = p.TryCast<PlayerCharacterParameter>();
@@ -91,7 +105,7 @@ namespace BattleOptions
                         $"{(o.One ? " one" : "")}{(o.All ? " all" : "")}{(o.Revives ? " revives" : "")}{(o.Heal + o.HealAll > 0 ? $" heals {o.Heal}/{o.HealAll}" : "")}" +
                         $"{(o.Cures.Count > 0 ? " cures " + string.Join(",", o.Cures) : "")}{(o.Power > 0 ? $" power {o.Power} element {string.Join(",", o.Elements)}" : "")}{(o.LowMp ? " low" : "")}"));
             }
-            return "error: smartauto [set|log|clear|units|hp|charges|cond|learn|bag|last|sees|weak]";
+            return "error: smartauto [set|log|clear|units|hp|down|calm|charges|cond|learn|bag|last|sees|weak]";
         }
 
         static BattleUnitData UnitOf(string name)
@@ -110,7 +124,9 @@ namespace BattleOptions
             foreach (int id in ids.Skip(1))
             {
                 if (!who.OwnedAbilityList.ToArray().Any(o => o?.Ability?.Id == id)) client.AddAbility(who.Id, id);
+#if FF6_BUILD
                 foreach (var owned in who.OwnedAbilityList) if (owned?.Ability?.Id == id) owned.SkillLevel = 100;
+#endif
             }
             return $"{who.Name}: commands [{string.Join(" ", who.CommandList.ToArray().Where(c => c != null).Select(c => c.Id))}], spells [{string.Join(" ", who.OwnedAbilityList.ToArray().Where(o => o?.Ability != null).Select(o => o.Ability.Id))}]";
         }
