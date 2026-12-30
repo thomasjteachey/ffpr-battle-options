@@ -51,6 +51,7 @@ namespace BattleOptions
         internal const int SmoothWalkingType = 7135;
         internal const int AlwaysWalkType = 7136;
         internal const int TagInType = 7137;
+        internal const int MoreSavesType = 7139;
         // the Extra Options page's submenus (Groups): a row that opens one, GroupType + its Group
         internal const int GroupType = 7180;
         internal const int MissablesType = 7133;
@@ -159,6 +160,7 @@ namespace BattleOptions
             (Group.Menus, WindowGreenType, () => null, Words.WindowGreenName, Words.WindowChannelHelp, () => true),
             (Group.Menus, WindowBlueType, () => null, Words.WindowBlueName, Words.WindowChannelHelp, () => true),
             (Group.Menus, TypewriterType, () => null, Words.TypewriterName, Words.TypewriterHelp, () => PrKit.Typewriter.Hooked),
+            (Group.Menus, MoreSavesType, () => Settings.MoreSaves, Words.MoreSavesName, Words.MoreSavesHelp, () => true),
             (Group.Menus, SaveActionsType, () => Settings.SaveActions, Words.SaveActionsName, Words.SaveActionsHelp, () => true),
             (Group.Menus, FreeRespecType, () => Settings.FreeRespec, Words.FreeRespecName, Words.FreeRespecHelp, () => BnwEspers),
         };

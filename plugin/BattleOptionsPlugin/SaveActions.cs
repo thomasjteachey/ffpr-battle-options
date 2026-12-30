@@ -31,6 +31,7 @@ namespace BattleOptions
         // Right followed by the usual "save here" press can't erase a file.
         static bool acceptFocused;
         static SaveWindowController failedWindow;
+        internal static bool Asking => step != Step.Closed;
         static bool TurnedOn => Settings.SaveActions?.Value != false;
         static bool Destructive => step == Step.ConfirmDelete || (step == Step.ConfirmCopy && overwriteDestination);
         static int Selected
@@ -57,7 +58,7 @@ namespace BattleOptions
         {
             Harness.Register("saveactions", _ =>
                 OnSaveList && layer != null
-                    ? $"save actions: selected {Selected}; {step}; {(step == Step.Closed ? status : prompt.text.Replace('\n', ' ') + "; on " + (acceptFocused ? acceptLabel.text : "Cancel"))}"
+                    ? $"save actions: selected {Number(Selected)}; {step}; {(step == Step.Closed ? status : prompt.text.Replace('\n', ' ') + "; on " + (acceptFocused ? acceptLabel.text : "Cancel"))}"
                     : "save actions: closed", "saveactions: inspect the field Save screen");
         }
 
@@ -83,7 +84,7 @@ namespace BattleOptions
                 if (selected != lastSelected)
                 {
                     lastSelected = selected;
-                    selectedHasSave = ManualSaveSlots.HasSave(selected);
+                    selectedHasSave = SaveFiles.HasSave(selected);
                 }
                 UpdatePrompts(selectedHasSave && step == Step.Closed);
                 if (step == Step.Closed)
@@ -103,6 +104,8 @@ namespace BattleOptions
                     {
                         if (MenuKeys.Pressed(SaveKey.Left)) Move(-1);
                         else if (MenuKeys.Pressed(SaveKey.Right)) Move(1);
+                        else if (MenuKeys.Pressed(SaveKey.Up)) Move(-10);
+                        else if (MenuKeys.Pressed(SaveKey.Down)) Move(10);
                     }
                     else if (step != Step.Failed && (MenuKeys.Pressed(SaveKey.Left) || MenuKeys.Pressed(SaveKey.Right)))
                     {
@@ -204,11 +207,11 @@ namespace BattleOptions
 
         static void Begin(bool copy)
         {
-            if (step != Step.Closed || !OnSaveList || !ManualSaveSlots.HasSave(Selected)) return;
+            if (step != Step.Closed || !OnSaveList || !SaveFiles.HasSave(Selected)) return;
             status = "";
             source = destination = Selected;
             Enter(copy ? Step.Destination : Step.ConfirmDelete);
-            if (copy) Move(1);
+            if (copy) NextEmpty();
             else Present();
         }
 
@@ -219,14 +222,29 @@ namespace BattleOptions
             acceptFocused = !Destructive;
         }
 
-        static void Move(int direction)
+        // the number the player sees (More Save Files' slots have ids of their own)
+        static int Number(int slot) => MoreSaves.FileNumber(slot);
+
+        static void Move(int by)
         {
             if (step != Step.Destination) return;
-            do
-            {
-                int count = SaveSlotManager.SaveMaxSlotCount;
-                destination = (destination - 1 + count + direction) % count + 1;
-            } while (destination == source);
+            destination = Beside(destination, by);
+            if (destination == source) destination = Beside(destination, Math.Sign(by));
+            Present();
+        }
+
+        static int Beside(int slot, int by)
+        {
+            int count = MoreSaves.FileCount;
+            return MoreSaves.SlotOf((Number(slot) - 1 + count + by) % count + 1);
+        }
+
+        // A copy is first offered the next empty file, or the next file when all are taken.
+        static void NextEmpty()
+        {
+            for (int by = 1; by < MoreSaves.FileCount; by++)
+                if (!SaveFiles.HasSave(Beside(source, by))) { destination = Beside(source, by); break; }
+            if (destination == source) destination = Beside(source, 1);
             Present();
         }
 
@@ -249,12 +267,12 @@ namespace BattleOptions
             cancel.image.color = Focus(new Color(.14f, .32f, .59f), !acceptFocused);
             prompt.text = step switch
             {
-                Step.Destination => $"Copy File {source} to\nFile {destination} ({(ManualSaveSlots.HasSave(destination) ? "occupied" : "empty")})",
+                Step.Destination => $"Copy File {Number(source)} to\nFile {Number(destination)} ({(SaveFiles.HasSave(destination) ? "occupied" : "empty")})",
                 Step.ConfirmCopy => overwriteDestination
-                    ? $"Overwrite File {destination} with File {source}?"
-                    : $"Copy File {source} to File {destination}?",
+                    ? $"Overwrite File {Number(destination)} with File {Number(source)}?"
+                    : $"Copy File {Number(source)} to File {Number(destination)}?",
                 Step.Failed => status,
-                _ => $"Permanently delete File {source}?"
+                _ => $"Permanently delete File {Number(source)}?"
             };
             veil.gameObject.SetActive(true);
         }
@@ -265,7 +283,7 @@ namespace BattleOptions
             if (step == Step.Failed) { Close(); return; }
             if (step == Step.Destination)
             {
-                overwriteDestination = ManualSaveSlots.HasSave(destination);
+                overwriteDestination = SaveFiles.HasSave(destination);
                 Enter(Step.ConfirmCopy);
                 Present();
                 return;
@@ -274,9 +292,9 @@ namespace BattleOptions
             bool deleting = step == Step.ConfirmDelete;
             try
             {
-                if (deleting) ManualSaveSlots.Delete(source);
-                else ManualSaveSlots.Copy(source, destination, overwriteDestination);
-                status = deleting ? $"File {source} deleted" : $"Copied to File {destination}";
+                if (deleting) SaveFiles.Delete(source);
+                else SaveFiles.Copy(source, destination, overwriteDestination);
+                status = deleting ? $"File {Number(source)} deleted" : $"Copied to File {Number(destination)}";
                 Kit.Info($"[save actions] {status}");
             }
             catch (Exception e)

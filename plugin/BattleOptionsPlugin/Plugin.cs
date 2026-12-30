@@ -20,6 +20,7 @@ namespace BattleOptions
     //  * Tag In (FF VI): a command under Defend that trades a character for one outside the party (TagIn.cs)
     //  * Party Followers: the rest of the party walks behind the leader on the field (PartyFollowers.cs)
     //  * Missables: a spoiler-free list on the main menu of what the story will close for good (Missables.cs)
+    //  * More Save Files: 100 files instead of 20, the last three autosaves instead of one (MoreSaves.cs)
     //  * New Game+: a new game with a finished file's levels, abilities, items and gil (NewGamePlus.cs)
     //  * Enemy Status Glow: a pulsing outline on an enemy under Haste, Stop, Slow, Protect, Shell or Reflect (EnemyGlow.cs)
     //  * SNES Graphics (FF4/5/6): the original SNES sprites and monsters (SnesArt.cs)
@@ -33,7 +34,7 @@ namespace BattleOptions
     public class Plugin : BasePlugin
     {
         public const string Guid = "prmod.battleoptions";
-        public const string Version = "0.5.105";
+        public const string Version = "0.5.106";
         internal static FeatureHost Features;
 
         public override void Load()
@@ -89,6 +90,7 @@ namespace BattleOptions
 #if FF6_BUILD
             if (Game.Current == PrGame.FF6) Features.Add(new TagIn());   // a command under Defend: trade a character for one outside the party
 #endif
+            Features.Add(new MoreSaves());   // before SaveActions, which offers its files
             Features.Add(new SaveActions());
             Features.Add(new EquipmentProgress());
             Features.Add(new Missables());
@@ -145,6 +147,7 @@ namespace BattleOptions
                 }
                 TestCommands.Register();
                 SaveActions.RegisterTests();
+                MoreSaves.RegisterTests();
             }
             Lap("hooks");
             AddComponent<BattleOptionsRunner>();
