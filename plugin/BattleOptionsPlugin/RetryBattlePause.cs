@@ -23,6 +23,7 @@ namespace BattleOptions
             public CommonCommandContentController Line;
             public UnityEngine.UI.VerticalLayoutGroup Rows;   // lays the lines out
             public float Gap;
+            public Vector2 Size;
         }
 
         const int OurPlace = 2;
@@ -36,7 +37,7 @@ namespace BattleOptions
                 prefix: nameof(BeforePauseKeys), postfix: nameof(AfterPauseKeys));
 
         // a battle of ours, being fought, stands paused
-        static bool PauseOffered => start?.Controller != null && step == Step.None && Wanted && Phase() == "Play" &&
+        static bool PauseOffered => start?.Controller != null && step == Step.None && Offered && Phase() == "Play" &&
                                     BattleUIManager.Instance?.IsPause() == true;
 
         // The menu opens: the cursor may still be on the place we gave the title, which its own list doesn't have.
@@ -114,12 +115,18 @@ namespace BattleOptions
         }
 
         // Three lines fill the window with a gap between them; four fill it without, as the battle's own command list does.
+        // In FF I-III the column is only two lines high (three spill over it, centred), so for four it takes the window's room.
         static void Space(bool four)
         {
             var rows = pauseLine.Rows;
             if (rows == null) return;
-            float room = rows.GetComponent<RectTransform>().rect.height, line = pauseLine.Line.GetComponent<RectTransform>().rect.height;
-            rows.spacing = four ? Mathf.Min(pauseLine.Gap, (room - 4 * line) / 3) : pauseLine.Gap;
+            var column = rows.GetComponent<RectTransform>();
+            column.sizeDelta = pauseLine.Size;
+            rows.spacing = pauseLine.Gap;
+            if (!four) return;
+            float room = column.parent.GetComponent<RectTransform>().rect.height, line = pauseLine.Line.GetComponent<RectTransform>().rect.height;
+            if (column.rect.height < room) column.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, room);
+            rows.spacing = Mathf.Min(pauseLine.Gap, Mathf.Max(0, (room - 4 * line) / 3));
         }
 
         static PauseLine MakeLine(BattlePauseController menu, CommonCommandContentController title)
@@ -129,7 +136,8 @@ namespace BattleOptions
             foreach (var cursor in copy.GetComponentsInChildren<Last.UI.Cursor>(true)) UnityEngine.Object.Destroy(cursor.gameObject);
             copy.transform.SetSiblingIndex(title.transform.GetSiblingIndex());
             var rows = title.transform.parent.GetComponent<UnityEngine.UI.VerticalLayoutGroup>();
-            return new PauseLine { Menu = menu, Line = copy.GetComponent<CommonCommandContentController>(), Rows = rows, Gap = rows?.spacing ?? 0 };
+            return new PauseLine { Menu = menu, Line = copy.GetComponent<CommonCommandContentController>(), Rows = rows,
+                Gap = rows?.spacing ?? 0, Size = rows?.GetComponent<RectTransform>().sizeDelta ?? Vector2.zero };
         }
 
         // the game's own question before the title, with our words and our answer to Yes

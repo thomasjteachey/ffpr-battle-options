@@ -805,7 +805,6 @@ namespace BattleOptions
                     else if (args[1] == "turnorder") Settings.Set(Settings.TurnOrder, on);
                     else if (args[1] == "summary") Settings.Set(Settings.BattleSummary, on);
                     else if (args[1] == "combatlog") Settings.Set(Settings.CombatLog, on);
-                    else if (args[1] == "retry") Settings.Set(Settings.RetryBattle, on);
                     else if (args[1] == "tagin" && Settings.TagIn != null) Settings.Set(Settings.TagIn, on);
                     else if (args[1] == "followers" && Settings.PartyFollowers != null) Settings.Set(Settings.PartyFollowers, on);
                     else if (args[1] == "missables") Settings.Set(Settings.Missables, on);

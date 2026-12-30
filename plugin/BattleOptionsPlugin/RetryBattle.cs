@@ -34,7 +34,7 @@ namespace BattleOptions
     // ReStart itself is no use here: it keeps the party as it is now, and in FF I-IV it forgets the background.
     //
     // FF VI never opens that window in a battle: a lost one ends, the field plays its game over scene on another map and
-    // opens the same window there, with the fight and the event that started it gone. While this is on, a lost fight opens
+    // opens the same window there, with the fight and the event that started it gone. So a lost fight opens
     // the battle's own copy of the window instead (BeforeLossEnds), and its Yes and its title question do what the field's do.
     sealed partial class RetryBattle : Feature
     {
@@ -42,7 +42,6 @@ namespace BattleOptions
         // Not in a mod whose events run in the kit's SNES interpreter: that notes the loss as soon as it is decided and would
         // play the lost fight's branch after a retry that was won (SnesEventPrHost).
         internal static bool Offered => Hooked && !SeedGuide.RunsOwnEvents(Missables.GameId, GameFeatures.SaveTags);
-        internal static bool Wanted => Offered && Settings.RetryBattle?.Value == true;
 
         // --- the fight's start --------------------------------------------------------------------------------------------
 
@@ -96,7 +95,7 @@ namespace BattleOptions
             retries = 0;
             try
             {
-                if (!Wanted || augmented || bet != 0 || im == null || !Hooks.IsA<BattleController>(controller)) return;
+                if (!Offered || augmented || bet != 0 || im == null || !Hooks.IsA<BattleController>(controller)) return;
                 var clock = Stopwatch.StartNew();
                 var party = im.GetMonsterParty();
                 var user = UserDataManager.Instance();
@@ -143,7 +142,7 @@ namespace BattleOptions
         {
             get
             {
-                if (start == null || step != Step.None || !Wanted) return false;
+                if (start == null || step != Step.None || !Offered) return false;
                 try { return start.Controller != null && Phase() is "PrepareGameOver" or "GameOverFadeIn" or "GameOverPopup"; }
                 catch (Exception e) { Hooks.WarnOnce("RetryBattle.Available", e); return false; }
             }
@@ -302,7 +301,7 @@ namespace BattleOptions
         {
             try
             {
-                if (!Hooks.IsA<BattleController>(__instance) || step != Step.None || !Wanted) return true;
+                if (!Hooks.IsA<BattleController>(__instance) || step != Step.None || !Offered) return true;
                 if (start?.Controller == null || start.Controller.Pointer != __instance.Pointer) return true;
                 if (BattlePlugManager.Instance()?.IsMatchBattleFlagTypes(Last.Defaine.Master.BattleFlagType.NoGameOverBattleEndUnableFight) != false) return true;
                 var windows = GameOverPopupManager.Instance;
@@ -517,7 +516,7 @@ namespace BattleOptions
         }
 
         internal static string Describe() =>
-            $"retry battle: {(Wanted ? "on" : Offered ? "off" : "not offered")}; {last}; step {step}; retries {retries}; " +
+            $"retry battle: {(Offered ? "on" : "not offered")}; {last}; step {step}; retries {retries}; " +
             (start == null ? "no start kept" : $"battle {start.Party} background {start.Background} phase {Phase()}") +
             (ReadClock() is { } clock ? $"; countdown {clock.Elapsed:0.0} of {clock.Required:0.0} s" : "") + Party() + Lines() + PauseLines();
 
