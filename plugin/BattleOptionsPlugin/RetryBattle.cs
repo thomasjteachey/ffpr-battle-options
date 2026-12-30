@@ -456,6 +456,10 @@ namespace BattleOptions
             return $"{fallen} knocked out";
         }
 
+        // the open window with our choice, for bo click
+        internal static GameObject Window() =>
+            Available && choice?.Popup != null && choice.Popup.gameObject.activeInHierarchy ? choice.Popup.gameObject : null;
+
         internal static void SetGil(int want)
         {
             var user = UserDataManager.Instance();

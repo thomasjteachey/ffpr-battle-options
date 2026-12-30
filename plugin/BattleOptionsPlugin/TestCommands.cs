@@ -956,12 +956,12 @@ namespace BattleOptions
             return $"saverow: row {row} ({rows[row].name}) shows slot {slot}";
         }
 
-        // bo click <text>: a mouse click where that text is drawn in the open menu, through the EventSystem's raycast,
+        // bo click <text>: a mouse click where that text is drawn in the open menu or the game over window, through the EventSystem's raycast,
         // so it reaches whatever hit area really lies under the text (GUIClickController on the native click filters)
         static string Click(string label)
         {
-            var root = ClassicMenuLayout.CampRoot();
-            if (root == null) return "error: no main menu open";
+            var root = ClassicMenuLayout.CampRoot() ?? RetryBattle.Window();
+            if (root == null) return "error: no main menu or game over window open";
             UnityEngine.UI.Text target = null;
             foreach (var text in root.GetComponentsInChildren<UnityEngine.UI.Text>(false))
                 if (text != null && text.enabled && string.Equals(text.text?.Trim(), label, StringComparison.OrdinalIgnoreCase))
