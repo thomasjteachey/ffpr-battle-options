@@ -632,6 +632,13 @@ namespace BattleOptions
                 if (args.Length >= 1 && args[0] == "ngplus") return NewGamePlus.Test(args);
                 if (args.Length >= 3 && args[0] == "missables" && args[1] == "flags") return Missables.TestFlags(args);
                 if (args.Length >= 1 && args[0] == "missables") return args.Length > 1 ? MissablesWindow.Test(args[1]) : Missables.Describe();
+                if (args.Length >= 1 && args[0] == "retry")
+                {
+                    if (args.Length > 1 && args[1] == "lose") return RetryBattle.Lose();
+                    if (args.Length > 2 && args[1] == "gil" && int.TryParse(args[2], out int gil)) RetryBattle.SetGil(gil);
+                    if (args.Length > 1 && args[1] == "fail") RetryBattle.failNext = true;   // the next retry gives up halfway
+                    return RetryBattle.Describe();
+                }
                 if (args.Length >= 1 && args[0] == "summary") return BattleSummary.Describe(args.Length >= 2 && args[1] == "labels");
 #if FF6_BUILD
                 if (args.Length >= 1 && args[0] == "tagin") return TagIn.Test(args);
@@ -948,12 +955,12 @@ namespace BattleOptions
             return $"saverow: row {row} ({rows[row].name}) shows slot {slot}";
         }
 
-        // bo click <text>: a mouse click where that text is drawn in the open menu, through the EventSystem's raycast,
+        // bo click <text>: a mouse click where that text is drawn in the open menu or the game over window, through the EventSystem's raycast,
         // so it reaches whatever hit area really lies under the text (GUIClickController on the native click filters)
         static string Click(string label)
         {
-            var root = ClassicMenuLayout.CampRoot();
-            if (root == null) return "error: no main menu open";
+            var root = ClassicMenuLayout.CampRoot() ?? RetryBattle.Window();
+            if (root == null) return "error: no main menu, pause menu or game over window open";
             UnityEngine.UI.Text target = null;
             foreach (var text in root.GetComponentsInChildren<UnityEngine.UI.Text>(false))
                 if (text != null && text.enabled && string.Equals(text.text?.Trim(), label, StringComparison.OrdinalIgnoreCase))
@@ -986,7 +993,8 @@ namespace BattleOptions
         {
             // the open menu; else the open shop and the message windows (field, battle, their choices)
             var roots = new List<UnityEngine.GameObject>();
-            var menu = BattleWindowStyle.MenuRoot();
+            // (the pause menu in a battle and the game over window come before those)
+            var menu = RetryBattle.Window() ?? BattleWindowStyle.MenuRoot();
             if (menu != null) roots.Add(menu);
             else
             {

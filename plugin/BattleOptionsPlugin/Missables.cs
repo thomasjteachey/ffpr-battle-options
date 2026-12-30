@@ -68,7 +68,7 @@ namespace BattleOptions
         internal static int Found { get; private set; }
         internal static int Missed { get; private set; }
 
-        static string GameId => Game.Current.ToString().ToLowerInvariant();
+        internal static string GameId => Game.Current.ToString().ToLowerInvariant();
         static SeedGuide Seed => SeedGuide.Find(GameId, GameFeatures.SaveTags);
         static string SeedRoot => Path.Combine(Game.BepInExDir, GameFeatures.SaveTags[0]);
         internal static string Header => Seed?.Title ?? $"Missables   Found {Found}   Missed {Missed}";

@@ -85,7 +85,8 @@
   "ff5": {
     "CareerDay": {
       "Title": "Career Day",
-      "Kind": "port"
+      "Kind": "port",
+      "OwnEvents": true
     }
   }
 }
