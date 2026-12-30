@@ -18,7 +18,8 @@ namespace BattleOptions
 {
     // Retry Battle: the window after a lost fight ("Start from recent save data?") has a third choice, Retry Battle, beside
     // Yes and No. It starts the same fight again with the party as it was when the fight began: HP, MP, status, items, gil,
-    // story flags and an event's countdown. The window's own choices work as ever.
+    // story flags and an event's countdown. The window's own choices work as ever. The battle's pause menu has it too
+    // (RetryBattlePause.cs).
     //
     // What is kept: as a battle starts (BattleController.StartBattle), the save text the game itself would write
     // (UserDataManager.ToJSON) and the story's variables (DataStorage), the enemy party and the background.
@@ -35,7 +36,7 @@ namespace BattleOptions
     // FF VI never opens that window in a battle: a lost one ends, the field plays its game over scene on another map and
     // opens the same window there, with the fight and the event that started it gone. While this is on, a lost fight opens
     // the battle's own copy of the window instead (BeforeLossEnds), and its Yes and its title question do what the field's do.
-    sealed class RetryBattle : Feature
+    sealed partial class RetryBattle : Feature
     {
         internal static bool Hooked { get; private set; }
         // Not in a mod whose events run in the kit's SNES interpreter: that notes the loss as soon as it is decided and would
@@ -76,7 +77,7 @@ namespace BattleOptions
 #if FF6_BUILD
                 && Hooks.Patch(harmony, typeof(BattleController), "EndLoseFadeOutCallback", typeof(RetryBattle), prefix: nameof(BeforeLossEnds))
 #endif
-                ;
+                && HookPause(harmony);
             Kit.Info($"[retry] retry battle: {(Hooked ? "ready" : "NOT hooked: not offered")}");
         }
 
@@ -287,6 +288,7 @@ namespace BattleOptions
         {
             if (step != Step.None) return;
             menu.nextState = MenuState.End;
+            fromPause = false;
             Kit.Info($"[retry] battle {start?.Party}: again");
             Go(Step.Dark);
         }
@@ -326,7 +328,7 @@ namespace BattleOptions
 
         // --- the restart --------------------------------------------------------------------------------------------------
 
-        // Dark: fade out. Clear: the lost battle put away. Settle: a few frames for everything that undoes its changes when a
+        // Dark: fade out, and the battle put away. Settle: a few frames for everything that undoes its changes when a
         // battle is over (BattleLifecycle.Exited: Tag In, the multipliers), before the party is put back. Restore: the
         // save text is being read (partly on another thread). Load: the enemies' and the background's files.
         // Enter: the battle's objects are being made. Walk: the party walks in. Leave: FF VI, the window's other answers.
@@ -368,9 +370,14 @@ namespace BattleOptions
             switch (step)
             {
                 case Step.Dark:
-                    if (frames == 1) fade?.FadeOut(0.3f, new Color(0, 0, 0, 1));
+                    if (frames == 1)
+                    {
+                        fade?.FadeOut(0.3f, new Color(0, 0, 0, 1));
+                        if (fromPause) fade?.fadeImage?.CrossFadeAlpha(1, 0.3f, true);   // (time stands still in a paused battle)
+                    }
                     if (waited < 0.35f) return;
-                    GameOverPopupClient.Instance()?.Close();
+                    if (fromPause) Unpause();
+                    else GameOverPopupClient.Instance()?.Close();
                     controller.Exit(false);   // None, and Clear: as ReStart. The files stay loaded for the same fight
                     Go(Step.Settle);
                     return;
@@ -495,9 +502,13 @@ namespace BattleOptions
             return $"{fallen} knocked out";
         }
 
-        // the open window with our choice, for bo click
-        internal static GameObject Window() =>
-            Available && choice?.Popup != null && choice.Popup.gameObject.activeInHierarchy ? choice.Popup.gameObject : null;
+        // the open window with our choice, or the open pause menu (or its question), for bo click and bo tree
+        internal static GameObject Window()
+        {
+            if (Available && choice?.Popup != null && choice.Popup.gameObject.activeInHierarchy) return choice.Popup.gameObject;
+            var menu = PauseMenu();
+            return menu == null ? null : menu.backToTitlePopup != null ? menu.backToTitlePopup.gameObject : menu.gameObject;
+        }
 
         internal static void SetGil(int want)
         {
@@ -508,7 +519,7 @@ namespace BattleOptions
         internal static string Describe() =>
             $"retry battle: {(Wanted ? "on" : Offered ? "off" : "not offered")}; {last}; step {step}; retries {retries}; " +
             (start == null ? "no start kept" : $"battle {start.Party} background {start.Background} phase {Phase()}") +
-            (ReadClock() is { } clock ? $"; countdown {clock.Elapsed:0.0} of {clock.Required:0.0} s" : "") + Party() + Lines();
+            (ReadClock() is { } clock ? $"; countdown {clock.Elapsed:0.0} of {clock.Required:0.0} s" : "") + Party() + Lines() + PauseLines();
 
         static string Party()
         {

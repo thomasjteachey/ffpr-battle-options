@@ -961,7 +961,7 @@ namespace BattleOptions
         static string Click(string label)
         {
             var root = ClassicMenuLayout.CampRoot() ?? RetryBattle.Window();
-            if (root == null) return "error: no main menu or game over window open";
+            if (root == null) return "error: no main menu, pause menu or game over window open";
             UnityEngine.UI.Text target = null;
             foreach (var text in root.GetComponentsInChildren<UnityEngine.UI.Text>(false))
                 if (text != null && text.enabled && string.Equals(text.text?.Trim(), label, StringComparison.OrdinalIgnoreCase))
@@ -994,7 +994,8 @@ namespace BattleOptions
         {
             // the open menu; else the open shop and the message windows (field, battle, their choices)
             var roots = new List<UnityEngine.GameObject>();
-            var menu = BattleWindowStyle.MenuRoot();
+            // (the pause menu in a battle and the game over window come before those)
+            var menu = RetryBattle.Window() ?? BattleWindowStyle.MenuRoot();
             if (menu != null) roots.Add(menu);
             else
             {
