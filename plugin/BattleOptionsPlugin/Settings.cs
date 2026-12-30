@@ -226,6 +226,16 @@ namespace BattleOptions
         internal const string BattleSummaryName = "Battle Summary";
         internal const string BattleSummaryHelp = "Show each party member's damage dealt, healing, damage taken and biggest hit with the victory screen.";
         internal const string BattleSummaryDealt = "Damage", BattleSummaryHealed = "Healing", BattleSummaryTaken = "Taken", BattleSummaryTop = "Top Hit";
+        internal const string SmartAutoName = "Smart Auto-Battle";
+        internal const string SmartAutoHelp = "Rules each character follows in auto-battle. When none applies, they repeat their last command as usual.";
+        internal const string SmartNobodyHelp = "Nothing set: this character repeats their last command in auto-battle.";
+        internal const string SmartReviveName = "Revive", SmartReviveHelp = "Raise a fallen ally.";
+        internal const string SmartHealName = "Heal Below", SmartHealHelp = "Heal an ally whose HP is under this share.";
+        internal const string SmartCureName = "Cure Statuses", SmartCureHelp = "Cure an ally of ailments such as Poison, Blind or Silence.";
+        internal const string SmartWeaknessName = "Attack Weakness", SmartWeaknessHelp = "Cast the strongest spell an enemy is weak to.";
+        internal const string SmartKeepMpName = "Keep MP", SmartKeepMpHelp = "Fight instead of casting attack spells when MP is under this share. Healing can still use it.";
+        internal const string SmartKeepMpHelpCharges = "Fight instead of casting attack spells when a spell level's MP is under this share. Healing can still use it.";
+        internal const string SmartItemsName = "Use Items", SmartItemsHelp = "Let Revive, Heal Below and Cure Statuses use items when no spell will do. Elixirs are kept.";
         internal const string TagInName = "Tag In";
         internal const string TagInHelp = "Adds a command under Defend that trades the character for one outside the party, for that battle.";
         internal const string EnemyHpName = "Enemy HP";

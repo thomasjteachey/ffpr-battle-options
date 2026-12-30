@@ -29,6 +29,11 @@ static class Program
         Check("SNES Tiles: a sheet the mod repainted, in any room", Sheets);
         Check("SNES Tiles: a switch and trap do not open as a two-cell door", Doors);
         Check("Held Confirm waits for real time at every battle speed", ConfirmDelay);
+        Check("Smart Auto-Battle: rules survive the config file, and none means the game's own", SmartWords);
+        Check("Smart Auto-Battle: revive, heal, cure, weakness, in that order", SmartOrder);
+        Check("Smart Auto-Battle: healing", SmartHealing);
+        Check("Smart Auto-Battle: cures, worst status first", SmartCures);
+        Check("Smart Auto-Battle: weaknesses", SmartWeaknesses);
         Console.WriteLine(failed == 0 ? "all passed" : $"{failed} failed");
         return failed;
     }
@@ -260,6 +265,108 @@ static class Program
     }
 
     static void Is(bool ok, string what) { if (!ok) throw new Exception(what); }
+
+    static SmartAlly Ally(int hp, int max = 1000, params int[] statuses) => new() { Hp = hp, MaxHp = max, Down = hp == 0, Statuses = new(statuses) };
+    static SmartFoe Foe(int hp, int weak = 0, int absorbs = 0) => new() { Hp = hp, Weak = new() { weak }, Absorbs = new() { absorbs } };
+    static SmartOption Healing(int cost, int one, int all = 0, bool item = false) => new() { Cost = cost, One = one > 0, All = all > 0, Heal = one, HealAll = all, Item = item };
+    static SmartOption Raise(int cost, bool item = false) => new() { Cost = cost, One = true, Revives = true, Item = item };
+    static SmartOption Remedy(int cost, bool item, params int[] cures) => new() { Cost = cost, One = true, Cures = new(cures), Item = item };
+    static SmartOption Spell(int cost, int power, int element, bool one = true, bool all = false) => new() { Cost = cost, Power = power, Elements = new[] { element }, One = one, All = all, ManyShare = true };
+
+    static string Pick(string rules, SmartAlly[] allies, SmartFoe[] foes, params SmartOption[] options)
+    {
+        var c = SmartAutoRules.Choose(SmartSettings.Parse(rules), allies, foes, options);
+        return c == null ? "own" : $"{c.Rule} {c.Option} on {(c.All ? "all " : "")}{string.Join(",", c.Targets)}";
+    }
+
+    static void Picks(string expected, string got, string what) => Is(got == expected, $"{what}: {expected} (got {got})");
+
+    static void SmartWords()
+    {
+        foreach (var text in new[] { "", "revive", "revive heal=40 cure weakness mp=25 items", "heal=80 items" })
+            Is(SmartSettings.Parse(text).ToString() == text, "round trip: " + text);
+        Is(!SmartSettings.Parse("").Any && !SmartSettings.Parse(null).Any && !SmartSettings.Parse("nonsense heal=x").Any, "nothing set");
+        Is(!SmartSettings.Parse("items").Any, "Use Items alone sets no rule");
+        Picks("own", Pick("", new[] { Ally(0), Ally(1) }, new[] { Foe(9, 1) }, Healing(1, 500), Raise(1), Spell(1, 50, 1)), "no rules");
+        Picks("own", Pick("revive heal=40 cure weakness", new[] { Ally(1000) }, new[] { Foe(9, 2) }, Healing(1, 500), Raise(1), Spell(1, 50, 1)), "nothing applies");
+    }
+
+    static void SmartOrder()
+    {
+        const string All = "revive heal=40 cure weakness";
+        var foes = new[] { Foe(9, 1) };
+        var kit = new[] { Healing(1, 900), Raise(5), Remedy(1, false, 10), Spell(4, 50, 1) };
+        Picks("Revive 1 on 1", Pick(All, new[] { Ally(100), Ally(0), Ally(900, 1000, 10) }, foes, kit), "a fallen ally first");
+        Picks("Heal 0 on 0", Pick(All, new[] { Ally(100), Ally(900, 1000, 10) }, foes, kit), "then the hurt");
+        Picks("Cure 2 on 1", Pick(All, new[] { Ally(400), Ally(900, 1000, 10) }, foes, kit), "then the poisoned (40% is not under 40%)");
+        Picks("Weakness 3 on 0", Pick(All, new[] { Ally(400), Ally(900) }, foes, kit), "then the weak enemy");
+        Picks("Weakness 3 on 0", Pick("weakness", new[] { Ally(100), Ally(0) }, foes, kit), "only the rules that are on");
+        var coming = Ally(0); coming.ComingRevive = true;
+        Picks("own", Pick("revive", new[] { coming, Ally(5) }, foes, kit), "someone is raising them already");
+        var away = Ally(0); away.Reachable = false;
+        Picks("Revive 1 on 1", Pick("revive", new[] { away, Ally(0) }, foes, kit), "one who left the battle is passed over");
+        Picks("own", Pick("revive", new[] { Ally(0) }, foes, Raise(1, item: true)), "no items without Use Items");
+        Picks("Revive 0 on 0", Pick("revive items", new[] { Ally(0) }, foes, Raise(1, item: true)), "items with it");
+        Picks("Revive 1 on 0", Pick("revive items", new[] { Ally(0) }, foes, Raise(1, item: true), Raise(9)), "spells before items");
+    }
+
+    static void SmartHealing()
+    {
+        var none = new SmartFoe[0];
+        var tiers = new[] { Healing(30, 9999), Healing(3, 200), Healing(9, 750) };
+        Picks("Heal 2 on 1", Pick("heal=40", new[] { Ally(300), Ally(100), Ally(1000) }, none, tiers), "the most hurt, with the cheapest that covers it");
+        Picks("Heal 1 on 0", Pick("heal=80", new[] { Ally(790) }, none, tiers), "a small wound, a small spell");
+        Picks("Heal 1 on 0", Pick("heal=40", new[] { Ally(100, 5000) }, none, Healing(3, 200), Healing(4, 600)), "nothing covers it: the strongest");
+        var coming = Ally(100); coming.ComingHp = 750;
+        Picks("own", Pick("heal=40", new[] { coming }, none, tiers), "healing is on its way");
+        Picks("Heal 2 on 1", Pick("heal=40", new[] { coming, Ally(200) }, none, tiers), "the second healer takes the next one");
+        var zombie = Ally(100); zombie.NoHeal = true;
+        Picks("own", Pick("heal=40", new[] { zombie }, none, tiers), "healing would hurt them");
+        var shell = Ally(100); shell.Reflects = true;
+        Picks("own", Pick("heal=40", new[] { shell }, none, tiers), "Reflect turns the spell");
+        Picks("Heal 0 on 0", Pick("heal=40 items", new[] { shell }, none, Healing(1, 500, item: true)), "a potion is not turned");
+        Picks("Heal 0 on all 0,1,2", Pick("heal=40", new[] { Ally(100), Ally(200), Ally(1000) }, none, Healing(9, 750, 375)), "two hurt: all of them, if that gives as much");
+        Picks("Heal 0 on 0", Pick("heal=40", new[] { Ally(100), Ally(1000) }, none, Healing(9, 750, 375)), "one hurt: just them");
+        Picks("Heal 0 on 0", Pick("heal=40", new[] { Ally(100), Ally(390), Ally(1000) }, none, Healing(9, 750, 200)), "shared out, it gives less");
+        Picks("Heal 0 on all 0,1", Pick("heal=40", new[] { Ally(100), Ally(1000) }, none, Healing(9, 0, 300)), "a spell that only knows everyone");
+        Picks("own", Pick("heal=40", new[] { Ally(100), zombie }, none, Healing(9, 0, 300)), "not on everyone with a zombie among them");
+        Picks("own", Pick("heal=40", new[] { Ally(100) }, none, new SmartOption { LowMp = true, Power = 5, Elements = new[] { 1 }, One = true }), "no healing known");
+        var low = Healing(3, 700); low.LowMp = true;
+        Picks("Heal 0 on 0", Pick("heal=40 mp=50", new[] { Ally(100) }, none, low), "healing may use what Keep MP holds back");
+    }
+
+    static void SmartCures()
+    {
+        var none = new SmartFoe[0];
+        var kit = new[] { Remedy(3, false, 10), Remedy(18, false, 6, 7, 9, 10, 12), Remedy(1, true, 11) };
+        Picks("Cure 1 on 1", Pick("cure", new[] { Ally(9, 9, 10), Ally(9, 9, 12) }, none, kit), "confusion before poison");
+        Picks("Cure 0 on 0", Pick("cure", new[] { Ally(9, 9, 10) }, none, kit), "the cheapest that cures it");
+        Picks("Cure 0 on 1", Pick("cure items", new[] { Ally(9, 9, 10), Ally(9, 9, 11) }, none, kit[2]), "a needle for the stone");
+        Picks("Cure 0 on 0", Pick("cure items", new[] { Ally(9, 9, 10), Ally(9, 9, 11) }, none, kit), "what a spell can cure before what an item can");
+        Picks("own", Pick("cure", new[] { Ally(9, 9, 13) }, none, kit), "Berserk is left alone");
+        Picks("own", Pick("cure", new[] { Ally(0, 9, 10) }, none, kit), "not on the fallen");
+    }
+
+    static void SmartWeaknesses()
+    {
+        var party = new[] { Ally(900) };
+        var fire = new[] { Spell(4, 20, 1), Spell(20, 60, 1), Spell(5, 25, 2) };
+        Picks("Weakness 1 on 1", Pick("weakness", party, new[] { Foe(50, 1), Foe(90, 1), Foe(500, 3) }, fire), "the strongest, at the weak enemy with the most HP");
+        fire[1].LowMp = true;
+        Picks("Weakness 0 on 1", Pick("weakness mp=50", party, new[] { Foe(50, 1), Foe(90, 1) }, fire), "Keep MP holds a spell back");
+        fire[0].LowMp = true;
+        Picks("own", Pick("weakness mp=50", party, new[] { Foe(50, 1) }, fire), "and every one");
+        Picks("own", Pick("weakness", party, new[] { Foe(50, 1, absorbs: 1) }, Spell(4, 20, 1)), "never what it absorbs");
+        var both = Spell(4, 20, 1, all: true);
+        Picks("Weakness 0 on all 0,1,2", Pick("weakness", party, new[] { Foe(5, 1), Foe(5, 1), Foe(5, 1) }, both), "three weak: all of them");
+        Picks("Weakness 0 on 0", Pick("weakness", party, new[] { Foe(9, 1), Foe(5, 1) }, both), "two: one of them, at full strength");
+        Picks("Weakness 0 on 0", Pick("weakness", party, new[] { Foe(9, 1), Foe(5, 1), Foe(5, 1), Foe(5, 0, 1) }, both), "all, but one would be healed");
+        Picks("own", Pick("weakness", party, new[] { Foe(9, 1), Foe(5, 0, 1) }, Spell(4, 20, 1, one: false, all: true)), "a spell that only knows all would heal one");
+        var mirror = Foe(9, 1); mirror.Reflects = true;
+        Picks("own", Pick("weakness", party, new[] { mirror }, Spell(4, 20, 1)), "Reflect");
+        var gone = Foe(9, 1); gone.Reachable = false;
+        Picks("own", Pick("weakness", party, new[] { gone }, Spell(4, 20, 1)), "not one that cannot be reached");
+    }
 
     // what the mod's own copy of the kit does, then this plugin's side of the table again
     static void Mod(params string[] claims)
