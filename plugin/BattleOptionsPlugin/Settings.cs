@@ -224,6 +224,8 @@ namespace BattleOptions
         internal const string BattleSummaryName = "Battle Summary";
         internal const string BattleSummaryHelp = "Show each party member's damage dealt, healing, damage taken and biggest hit with the victory screen.";
         internal const string BattleSummaryDealt = "Damage", BattleSummaryHealed = "Healing", BattleSummaryTaken = "Taken", BattleSummaryTop = "Top Hit";
+        internal const string RetryBattleName = "Retry Battle";
+        internal const string RetryBattleAsk = "Start this battle again?\nYour party and items will be as they were when it began.";
         internal const string TagInName = "Tag In";
         internal const string TagInHelp = "Adds a command under Defend that trades the character for one outside the party, for that battle.";
         internal const string EnemyHpName = "Enemy HP";
