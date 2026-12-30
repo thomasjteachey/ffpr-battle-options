@@ -509,11 +509,16 @@ namespace BattleOptions
             var commands = choice.Popup.commandList;
             for (int i = 0; i < commands.Count; i++)
             {
-                var at = commands[i].transform.Cast<RectTransform>().anchoredPosition;
-                string text = $"{commands[i].Text?.text} {at.x:0},{at.y:0}";
+                var cell = commands[i].transform.Cast<RectTransform>();
+                var word = commands[i].Text;
+                // where it stands and how wide, then its text: the room it has, what it needs, and the size it is drawn at
+                string text = $"{word?.text} {cell.anchoredPosition.x:0} w{cell.rect.width:0}";
+                if (word != null)
+                    text += $" (room {word.rectTransform.rect.width:0}, needs {word.preferredWidth:0}, size " +
+                            $"{(word.resizeTextForBestFit ? word.cachedTextGenerator?.fontSizeUsedForBestFit : word.fontSize)} of {word.fontSize})";
                 said.Add(choice.Popup.selectCursor.Index == i ? $"[{text}]" : text);
             }
-            return $"; window: {string.Join(" | ", said)} (row {(choice.Row == null ? "none" : $"{choice.Gap}")})";
+            return $"; window: {string.Join(" | ", said)} (row {(choice.Row == null ? "none" : $"{choice.Row.GetComponent<RectTransform>().rect.width:0} gap {choice.Gap}+{choice.Row.spacing - choice.Gap} control {choice.Row.childControlWidth} expand {choice.Row.childForceExpandWidth}")})";
         }
     }
 }
