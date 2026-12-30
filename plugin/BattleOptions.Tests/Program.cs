@@ -1,4 +1,5 @@
 using System;
+using System.Text.Json;
 using System.Collections.Generic;
 using BattleOptions;
 using PrKit;
@@ -16,6 +17,7 @@ static class Program
 
     static int Main()
     {
+        Check("Guide covers every game and keeps full answers separate from hints", Guide);
         Check("Multipliers preserve normal values, zero rewards and safe limits", Rates);
         Check("Battle HP and MP round-trip, including KO and spent MP", Pools);
         Check("SNES Tiles: a mod's own room is left alone, every other room gets them", Rooms);
@@ -25,6 +27,41 @@ static class Program
         Check("Held Confirm waits for real time at every battle speed", ConfirmDelay);
         Console.WriteLine(failed == 0 ? "all passed" : $"{failed} failed");
         return failed;
+    }
+
+    static void Guide()
+    {
+        foreach (var (game, pickups) in new[] { ("ff1", 249), ("ff2", 234), ("ff3", 444), ("ff4", 400),
+                                                ("ff5", 268), ("ff6", 264), ("bnw", 264) })
+        {
+            using var stream = typeof(Program).Assembly.GetManifestResourceStream("Guide." + game);
+            using var doc = JsonDocument.Parse(stream);
+            var data = doc.RootElement;
+            Is(data.GetProperty("game").GetString() == game, game);
+            var route = data.GetProperty("route");
+            Is(route.GetArrayLength() > 1 && route[0][0].GetString() == "", game + " has a starting hint");
+            foreach (var step in route.EnumerateArray())
+                Is(!string.IsNullOrWhiteSpace(step[1].GetString()), game + " route hint");
+            foreach (var e in data.GetProperty("events").EnumerateArray())
+            {
+                string hint = e.GetProperty("hint").GetString();
+                Is(!string.IsNullOrWhiteSpace(hint) && hint != e.GetProperty("how").GetString(), game + " event hint");
+            }
+            var flags = new HashSet<int>();
+            var closing = new HashSet<int>();
+            foreach (var section in new[] { "places", "areas" })
+            foreach (var area in data.GetProperty(section).EnumerateArray())
+            foreach (var kind in new[] { "chests", "hidden" })
+            foreach (var box in area.GetProperty(kind).EnumerateArray())
+            {
+                int flag = box[0].GetInt32();
+                if (section == "places") Is(closing.Add(flag), game + " duplicate missable");
+                else Is(!closing.Contains(flag), game + " missable in regular list");
+                flags.Add(flag);
+                Is(box.GetArrayLength() == 3 || box[3].GetInt32() is >= 0 and <= 8, game + " sector");
+            }
+            Is(flags.Count == pickups, game + " unique pickups");
+        }
     }
 
     static void Doors()

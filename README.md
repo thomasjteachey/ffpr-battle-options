@@ -77,7 +77,7 @@ scales the seed's spell learning points and leaves its Morph gauge gain unchange
 | **Smooth Walking** | On / Off | On by default. The party moves the same number of pixels every frame on the field, so walking doesn't stutter (more below). Off: the game's own movement, for playing with another mod that sets the walking speed. |
 | **Always Walk Animation** | Off / On | All six games: everyone on the field keeps stepping in place while they stand still, as in the early Dragon Quest games, and at the same steady pace while they walk or dash. The leader, Party Followers and townspeople pause their extra steps during dialogue and choices, then resume when the windows close. Poses, sleepers, animals and objects keep their own animations, and nobody's movement or timing changes. |
 | **Party Followers** | Off / On | FF IV, V and VI: the rest of the party walks behind the leader on the field, one tile apart, in party order. They walk the exact path you walked. A poisoned member flashes green themselves, instead of the leader flashing for them. Any dialogue, chest, shop or event puts them back inside the leader, so a scene's own party members never appear twice, and so do vehicles and riding; they file out again as you walk on. Nobody can bump into them, and they change nothing else on the map. |
-| **Missables** | Off / On | All six games and Brave New World: a list of what can still be missed for good, on the main menu under the Shortcut button. It names the place, the floor, the chests' and hidden items' contents, the enemies missing from your Bestiary, and how to get a missable item, ability or fight. It never tells the story: nothing about why or when a place closes, and only places that are open to you now, or already gone, are listed. Places about to close are at the top, and a short notice on the field tells you when something is added there. FF I has nothing to miss, and says so. ([how it works](#missables)) |
+| **Guide** | Off / On | Press Shortcut on the main menu for a spoiler-free next step, optional detours and a collection record. Missables about to close come first. Confirm reveals details for just the selected entry when the prompt says so. [Guide controls and coverage](#guide) |
 | **New Game+** | Off / On (on by default) | All six games and Brave New World: once you have a file saved after the ending, New Game on the title asks whether to start a plain new game or a New Game+ from one of those files. Carried over: gil, items and equipment (not key items), and each character's level, stats, abilities, magic, job levels and weapon skills, given back when that character joins. The story, key items, espers and jobs start over. ([details](#new-game-1)) |
 | **High Contrast Map** | Off / On | The world map's minimap drawn solid instead of see-through, in stronger colours (darker sea, brighter land), with a larger marker for the party, so locations are easier to pick out. From Worlds Collide's high contrast world minimap flag. All six games (0.5.8). |
 
@@ -279,15 +279,22 @@ Windows program there as well (Proton runs it), so BepInEx's linux-x64 build can
 
 Remove the mod by deleting `BepInEx/plugins/BattleOptions`.
 
-### Missables
+### Guide
 
-The list reads your save: a chest counts as found when the game has marked it opened, an enemy when it is in your Bestiary (any
-version of it), an event when its own story flag says so. Each game's list is a file in [missables](missables): the
-places that close, the story flags that open and close them, and the evidence for each. `tools/missables.py` turns it into
-what the mod ships, taking chests, items, floors and enemies from the game's own data, and refuses an entry that doesn't match it.
-Brave New World has a list of its own ([bnw.json](missables/bnw.json): what differs from FF VI's), with its items, enemies and
-rewards. Extra Options leaves both rows out in Worlds Collide, Beyond Chaos, T-Edition and Career Day, whose stories and treasures
-are different.
+Turn on **Guide** under **Exploration** and press **Shortcut** on the main menu. If you already used Missables, your setting carries over.
+FF I through VI and Brave New World each use your current save. Nothing is written to it.
+
+- **Next step** gives one route hint based on story flags. **Optional paths** suggests detours as they become relevant.
+- **Missable** marks limited opportunities. Gold rows and a field notice warn when a deadline is close. Grey rows are already out of reach. FF I has no permanent missables.
+- **Places visited** lists remaining pickups in areas you know. Check the current area for approximate directions on the present map. Some rooms require a later visit. Random encounters on the current map are listed separately from missables. A world map covers multiple regions.
+- **Collection record** counts distinct treasure flags, Bestiary entries and tracked missables. The Bestiary uses the game's defeat record. These are separate counts, not an achievement percentage or a checklist of every possible challenge.
+
+Use Up and Down to select a row and Left and Right to page. The guide keeps names of undiscovered places, opponents and rewards out of its hints.
+**Confirm** reveals the full answer only when the footer says **reveal spoilers**. Confirm again to read on or hide the answer. Moving to another entry or closing the guide with Cancel hides it too.
+
+[Guides](guides) contains the route and short hints. [Missables](missables) contains the opening and closing conditions, full answers and evidence.
+Run `python tools/missables.py all build` with extracted game files to validate and embed them alongside pickup locations, encounter tables and visit flags.
+Brave New World uses FF VI's route with its [own rules](missables/bnw.json) and game data. The Guide and New Game+ stay hidden in Worlds Collide, Beyond Chaos, T-Edition and Career Day.
 
 ### New Game+
 
