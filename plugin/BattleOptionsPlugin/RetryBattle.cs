@@ -152,12 +152,13 @@ namespace BattleOptions
 
         static string Phase() => start?.Controller?.stateMachine?.Current.ToString() ?? "";
 
-        // the window as it is changed now: its own two commands with their places, and ours
+        // the window as it is changed now: its own two commands and ours, and the row they stand in, which lays them out
         sealed class Choice
         {
             public GameOverLoadPopup Popup;
             public CommonCommand Yes, No, Retry;
-            public Vector2 YesAt, NoAt;
+            public UnityEngine.UI.HorizontalLayoutGroup Row;
+            public float Gap;
             public Il2CppSystem.Action Load, Decline;
             public GameOverPopupController Menu;
         }
@@ -175,9 +176,9 @@ namespace BattleOptions
                 commands.Clear();
                 commands.Add(choice.Yes);
                 commands.Add(choice.No);
-                Place(choice.Yes, choice.YesAt);
-                Place(choice.No, choice.NoAt);
+                Number(commands);
                 choice.Retry.gameObject.SetActive(false);
+                if (choice.Row != null) choice.Row.spacing = choice.Gap;
             }
             catch (Exception e) { Hooks.WarnOnce("RetryBattle.BeforeWindow", e); }
         }
@@ -191,19 +192,19 @@ namespace BattleOptions
                 var commands = popup?.commandList;
                 if (commands == null || commands.Count != 2 || popup.selectCursor == null) return;
                 if (choice?.Popup == null || choice.Popup.Pointer != popup.Pointer || choice.Retry == null) choice = Make(popup);
-                bool saved = __instance.saveData != null;   // no save: the game has hidden Yes
                 choice.Load = popup.OnPositiveAction;
                 choice.Decline = popup.OnNegativeAction;
                 var menu = choice.Menu = __instance;
                 popup.OnPositiveAction = popup.OnNegativeAction = (Action)(() => Choose(menu));
-                if (!saved) commands.RemoveAt(0);
+                if (__instance.saveData == null) commands.RemoveAt(0);   // no save: Yes is grey, and the hand never goes there
                 commands.Add(choice.Retry);
                 choice.Retry.Text.text = Words.RetryBattleName;
                 choice.Retry.SetEnable(true);
                 choice.Retry.gameObject.SetActive(true);
-                var click = choice.Retry.GUIClickController;
-                if (click != null) click.OnActionClick = (Action)(() => { if (Open(menu)) Retry(menu); });
-                Spread(saved);
+                Number(commands);
+                popup.InitializeButton();
+                // (a longer word than Yes and No, with the hand before it)
+                if (choice.Row != null) choice.Row.spacing = choice.Gap + 60;
                 popup.selectCursor.Index = commands.Count - 1;   // on ours: Confirm pressed through the defeat keeps the fight
                 popup.SetCommandSelectCursor();
                 popup.UpdateFocus();
@@ -224,30 +225,16 @@ namespace BattleOptions
             copy.name = "retry_battle";
             // the cursor sits on the selected command: a copy of the one that has it now would show a second
             foreach (var cursor in copy.GetComponentsInChildren<Last.UI.Cursor>(true)) UnityEngine.Object.Destroy(cursor.gameObject);
-            return new Choice
-            {
-                Popup = popup, Yes = yes, No = no, Retry = copy.GetComponent<CommonCommand>(), YesAt = At(yes), NoAt = At(no),
-            };
+            var row = no.transform.parent.GetComponent<UnityEngine.UI.HorizontalLayoutGroup>();
+            return new Choice { Popup = popup, Yes = yes, No = no, Retry = copy.GetComponent<CommonCommand>(), Row = row, Gap = row?.spacing ?? 0 };
         }
 
-        static Vector2 At(CommonCommand command) => command.transform.Cast<RectTransform>().anchoredPosition;
-        static void Place(CommonCommand command, Vector2 at) => command.transform.Cast<RectTransform>().anchoredPosition = at;
-
-        // Three where two were, around the same middle, a little further apart: ours is a longer word, with the hand before it.
-        // Without a save there is no Yes, and the two that are left stand where Yes and No did. A row that lays itself out does it.
-        static void Spread(bool saved)
+        // Each command's own number for the mouse: a click on the one the hand is on confirms it, on another moves the hand there
+        // (InitializeButton).
+        static void Number(Il2CppSystem.Collections.Generic.List<CommonCommand> commands)
         {
-            if (choice.Yes.transform.parent.GetComponent<UnityEngine.UI.LayoutGroup>() != null) return;
-            var middle = (choice.NoAt + choice.YesAt) * 0.5f;
-            var step = (choice.NoAt - choice.YesAt) * (saved ? 1.3f : 0.65f);
-            if (saved) Place(choice.Yes, middle - step);
-            Place(choice.No, saved ? middle : middle - step);
-            Place(choice.Retry, middle + step);
+            for (int i = 0; i < commands.Count; i++) commands[i].GUIClickController?.SetContentIndex(i);
         }
-
-        // whether the window takes an answer now: open, and the picture faded in (as its own update asks)
-        static bool Open(GameOverPopupController menu) =>
-            Available && menu != null && menu.stateMachine?.Current == MenuState.SaveLoadPopup && Il2CppSystem.Fade.FadeManager.Instance?.IsStateFadeIn() == true;
 
         static void Choose(GameOverPopupController menu)
         {
@@ -500,11 +487,11 @@ namespace BattleOptions
             var commands = choice.Popup.commandList;
             for (int i = 0; i < commands.Count; i++)
             {
-                var at = At(commands[i]);
+                var at = commands[i].transform.Cast<RectTransform>().anchoredPosition;
                 string text = $"{commands[i].Text?.text} {at.x:0},{at.y:0}";
                 said.Add(choice.Popup.selectCursor.Index == i ? $"[{text}]" : text);
             }
-            return "; window: " + string.Join(" | ", said);
+            return $"; window: {string.Join(" | ", said)} (row {(choice.Row == null ? "none" : $"{choice.Gap}")})";
         }
     }
 }
