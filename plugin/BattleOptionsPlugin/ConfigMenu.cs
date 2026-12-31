@@ -53,6 +53,8 @@ namespace BattleOptions
         internal const int TagInType = 7137;
         // the Extra Options page's submenus (Groups): a row that opens one, GroupType + its Group
         internal const int GroupType = 7180;
+        internal const int DamageCapType = 7160, HealingCapType = 7161, MaxHpCapType = 7162, MaxMpCapType = 7163;
+        internal const int LevelUpRecoveryType = 7164, SplitExpType = 7165, SplitPointsType = 7166, FallenEarnType = 7167, BenchEarnsType = 7168;
         internal const int MissablesType = 7133;
         internal const int NewGamePlusType = 7134;
         // Window Color (WindowColor.cs): Default/Custom, then the custom colour's red, green and blue, 0-31
@@ -98,7 +100,7 @@ namespace BattleOptions
 
         // The Extra Options page's submenus: where in the game a row's setting shows. Everything that scales the game
         // by a factor is in Multipliers, which has submenus of its own.
-        enum Group { Battle, EnemyInfo, Exploration, Graphics, Menus, Multipliers, PartyRates, EnemyRates, RewardRates, PaceRates, SmartAuto, SmartRules }
+        enum Group { Battle, EnemyInfo, Exploration, Graphics, Menus, Multipliers, PartyRates, EnemyRates, RewardRates, PaceRates, Limits, Growth, SmartAuto, SmartRules }
 
         // in menu order; In: the submenu it is inside (null: on the Extra Options page itself)
         static readonly (Group Group, Group? In, string Key, string Name)[] Groups =
@@ -111,6 +113,8 @@ namespace BattleOptions
             (Group.EnemyRates, Group.Multipliers, "EnemyMultipliers", Words.EnemyRatesGroupName),
             (Group.RewardRates, Group.Multipliers, "RewardMultipliers", Words.RewardRatesGroupName),
             (Group.PaceRates, Group.Multipliers, "PaceMultipliers", Words.PaceRatesGroupName),
+            (Group.Limits, null, "Limits", Words.LimitsGroupName),
+            (Group.Growth, null, "Growth", Words.GrowthGroupName),
             (Group.EnemyInfo, null, "EnemyInfo", Words.EnemyGroupName),
             (Group.Exploration, null, "Exploration", Words.ExplorationGroupName),
             (Group.Graphics, null, "Graphics", Words.GraphicsGroupName),
@@ -131,6 +135,17 @@ namespace BattleOptions
             (Group.PaceRates, BattleSpeedType, () => null, Words.BattleSpeedName, Words.BattleSpeedHelp, () => PrKit.AutoBattleSpeed.Hooked),
             (Group.PaceRates, AutoSpeedType, () => null, Words.AutoSpeedName, Words.AutoSpeedHelp, () => PrKit.AutoBattleSpeed.Hooked),
             (Group.PaceRates, EncounterFrequencyType, () => null, Words.EncounterFrequencyName, Words.EncounterFrequencyHelp, () => RandomEncounterFrequency.Available),
+
+            (Group.Limits, DamageCapType, () => Settings.DamageCap, Words.DamageCapName, Words.DamageCapHelp, () => Limits.HitsOffered),
+            (Group.Limits, HealingCapType, () => Settings.HealingCap, Words.HealingCapName, Words.HealingCapHelp, () => Limits.HitsOffered),
+            (Group.Limits, MaxHpCapType, () => Settings.MaxHpCap, Words.MaxHpCapName, Words.MaxHpCapHelp, () => true),
+            (Group.Limits, MaxMpCapType, () => Settings.MaxMpCap, Words.MaxMpCapName, Words.MaxMpCapHelp, () => Limits.HasMp),
+
+            (Group.Growth, LevelUpRecoveryType, () => null, Words.LevelUpRecoveryName, Words.LevelUpRecoveryHelp, () => BattleRewards.Offered),
+            (Group.Growth, SplitExpType, () => Settings.SplitExp, Words.SplitExpName, Words.SplitExpHelp, () => BattleRewards.Offered && BattleRewards.HasExp),
+            (Group.Growth, SplitPointsType, () => Settings.SplitPoints, Words.SplitPointsName, Words.SplitPointsHelp, () => BattleRewards.Offered && BattleRewards.HasPoints),
+            (Group.Growth, FallenEarnType, () => Settings.FallenEarn, Words.FallenEarnName, Words.FallenEarnHelp, () => BattleRewards.Offered),
+            (Group.Growth, BenchEarnsType, () => Settings.BenchEarns, Words.BenchEarnsName, Words.BenchEarnsHelp, () => BattleRewards.Offered && BattleRewards.HasBench),
 
             (Group.EnemyInfo, EnemyHpType, () => Settings.EnemyHp, Words.EnemyHpName, Words.EnemyHpHelp, () => true),
             (Group.EnemyInfo, EnemyMpType, () => Settings.EnemyMp, Words.EnemyMpName, Words.EnemyMpHelp, () => true),
@@ -186,6 +201,7 @@ namespace BattleOptions
             BattleSpeedType => Settings.BattleSpeed.Definition.Key,
             EncounterFrequencyType => Settings.EncounterFrequency.Definition.Key,
             TypewriterType => Settings.TypewriterSpeed.Definition.Key,
+            LevelUpRecoveryType => Settings.LevelUpRecovery.Definition.Key,
             WindowColorType => Settings.WindowColor.Definition.Key,
             WindowRedType or WindowGreenType or WindowBlueType => Channel(type).Definition.Key,
             _ => SmartAuto.Rule(type)?.Key ?? Multipliers.Row(type)?.Entry.Definition.Key ?? OurRows[OurRow(type)].Entry().Definition.Key,
@@ -750,6 +766,15 @@ namespace BattleOptions
                     __0.targetIndex = Words.TypewriterIndex(Settings.TypewriterSpeed.Value);
                     __0.SetArrowChangeText(names[__0.targetIndex]);
                 }
+                else if (t == LevelUpRecoveryType)
+                {
+                    var names = __0.NameList;
+                    if (names == null) return;
+                    names.Clear();
+                    foreach (string name in Words.LevelUpRecoveryChoices) names.Add(name);
+                    __0.targetIndex = Settings.LevelUpRecovery.Value;
+                    __0.SetArrowChangeText(names[__0.targetIndex]);
+                }
                 else if (t == WindowColorType)
                 {
                     var names = __0.NameList;
@@ -943,6 +968,11 @@ namespace BattleOptions
                     int index = __0.targetIndex;
                     if (index >= 0 && index < Words.TypewriterChoices.Length)
                         Settings.Set<int>(Settings.TypewriterSpeed, index);   // not Set(int): that one clamps to 0-1
+                }
+                else if (t == LevelUpRecoveryType)
+                {
+                    int index = __0.targetIndex;
+                    if ((uint)index < Words.LevelUpRecoveryChoices.Length) Settings.Set<int>(Settings.LevelUpRecovery, index);
                 }
                 else if (t == WindowColorType) Settings.Set(Settings.WindowColor, __0.targetIndex == 1);
                 else if (IsWindowRow(t))

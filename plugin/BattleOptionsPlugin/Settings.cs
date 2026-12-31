@@ -33,6 +33,9 @@ namespace BattleOptions
         internal static ConfigEntry<bool> AlwaysWalk;
         internal static ConfigEntry<bool> SmartAuto;
         internal static ConfigEntry<bool> Missables, NewGamePlus;
+        internal static ConfigEntry<bool> DamageCap, HealingCap, MaxHpCap, MaxMpCap;                 // Limits
+        internal static ConfigEntry<bool> SplitExp, SplitPoints, FallenEarn, BenchEarns;             // BattleRewards
+        internal static ConfigEntry<int> LevelUpRecovery;
         internal static ConfigEntry<float> CrtScanlines, CrtMask, CrtSharpness, CrtBrightness, CrtLines;
         internal static ConfigEntry<int> CrtMenuPixels;
         // 3: a background pack on the remaster's layout (SnesArt.PackOffered). Not 2: a saved 2 (the former Cropped
@@ -128,6 +131,7 @@ namespace BattleOptions
             Flashes = cfg.Bind("Settings", "ReduceFlashes", PrKit.FlashLimiter.Level.Off,
                 "Reduce Flashes (photosensitivity): Off; Worst = the bright full-screen battle flashes and bright white event flashes; " +
                 "Most = every battle background flash, the critical-hit flash and every event screen flash. Effects keep their timing. Config menu: Reduce Flashes.");
+            BindLimits(cfg);
             AutoSpeed = cfg.Bind("Settings", "AutoBattleSpeed", PrKit.AutoBattleSpeed.GameMultiplier,
                 "How fast a battle runs while auto-battle is on, as a multiple of normal speed: 1, 1.5 (the game's own), 2 or 4. " +
                 "Config menu: Auto-Battle Speed.");
@@ -156,6 +160,35 @@ namespace BattleOptions
             // Snes (Jersey 15) and Gba (Tiny5) are no longer offered: back to the game's own font
             if (RetroMenuFonts.ChoiceOf(RetroMenuFont.Value) < 0 && RetroMenuFont.Value != MenuFont.Current)
                 RetroMenuFont.Value = MenuFont.Current;
+        }
+
+        // Limits (Limits.cs) and EXP and Level Ups (BattleRewards.cs): every default is what the game does by itself
+        static void BindLimits(ConfigFile cfg)
+        {
+            DamageCap = cfg.Bind("Limits", "DamageCap", true,
+                "true: one hit does at most the game's own limit (9,999). false: up to 999,999, for the party and the enemies. Config menu: Damage Cap.");
+            HealingCap = cfg.Bind("Limits", "HealingCap", true,
+                "true: one heal restores at most the game's own limit (9,999). false: up to 999,999. Config menu: Healing Cap.");
+            MaxHpCap = cfg.Bind("Limits", "MaxHpCap", true,
+                "true: max HP stops at the game's own limit (9,999; 999 in FF I). false: it can reach 99,999. Config menu: Max HP Cap.");
+            if (Limits.HasMp)
+                MaxMpCap = cfg.Bind("Limits", "MaxMpCap", true,
+                    "true: max MP stops at the game's own limit (999). false: it can reach 9,999. Config menu: Max MP Cap.");
+            LevelUpRecovery = cfg.Bind("Growth", "LevelUpRecovery", RewardRules.KeepAmount, new ConfigDescription(
+                "What a level-up (in FF II: a raised maximum) does to current HP and MP: 0 nothing (the games' own), 1 refills them, " +
+                "2 keeps the same percentage of the maximum. Config menu: " + Words.LevelUpRecoveryName + ".",
+                new AcceptableValueRange<int>(RewardRules.KeepAmount, RewardRules.KeepShare)));
+            if (BattleRewards.HasExp)
+                SplitExp = cfg.Bind("Growth", "SplitExp", true,
+                    "true: a battle's EXP is divided among the characters who earn it. false: each of them gets all of it. Config menu: Split EXP.");
+            if (BattleRewards.HasPoints)
+                SplitPoints = cfg.Bind("Growth", "SplitAbilityPoints", false,
+                    "false: each character who earns them gets all of a battle's ability points. true: they are divided. Config menu: " + Words.SplitPointsName + ".");
+            FallenEarn = cfg.Bind("Growth", "FallenEarn", false,
+                "true: characters who end a battle KO'd or petrified are rewarded like the others. Config menu: " + Words.FallenEarnName + ".");
+            if (BattleRewards.HasBench)
+                BenchEarns = cfg.Bind("Growth", "BenchEarns", false,
+                    "true: recruited characters outside the party earn EXP and Magic AP from every battle too. Config menu: Benched Allies Earn.");
         }
 
         // Display (PixelCrt.cs): one Config menu row, Modern / Pixel Perfect / CRT; the rest is tuned in the file.
@@ -346,10 +379,38 @@ namespace BattleOptions
         internal const string WindowChannelHelp = "Mix the custom window colour, 0 to 31 as in the SNES games. Changing it turns Window Color to Custom.";
         internal static readonly string[] WindowColorChoices = { "Default", "Custom" };
         internal const string ExtraOptionsName = "Extra Options";
-        internal const string ExtraOptionsHelp = "Open the Extra Options mod's settings for battles, multipliers, enemy info, exploration, graphics, menus and text.";
+        internal const string ExtraOptionsHelp = "Open the Extra Options mod's settings for battles, multipliers, limits, growth, enemy info, exploration, graphics, menus and text.";
         // the page's submenus; each one's help line is the names of its rows (ConfigMenu.GroupHelp)
         internal const string BattleGroupName = "Battle", EnemyGroupName = "Enemy Info", ExplorationGroupName = "Exploration",
             GraphicsGroupName = "Graphics", MenusGroupName = "Menus and Text";
+        internal const string LimitsGroupName = "Limits";
+        internal static string GrowthGroupName => BattleRewards.HasExp ? "EXP and Level Ups" : "Growth";
+        internal const string DamageCapName = "Damage Cap", HealingCapName = "Healing Cap", MaxHpCapName = "Max HP Cap", MaxMpCapName = "Max MP Cap";
+        internal static string DamageCapHelp => "On: " + (Game.Current == PrGame.FF1 ? "an attack does at most 9,999 damage and a spell 99,999." : "one hit does at most 9,999 damage.") +
+            " Off: up to 999,999, for the party and the enemies.";
+        internal static string HealingCapHelp => $"On: one heal restores at most {(Game.Current == PrGame.FF1 ? "99,999" : "9,999")}. Off: up to 999,999.";
+        internal static string MaxHpCapHelp => $"On: a character's max HP stops at {(Game.Current == PrGame.FF1 ? "999" : "9,999")}. Off: it can reach 99,999.";
+        internal const string MaxMpCapHelp = "On: a character's max MP stops at 999. Off: it can reach 9,999.";
+        internal static string LevelUpRecoveryName => BattleRewards.HasExp ? "Level-Up Recovery" : "Growth Recovery";
+        internal static string LevelUpRecoveryHelp => (BattleRewards.HasExp ? "When a battle raises a character's level: " : "When a battle raises a character's max HP or MP: ") +
+            "None leaves current HP and MP as they are, Full refills them, Percentage keeps them as full as they were.";
+        internal static readonly string[] LevelUpRecoveryChoices = { "None", "Full", "Percentage" };
+        internal const string SplitExpName = "Split EXP";
+        internal const string SplitExpHelp = "On: a battle's EXP is divided among the characters who earn it. Off: each of them gets all of it.";
+        static string PointsName => Game.Current == PrGame.FF5 ? "ABP" : "Magic AP";
+        internal static string SplitPointsName => "Split " + PointsName;
+        internal static string SplitPointsHelp => $"Off: each character who earns {PointsName} gets all of a battle's {PointsName}. On: it is divided among them.";
+        internal static string FallenEarnName => BattleRewards.HasExp ? "KO'd Allies Earn" : "KO'd Allies Grow";
+        internal static string FallenEarnHelp => "Characters who end a battle KO'd or petrified also get " +
+            (Game.Current switch
+            {
+                PrGame.FF2 => "the weapon skills, magic and stats they grew in it.",
+                PrGame.FF3 => "EXP and job levels.",
+                PrGame.FF5 or PrGame.FF6 => $"EXP and {PointsName}.",
+                _ => "EXP.",
+            });
+        internal const string BenchEarnsName = "Benched Allies Earn";
+        internal const string BenchEarnsHelp = "Recruited characters outside the party also get EXP and Magic AP from every battle.";
         internal const string MultipliersGroupName = "Multipliers", PartyRatesGroupName = "Party", EnemyRatesGroupName = "Enemies",
             RewardRatesGroupName = "Rewards", PaceRatesGroupName = "Speed and Encounters",
             MultipliersGroupHelp = "Party and enemy stats, battle rewards, battle speed and random encounters.";

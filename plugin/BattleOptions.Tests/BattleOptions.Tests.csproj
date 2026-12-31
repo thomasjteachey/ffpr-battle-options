@@ -12,6 +12,7 @@
   <ItemGroup>
     <Compile Include="..\BattleOptionsPlugin\BattleInputTiming.cs" Link="BattleInputTiming.cs" />
     <Compile Include="..\BattleOptionsPlugin\MultiplierRules.cs" Link="MultiplierRules.cs" />
+    <Compile Include="..\BattleOptionsPlugin\LimitRules.cs" Link="LimitRules.cs" />
     <Compile Include="..\BattleOptionsPlugin\SmartAutoRules.cs" Link="SmartAutoRules.cs" />
     <Compile Include="..\PrKit\ArtClaims.cs" Link="ArtClaims.cs" />
     <Compile Include="..\BattleOptionsPlugin\ModTiles.cs" Link="ModTiles.cs" />
@@ -19,6 +20,7 @@
     <Compile Include="..\BattleOptionsPlugin\SeedGuide.cs" Link="SeedGuide.cs" />
     <Compile Include="..\PrKit\Events\PortChecks.cs" Link="PortChecks.cs" />
     <EmbeddedResource Include="..\..\guides\seeds.json" LogicalName="BattleOptions.SeedGuides.json" />
+    <EmbeddedResource Include="..\..\limits\mods.json" LogicalName="BattleOptions.Limits.mods.json" />
     <EmbeddedResource Include="..\..\missables\mods.json" LogicalName="StoryTags" />
     <EmbeddedResource Include="..\BattleOptionsPlugin\Missables\*.json" LogicalName="Guide.%(Filename)" />
   </ItemGroup>

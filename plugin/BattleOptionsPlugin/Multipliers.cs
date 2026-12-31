@@ -42,6 +42,8 @@ namespace BattleOptions
             : new("Magic AP Gain", "Scale the Magic AP earned in battle for learning spells from magicite.", true);
         static readonly Rate gil = new("Gil Gain", "Scale the gil earned in battle. Treasure and sales stay the same.", true);
 
+        internal static bool RaisesParty => partyHp.Percent > 100 || partyMp.Percent > 100;
+
         internal const int FirstType = 7140;
         // one array for each submenu of the Multipliers page
         internal static readonly Rate[] Party = [partyHp, partyMp, partyDamage, partySpeed],
@@ -133,7 +135,7 @@ namespace BattleOptions
                 if (rate == null || !rate.Available || rate.Percent == 100) return;
                 int value = __result.GetValue(false);
                 if (value <= 0) return;
-                __result.SetValue(Math.Min(9999, MultiplierRules.Scale(value, rate.Percent)));
+                __result.SetValue(Math.Min(Limits.MostDamage, MultiplierRules.Scale(value, rate.Percent)));
                 if (TestRun.Running) Report(rate, value, __result.GetValue(false));
             }
             catch (Exception e) { Hooks.WarnOnce("multipliers.damage", e); }
@@ -153,7 +155,7 @@ namespace BattleOptions
         // separated learning and display from Morph before our late prefix runs.
         // Update that battle's existing plan so its learning hook and BNW's result
         // callback see the same points. Never write to the seed's Morph input.
-        static bool ScaleMagicPlan(BattleSkillUpInformation skill)
+        internal static bool ChangeMagicPlan(BattleSkillUpInformation skill, Func<int, int> change)
         {
             var builder = AccessTools.Method(typeof(BattleResultProvider), "Genelate");
             var patches = Harmony.GetPatchInfo(builder);
@@ -169,7 +171,7 @@ namespace BattleOptions
                     active.Pointer != skill.Pointer ||
                     AccessTools.PropertyGetter(type, "MagicPointPlan")?.Invoke(context, null) is not ValueTuple<int, int, int> plan)
                     continue;
-                var scaled = MultiplierRules.ScaleMagicPlan(plan, points.Percent);
+                var scaled = MultiplierRules.ChangeMagicPlan(plan, change);
                 AccessTools.Method(type, "SetMagicPoints").Invoke(context,
                     new object[] { scaled.Morph, scaled.Learning, scaled.Display });
                 if (TestRun.Running)
@@ -197,7 +199,7 @@ namespace BattleOptions
 #if FF6_BUILD
                     try
                     {
-                        if (ScaleMagicPlan(__4))
+                        if (ChangeMagicPlan(__4, value => MultiplierRules.Scale(value, points.Percent)))
                         {
                             if (TestRun.Running) Kit.Info($"[multipliers] EXP {oldExp}->{__1}, gil {__2}");
                             return;
