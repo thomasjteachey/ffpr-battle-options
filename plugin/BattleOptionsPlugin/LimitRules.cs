@@ -1,4 +1,7 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json;
 
 namespace BattleOptions
 {
@@ -12,6 +15,20 @@ namespace BattleOptions
         internal static int Within(int value, int most) => value > most ? most : value < -most ? -most : value;
 
         internal static int Digits(int value) => Math.Abs((long)value).ToString().Length;
+
+        // Mods whose own battle rules work out the damage, by the tags their saves carry (limits/mods.json): they hold it to
+        // a limit of their own.
+        static HashSet<string> ownDamage;
+        internal static bool OwnDamage(List<string> tags)
+        {
+            if (tags == null || tags.Count == 0) return false;
+            if (ownDamage == null)
+            {
+                using var stream = typeof(LimitRules).Assembly.GetManifestResourceStream("BattleOptions.Limits.mods.json");
+                ownDamage = JsonSerializer.Deserialize<Dictionary<string, HashSet<string>>>(stream)["OwnDamage"];
+            }
+            return tags.Any(ownDamage.Contains);
+        }
     }
 
     static class RewardRules

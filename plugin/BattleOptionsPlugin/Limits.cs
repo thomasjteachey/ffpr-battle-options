@@ -59,17 +59,7 @@ namespace BattleOptions
 
         internal static bool HasMp => Game.Current is not (PrGame.FF1 or PrGame.FF3);   // spell charges by level there
 
-        // a mod whose own battle rules work out the damage holds it to its own limit
-        static readonly HashSet<string> OwnDamage = new() { "BraveNewWorld", "TEdition", "FF4Ultima", "CareerDay" };
-        static bool ModDamage
-        {
-            get
-            {
-                foreach (var tag in GameFeatures.SaveTags ?? new List<string>()) if (OwnDamage.Contains(tag)) return true;
-                return false;
-            }
-        }
-        internal static bool HitsOffered => resultHook && literals && !ModDamage;
+        internal static bool HitsOffered => resultHook && literals && !LimitRules.OwnDamage(GameFeatures.SaveTags);
 
         internal static bool DamageOff => Settings.DamageCap?.Value == false && HitsOffered;
         internal static bool HealingOff => Settings.HealingCap?.Value == false && HitsOffered;

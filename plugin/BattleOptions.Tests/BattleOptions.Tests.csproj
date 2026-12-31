@@ -20,6 +20,7 @@
     <Compile Include="..\BattleOptionsPlugin\SeedGuide.cs" Link="SeedGuide.cs" />
     <Compile Include="..\PrKit\Events\PortChecks.cs" Link="PortChecks.cs" />
     <EmbeddedResource Include="..\..\guides\seeds.json" LogicalName="BattleOptions.SeedGuides.json" />
+    <EmbeddedResource Include="..\..\limits\mods.json" LogicalName="BattleOptions.Limits.mods.json" />
     <EmbeddedResource Include="..\..\missables\mods.json" LogicalName="StoryTags" />
     <EmbeddedResource Include="..\BattleOptionsPlugin\Missables\*.json" LogicalName="Guide.%(Filename)" />
   </ItemGroup>
