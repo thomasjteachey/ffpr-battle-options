@@ -28,7 +28,7 @@ namespace BattleOptions
         }
 
         // a field's own size and wrapping, and what it was last fitted for (the battle writes its numbers every frame)
-        sealed class Own { internal int Id, Size, FittedSize; internal bool Shrunk; internal HorizontalWrapMode Wrap; internal string Shown; internal float Room; }
+        sealed class Own { internal int Id, Font, Size, FittedSize; internal bool Shrunk; internal HorizontalWrapMode Wrap; internal string Shown; internal float Room; }
 
         sealed class Copy { internal Transform Digit, Before, BeforeThat; }
         static readonly List<Copy> copies = new();   // of the damage numbers on the screen
@@ -85,10 +85,26 @@ namespace BattleOptions
             }
         }
 
+        // Before another font goes on a field, or comes off (RetroMenuFonts): the field's own size and wrapping, which that font
+        // starts from. The number is fitted again in the new font, in the same frame.
+        internal static void Release(Text text)
+        {
+            if (fitted.Count == 0 || !fitted.Remove(text.Pointer, out var own) || own.Id != text.GetInstanceID()) return;
+            if (own.Shrunk)
+            {
+                if (text.fontSize == own.FittedSize) text.fontSize = own.Size;
+                text.horizontalOverflow = own.Wrap;
+            }
+            waiting[text.Pointer] = text;
+        }
+
+        static int FontOf(Text text) => text.font is { } font ? font.GetInstanceID() : 0;
+
         // the hook on every text only goes in once a cap on HP or MP is off
         static bool Watch()
         {
             if (!Hooks.Patch(harmony, AccessTools.PropertySetter(typeof(Text), "text"), typeof(NumberRoom), postfix: nameof(Text_Postfix))) return false;
+            Hooks.Patch(harmony, AccessTools.PropertySetter(typeof(Text), "font"), typeof(NumberRoom), postfix: nameof(Font_Postfix));
             beforeDrawing = (Action)FitWaiting;
             Canvas.add_willRenderCanvases(beforeDrawing);
             return true;
@@ -118,6 +134,16 @@ namespace BattleOptions
             catch (Exception e) { Hooks.WarnOnce("limits.text", e); }
         }
 
+        // (the game's own font choice in its Config)
+        public static void Font_Postfix(Text __instance)
+        {
+            try
+            {
+                if (fitted.Count > 0 && fitted.ContainsKey(__instance.Pointer)) waiting[__instance.Pointer] = __instance;
+            }
+            catch (Exception e) { Hooks.WarnOnce("limits.font", e); }
+        }
+
         // Every frame, once Unity has laid the windows out and before it draws them: a field has its size by then, and the
         // first picture of a window already shows the number as it stays.
         static void FitWaiting()
@@ -144,7 +170,7 @@ namespace BattleOptions
             int id = text.GetInstanceID();
             if (!fitted.TryGetValue(at, out var own) || own.Id != id)   // (a new field can stand where a destroyed one did)
                 fitted[at] = own = new Own { Id = id, Size = text.fontSize, Wrap = text.horizontalOverflow };
-            else if (own.Shown == shown && own.Room == room && own.FittedSize == text.fontSize) return;
+            else if (own.Shown == shown && own.Room == room && own.FittedSize == text.fontSize && own.Font == FontOf(text)) return;
             else
             {
                 if (text.fontSize == own.FittedSize) text.fontSize = own.Size;
@@ -157,16 +183,51 @@ namespace BattleOptions
             if (Run(shown) >= Least && need > room + 0.5f && own.Wrap == HorizontalWrapMode.Wrap && !text.resizeTextForBestFit)
             {
                 text.horizontalOverflow = HorizontalWrapMode.Overflow;
-                text.fontSize = Math.Max(own.Size / 2, (int)(own.Size * room / need));
+                int least = own.Size / 2, size = Math.Max(least, (int)(own.Size * room / need));
+                text.fontSize = size;
+                // (letters are drawn in whole pixels, so a smaller size isn't always narrower by as much)
+                while (size > least && text.preferredWidth > room + 0.5f) text.fontSize = --size;
                 own.Shrunk = true;
                 shrunk++;
                 last = $"{text.name} \"{shown}\" {need:0} in {room:0}: size {own.Size} -> {text.fontSize}";
             }
-            (own.Shown, own.Room, own.FittedSize) = (shown, room, text.fontSize);
+            (own.Shown, own.Room, own.FittedSize, own.Font) = (shown, room, text.fontSize, FontOf(text));
             text.Rebuild(CanvasUpdate.PreRender);   // its letters in this frame's picture, not the next one's
         }
 
         internal static void CountAgain() => grown = 0;   // (tests: before the next number)
+
+        // (tests) every number on the screen of so many digits: its field, its drawn width and the font and size it is drawn in
+        internal static string Fields(int least)
+        {
+            var rows = new List<string>();
+            int seen = 0, over = 0;
+            foreach (var text in UnityEngine.Object.FindObjectsOfType<Text>())
+            {
+                if (text == null || !text.isActiveAndEnabled || Run(text.text) < least) continue;
+                seen++;
+                float room = text.rectTransform.rect.width, left = float.MaxValue, right = float.MinValue;
+                var letters = text.cachedTextGenerator;
+                var corners = letters.GetVerticesArray();
+                // (Unity leaves the letters that don't fit out, or puts them on a second line; its own fit is right to a pixel)
+                int drawn = 0;
+                for (int i = 0; i + 3 < corners.Length; i += 4)
+                    if (corners[i + 1].position.x > corners[i].position.x)
+                    {
+                        drawn++;
+                        left = Math.Min(left, corners[i].position.x);
+                        right = Math.Max(right, corners[i + 1].position.x);
+                    }
+                float width = drawn == 0 ? 0 : (right - left) / text.pixelsPerUnit;
+                int digits = 0;
+                foreach (char c in text.text) if (c is not (' ' or '\n')) digits++;
+                bool bad = width > room + 1.1f / text.pixelsPerUnit || drawn < digits || letters.lineCount > 1;
+                if (bad) over++;
+                rows.Add($"{(bad ? "OUT OF ROOM " : "")}{text.transform.parent?.name}/{text.name} \"{text.text}\" {width:0.#} in {room:0.#}, {drawn} of {digits} letters, {letters.lineCount} line(s), " +
+                         $"{text.font?.name} {(text.resizeTextForBestFit ? $"{text.resizeTextMinSize}-{text.resizeTextMaxSize}: {letters.fontSizeUsedForBestFit}" : text.fontSize.ToString())}, {text.horizontalOverflow}");
+            }
+            return $"{seen} numbers of {least} digits or more, {over} out of room: {string.Join("; ", rows)}";
+        }
 
         internal static string Describe() => $"numbers: {grown} grown, {shrunk} written smaller, last {last}";
     }
