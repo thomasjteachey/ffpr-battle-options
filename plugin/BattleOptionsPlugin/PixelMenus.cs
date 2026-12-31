@@ -278,6 +278,35 @@ namespace BattleOptions
 
         // ---- text
 
+        // The font size (in the label's units) at which a pixel of the chosen face is a whole number of cells: the nearest to
+        // `size`, or the next one below it. 0: the filter is off, the face has no pixels, or there is none below.
+        // By the canvas and not the label itself, so a window that is still opening gets the size it ends up with.
+        static float canvasScale;
+        internal static int WholeSize(Text text, int size, bool below)
+        {
+            ReadGrid();
+            int em = PixelsAnEm(RetroMenuFonts.Choice);
+            if (cell == 0 || em == 0 || text == null || size <= 0) return 0;
+            var canvas = text.canvas;
+            if (canvas != null)
+            {
+                canvas = canvas.rootCanvas;
+                float scale = Math.Abs(canvas.transform.lossyScale.y);
+                var camera = canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : canvas.worldCamera;
+                if (camera != null)
+                {
+                    var t = canvas.transform;
+                    scale = Math.Abs(camera.WorldToViewportPoint(t.TransformPoint(new Vector3(0, 1000, 0))).y -
+                                     camera.WorldToViewportPoint(t.TransformPoint(Vector3.zero)).y) * Screen.height / 1000f;
+                }
+                if (scale > 1e-3f) canvasScale = scale;
+            }
+            if (canvasScale <= 0) return 0;
+            float cells = size * canvasScale / em / cell;
+            int whole = below ? Mathf.FloorToInt(cells + .02f) : Math.Max(1, Mathf.RoundToInt(cells));
+            return whole <= 0 ? 0 : Mathf.CeilToInt(whole * cell * em / canvasScale - .02f);
+        }
+
         public static void Text_Postfix(Text __instance, VertexHelper toFill)
         {
             if (cell == 0 && !PixelCrt.MenuCells(out _, out _, out _)) { Watch(__instance); return; }
@@ -329,7 +358,7 @@ namespace BattleOptions
                 finally { __instance.m_DisableFontTextureRebuiltCallback = was; }
                 if (!done) { Note(__instance, place, "not laid out"); return; }
                 bool larger = cells * cell > pixel + .01f;
-                if (made.lineCount != lines || larger && made.rectExtents.width > 0 && lines <= 1 && Wide(made) > Math.Max(room.x * ppu, Wide(game)) + 1f)
+                if (made.lineCount != lines || larger && made.rectExtents.width > 0 && Wide(made) > Math.Max(room.x * ppu, Wide(game)) + 1f)
                 {
                     Note(__instance, place, $"no room at {pixel:0.##} -> {cells * cell}");
                     return;
@@ -438,12 +467,20 @@ namespace BattleOptions
             return edges[font.Pointer] = edge;
         }
 
+        // the widest line's width
         static float Wide(TextGenerator made)
         {
             var letters = made.GetCharactersArray();
+            var lines = made.GetLinesArray();
             if (letters == null || letters.Length == 0) return 0;
-            var last = letters[letters.Length - 1];
-            return last.cursorPos.x + last.charWidth - letters[0].cursorPos.x;
+            float wide = 0;
+            for (int i = 0, n = Math.Max(1, lines?.Length ?? 0); i < n; i++)
+            {
+                int first = i == 0 ? 0 : lines[i].startCharIdx, last = (i + 1 < n ? lines[i + 1].startCharIdx : letters.Length) - 1;
+                if (first >= letters.Length || last < first) continue;
+                wide = Math.Max(wide, letters[last].cursorPos.x + letters[last].charWidth - letters[first].cursorPos.x);
+            }
+            return wide;
         }
 
         // the kit's icons inside a line stand on the game's own layout of it (TextIcons)
