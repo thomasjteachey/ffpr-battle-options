@@ -166,7 +166,7 @@ With a split on, everyone who earns counts: a benched or KO'd character who earn
 | **NES Party Sprites** | Off / On | FF I, II and III: the original NES party in battle and on the map, the townspeople and vehicles, and FF II's faces. Bundled art ([see below](#nes-graphics-for-ff-i-ii-and-iii)). |
 | **NES Enemy Sprites** | Off / On | FF I, II and III: the original NES monsters in battle and in the bestiary, on black as the NES showed them. Bundled art. |
 | **NES Tiles** | Off / On | FF I, II and III: the original NES tiles on the world maps and on the rooms that are the NES rooms cell for cell. Bundled art, no ROM needed. |
-| **NES Battle Backgrounds** | Off / On | FF I, II and III: the original NES battle backgrounds, a strip of scenery over black, for every background of the game ([see below](#nes-graphics-for-ff-i-ii-and-iii)). Everyone stands where the remaster puts them. Bundled art, no ROM needed (0.5.117). |
+| **NES Battle Backgrounds** | Off / On | FF I, II and III: the original NES battle backgrounds, a strip of scenery over black, for every background of the game ([see below](#nes-graphics-for-ff-i-ii-and-iii)). Everyone stands where the remaster puts them. Bundled art, no ROM needed (0.5.118). |
 | **Display** | Modern / Pixel Perfect / CRT | Called CRT Filter (Off / On) before 0.5.0. Pixel Perfect: every pixel of the field, world map and battle the same size on screen. CRT: the same with scanlines and an aperture-grille mask. While it is offered, the game's own Graphic Display row (Standard / Classic) is left out of Config (0.5.0). Every game, FF I to FF VI, since 0.5.1 (FF VI only before). In FF I to FF V the world map is drawn like the field and shares its grid. FF VI (0.4.60): The world map's characters are drawn at the field's pixel size too, so no row of theirs is doubled (0.4.72). Battles use the field's pixel size (their edges cropped); cursors, gauges and damage numbers stay on their targets. Menus, text and damage numbers share the grid and scanlines. Fine-tuning (the menus' cell size, scanline and mask strength, brightness) is in the [CRT] section of `BepInEx/config/prmod.battleoptions.cfg`. |
 | **Reduce Flashes** | Off / Worst / Most | For light sensitivity. Worst removes the bright full-screen flashes of spells and events; Most removes nearly all screen flashes, critical hits included. |
 
@@ -410,7 +410,7 @@ the four switches is Off until you turn it on, and Off gives the Pixel Remaster'
 - A picture the NES game does not have keeps the Pixel Remaster's: scenes and poses the remaster
   added, shopkeepers of FF I (its shops were menus), a few townspeople whose NES counterpart is not
   known for sure.
-- NES Battle Backgrounds (0.5.117) draws all 16 NES pictures of FF I, 16 of FF II and 24 of FF III. Which one a
+- NES Battle Backgrounds (0.5.118) draws all 16 NES pictures of FF I, 16 of FF II and 24 of FF III. Which one a
   place gets comes from the NES game's own tables: the picture its rooms and terrain fight on there. The strip is
   drawn at the monsters' own pixel size and its pattern goes on to the edges of the wider screen; the rest is
   black, as on the NES. Places that share one background in the remaster but had two on the NES get their own
@@ -420,9 +420,11 @@ the four switches is Off until you turn it on, and Off gives the Pixel Remaster'
   it is the NES room cell for cell: the cells the party can stand on have to be the NES room's, and
   the tiles have to agree with them. A room the remaster laid out anew (most towns of FF II, all of
   FF I's towns and dungeons) keeps the Pixel Remaster's tiles whole: no room is a patchwork.
-- Doors, chests and other tiles an event changes keep the Pixel Remaster's tiles. The castles, towers
-  and towns the remaster stands on a world map as objects are hidden while the option is on: the NES
-  world's own tiles draw them. NES water is drawn still, and the party is drawn over every tile
+- Doors, chests and secret passages show the NES picture closed and open, and a hidden passage looks like the
+  wall the NES drew there. Where the remaster's event changes a tile the NES leaves alone, that cell keeps
+  its NES picture. The castles, towers and towns the remaster stands on a world map
+  as objects are hidden while the option is on: the NES world's own tiles draw them. So is the haze the
+  remaster slides over its caves. NES water is drawn still, and the party is drawn over every tile
   (the NES hid its legs in tall grass and forest).
 - The earlier converter for third-party packs (`tools/bo_import_nes.py`) is no longer shipped in the
   zips. A pack in the same folder still loads: its `art.json` names sprites by game asset address
