@@ -19,13 +19,13 @@ namespace BattleOptions
             (int Morph, int Learning, int Display) plan, Func<int, int> change) =>
             (plan.Morph, change(plan.Learning), change(plan.Display));
 
-        // A smaller battle pool loses precision. Keep the original count for an unchanged pool,
-        // especially at 1 HP, so entering and leaving battles can't heal the party by rounding.
+        // A smaller pool loses precision. Keep the original count for an unchanged pool,
+        // especially at 1 HP, so going to another scale and back can't heal the party by rounding.
         internal readonly struct Pool(int current, int maximum, int percent)
         {
-            internal readonly int Max = Scale(maximum, percent);
-            internal int Start => Convert(current, maximum, Max);
-            internal int After(int remaining) => remaining == Start ? current : Convert(remaining, Max, maximum);
+            internal readonly int Max = Scale(maximum, percent), Maximum = maximum, Percent = percent;
+            internal int Start => Convert(current, Maximum, Max);
+            internal int After(int remaining) => remaining == Start ? current : Convert(remaining, Max, Maximum);
 
             static int Convert(int value, int from, int to)
             {

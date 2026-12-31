@@ -28,12 +28,12 @@ namespace BattleOptions
             }
         }
 
-        static readonly Rate partyHp = new("Party Max HP", "Scale the party's maximum and remaining HP in battle. KO'd allies stay down.");
-        static readonly Rate partyMp = new("Party Max MP", "Scale the party's maximum and remaining MP in battle. Spell costs stay the same.");
+        static readonly Rate partyHp = new("Party Max HP", "Scale the party's maximum HP in the whole game: battles, menus and the field. Current HP changes with it.");
+        static readonly Rate partyMp = new("Party Max MP", "Scale the party's maximum MP in the whole game: battles, menus and the field. Spell costs stay the same.");
         static readonly Rate partyDamage = new("Party Damage", "Scale damage dealt by party members. Healing stays the same.");
         static readonly Rate partySpeed = new("Party ATB Speed", "Change how fast the party's ATB gauges fill.");
-        static readonly Rate enemyHp = new("Enemy Max HP", "Scale each enemy's maximum and remaining HP in battle.");
-        static readonly Rate enemyMp = new("Enemy Max MP", "Scale each enemy's maximum and remaining MP in battle. Spell costs stay the same.");
+        static readonly Rate enemyHp = new("Enemy Max HP", "Scale every enemy's HP.");
+        static readonly Rate enemyMp = new("Enemy Max MP", "Scale every enemy's MP. Spell costs stay the same.");
         static readonly Rate enemyDamage = new("Enemy Damage", "Scale damage dealt by enemies. Healing stays the same.");
         static readonly Rate enemySpeed = new("Enemy ATB Speed", "Change how fast enemy ATB gauges fill.");
         static readonly Rate exp = new("EXP Gain", "Scale the EXP earned in battle before it is shared among party members.", true);
@@ -65,7 +65,8 @@ namespace BattleOptions
 
         public override void Apply(Harmony h)
         {
-            ApplyPools(h);
+            ApplyParty(h);
+            ApplyEnemies(h);
             if (GameFeatures.HasAtb)
             {
                 var progress = Game.Current == PrGame.FF6 ? typeof(BattleProgressATBFF6) : typeof(BattleProgressATBFF0);
