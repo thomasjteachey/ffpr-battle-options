@@ -37,6 +37,8 @@ namespace BattleOptions
 
         public override void Apply(Harmony h)
         {
+            BattleLifecycle.Entered += _ => ResetBattle();
+            BattleLifecycle.Exited += _ => ResetBattle();
             BattleTimeHooks.RunWhile(RunDuringEscape);
             var hooks = BattleTimeHooks.Apply(h, Hold, Count, sharedProgress: true, chantPriority: Priority.Normal);
             Kit.Info($"[pause] {hooks.Gauges} ATB gauge calculations hooked, cast countdown {(hooks.Chants ? "hooked" : "NOT hooked")}, " +
@@ -61,6 +63,16 @@ namespace BattleOptions
                 case BattleTimePart.Chant: ChantsHeld++; break;
                 case BattleTimePart.Conditions: ConditionsHeld++; break;
             }
+        }
+
+        // A ready turn or animation in one battle cannot hold time in the
+        // next. Keep the session counters, but start each wait from scratch.
+        static void ResetBattle()
+        {
+            frame = -1;
+            up = held = Ready = Acting = StatusAnimating = false;
+            heldSince = readySince = animatingSince = stagingSince = -1f;
+            stallLogged = readyGaveUp = gaveUp = stagingGaveUp = false;
         }
 
         static int frame = -1;
