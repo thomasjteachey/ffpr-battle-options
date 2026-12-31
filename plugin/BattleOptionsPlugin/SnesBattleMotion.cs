@@ -155,7 +155,8 @@ namespace BattleOptions
     // sprite's shader) is off while an SNES picture shows: that one stands still or moves as on the SNES.
     static class RemasterBackdropMotion
     {
-        static readonly string[] Scrolls = { "_UVScrollX", "_UVScrollY" };
+        // (the sky's and the waterfall's materials also turn their pictures upside down: _UVScrollFlipY)
+        static readonly string[] Scrolls = { "_UVScrollX", "_UVScrollY", "_UVScrollFlipY", "_IsUVScroll" };
         static readonly List<(Material Material, string Name, float Was)> scrolls = new List<(Material, string, float)>();
         static BackgroundAnimController waving;
         static BattleBackgroundController controller;
