@@ -474,8 +474,8 @@ does `python <ffpr-kit>/pr/tools/layer_check.py --repo . --base origin/main`.
   (`Group` in the row table says which): Confirm swaps `commandList` for the submenu rows and again for a
   submenu's own, and Cancel swaps back a level.
 - `Limits.cs`: the limits are rows of the games' master table `game_constant_int` (`MAX_HIT_VALUE`, `MAX_HP`, `MAX_MP`), and
-  9999 is also written into some damage calculators (`PrKit.NativeLiterals`). `NumberRoom.cs` gives a damage number its fifth
-  and sixth digit and writes HP and MP that don't fit their field smaller. With every cap on, nothing is changed.
+  9999 is also written into some damage calculators (`PrKit.NativeLiterals`). The kit's `WideNumbers` gives a damage number its
+  fifth and sixth digit and writes HP and MP that don't fit their field smaller. With every cap on, nothing is changed.
 - `BattleRewards.cs`: the games' result builder (`Genelate`) divides the EXP and levels the characters who end the battle
   standing. The options tell it a total that makes its shares the wanted ones, and level the others the same way after it.
 - `PauseAtb.cs`: time is held while the game's queue of characters waiting for a command

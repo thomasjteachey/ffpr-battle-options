@@ -57,7 +57,7 @@ namespace BattleOptions
             if (!TestRun.Running) return "error: test runs only";
             if (a[0] == "rewards") return Rewards(a);
             if (a.Length >= 5 && a[1] == "cast" && int.TryParse(a[2], out int caster) && int.TryParse(a[3], out int ability)) return Cast(caster, ability, a[4]);
-            if (a.Length >= 2 && a[1] == "fields") return "limits fields: " + NumberRoom.Fields(a.Length > 2 && int.TryParse(a[2], out int least) ? least : 4);
+            if (a.Length >= 2 && a[1] == "fields") return "limits fields: " + WideNumbers.Measure(a.Length > 2 && int.TryParse(a[2], out int least) ? least : 4);
             if (a.Length == 2 && a[1] == "foes") return "limits foes: " + Foes();
             if (a.Length >= 4 && a[1] == "power" && int.TryParse(a[2], out int id) && int.TryParse(a[3], out int power))
             {
@@ -154,7 +154,7 @@ namespace BattleOptions
             var kind = targets.Count > 1 ? (own ? Last.Battle.BattleActData.TargetType.AllMember : Last.Battle.BattleActData.TargetType.AllEnemy)
                 : own ? Last.Battle.BattleActData.TargetType.SingleMember : Last.Battle.BattleActData.TargetType.SingleEnemy;
             var act = new Last.Battle.BattleActData(players[slot], array, magic, spells, Last.Battle.BattleActData.ActType.Interrupt, kind);
-            NumberRoom.CountAgain();
+            Limits.CountNumbersAgain();
             battle.BattleActExection.SetBattleActData(act);
             return $"limits cast: {players[slot].ownedCharacterData?.Name} ability {ability} (command {magic?.Id}) on {at}";
         }

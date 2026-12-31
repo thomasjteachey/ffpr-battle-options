@@ -258,7 +258,6 @@ static class Program
         Is(RewardRules.Shown(266, 400, 266) == 400 && RewardRules.Shown(532, 400, 266) == 800, "the battle's total, boosts included");
         Is(RewardRules.Shown(0, 0, 0) == 0 && RewardRules.Shown(int.MaxValue / 8, int.MaxValue, 1) == int.MaxValue, "nothing, and overflow");
         Is(LimitRules.Within(12000, 9999) == 9999 && LimitRules.Within(-12000, 9999) == -9999 && LimitRules.Within(5, 9999) == 5, "both signs");
-        Is(LimitRules.Digits(9999) == 4 && LimitRules.Digits(-10000) == 5 && LimitRules.Digits(0) == 1 && LimitRules.Digits(int.MinValue) == 10, "digits");
         Is(!LimitRules.OwnDamage(null) && !LimitRules.OwnDamage(new()) && !LimitRules.OwnDamage(new() { "other" }), "the game's own damage");
         using var limits = JsonDocument.Parse(typeof(Program).Assembly.GetManifestResourceStream("BattleOptions.Limits.mods.json"));
         foreach (var mod in limits.RootElement.GetProperty("OwnDamage").EnumerateArray())
