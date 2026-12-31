@@ -67,7 +67,7 @@ namespace BattleOptions
                 TagIn = cfg.Bind("Settings", "TagIn", false,
                     "Wherever the story lets you change the party, a battle command under Defend that trades the character whose turn it is for one who isn't in the party. Config menu: Tag In.");
             SaveActions = cfg.Bind("Settings", "SaveActions", true,
-                "On the Save screen, Copy Save (Left) and Delete Save (Right) for the highlighted file. Config menu: Save File Actions.");
+                "On the Save screen, Copy (Left) and Delete (Right) for the highlighted file. Config menu: Save File Actions.");
             EncounterFrequency = cfg.Bind("Settings", "EncounterFrequency", 1f,
                 "Random encounter pacing: 0, 0.25, 0.5, 1, 2, 4 or 10. Use -1 for a battle on every eligible step.");
             EnemyHp = cfg.Bind("Settings", "EnemyHp", false,
