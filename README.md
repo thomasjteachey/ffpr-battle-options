@@ -166,6 +166,7 @@ With a split on, everyone who earns counts: a benched or KO'd character who earn
 | **NES Party Sprites** | Off / On | FF I, II and III: the original NES party in battle and on the map, the townspeople and vehicles, and FF II's faces. Bundled art ([see below](#nes-graphics-for-ff-i-ii-and-iii)). |
 | **NES Enemy Sprites** | Off / On | FF I, II and III: the original NES monsters in battle and in the bestiary, on black as the NES showed them. Bundled art. |
 | **NES Tiles** | Off / On | FF I, II and III: the original NES tiles on the world maps and on the rooms that are the NES rooms cell for cell. Bundled art, no ROM needed. |
+| **NES Battle Backgrounds** | Off / On | FF I, II and III: the original NES battle backgrounds, a strip of scenery over black, for every background of the game ([see below](#nes-graphics-for-ff-i-ii-and-iii)). Everyone stands where the remaster puts them. Bundled art, no ROM needed (0.5.118). |
 | **Display** | Modern / Pixel Perfect / CRT | Called CRT Filter (Off / On) before 0.5.0. Pixel Perfect: every pixel of the field, world map and battle the same size on screen. CRT: the same with scanlines and an aperture-grille mask. While it is offered, the game's own Graphic Display row (Standard / Classic) is left out of Config (0.5.0). Every game, FF I to FF VI, since 0.5.1 (FF VI only before). In FF I to FF V the world map is drawn like the field and shares its grid. FF VI (0.4.60): The world map's characters are drawn at the field's pixel size too, so no row of theirs is doubled (0.4.72). Battles use the field's pixel size (their edges cropped); cursors, gauges and damage numbers stay on their targets. Menus, text and damage numbers share the grid and scanlines. Fine-tuning (the menus' cell size, scanline and mask strength, brightness) is in the [CRT] section of `BepInEx/config/prmod.battleoptions.cfg`. |
 | **Reduce Flashes** | Off / Worst / Most | For light sensitivity. Worst removes the bright full-screen flashes of spells and events; Most removes nearly all screen flashes, critical hits included. |
 
@@ -398,7 +399,7 @@ save to another machine, take that file along; without it the save still loads, 
 
 The FF I, II and III zips carry the original NES art in `BepInEx/BattleOptions/nes_art_ff1` (`_ff2`,
 `_ff3`): nothing else to download, no ROM, no tool to run. Extra Options never reads a ROM. Each of
-the three switches is Off until you turn it on, and Off gives the Pixel Remaster's art back during play.
+the four switches is Off until you turn it on, and Off gives the Pixel Remaster's art back during play.
 
 | Game | NES Party Sprites and NES Enemy Sprites | NES Tiles |
 | --- | --- | --- |
@@ -409,6 +410,11 @@ the three switches is Off until you turn it on, and Off gives the Pixel Remaster
 - A picture the NES game does not have keeps the Pixel Remaster's: scenes and poses the remaster
   added, shopkeepers of FF I (its shops were menus), a few townspeople whose NES counterpart is not
   known for sure.
+- NES Battle Backgrounds (0.5.118) draws all 16 NES pictures of FF I, 16 of FF II and 24 of FF III. Which one a
+  place gets comes from the NES game's own tables: the picture its rooms and terrain fight on there. The strip is
+  drawn at the monsters' own pixel size and its pattern goes on to the edges of the wider screen; the rest is
+  black, as on the NES. Places that share one background in the remaster but had two on the NES get their own
+  (the Cyclone's upper floors in FF II; Tozus Tunnel, Dragon Spire and Bahamut's Lair in FF III).
 - NES Tiles works as [SNES Tiles](#snes-tiles) does: a table (`snes_tiles.bin`) names the NES tile of
   each cell and an art file (`snes_tiles_art.bin`) holds the tiles. A room gets NES tiles only where
   it is the NES room cell for cell: the cells the party can stand on have to be the NES room's, and
@@ -424,7 +430,8 @@ the three switches is Off until you turn it on, and Off gives the Pixel Remaster
   zips. A pack in the same folder still loads: its `art.json` names sprites by game asset address
   and atlases by name and frame, each with a pack-relative `"png"`, a top-down pixel rectangle
   `"rect": [x, y, width, height]` and an optional `"pivot": [x, y]` from the bottom left; battle
-  backgrounds are `g_bg_ffN_*.png` files beside it.
+  backgrounds are `g_bg_ffN_XX.png` files beside it, named after the remaster's (`g_bg_ff3_12@map_30051.png`: for
+  that map only).
 
 ## Compatibility
 

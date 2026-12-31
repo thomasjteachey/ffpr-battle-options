@@ -422,6 +422,7 @@ namespace BattleOptions
         internal static string SnesBackgroundsHelp => SnesArt.PackOffered
             ? $"{GameFeatures.ArtSystem}: the original battle background in its own frame. {SnesArt.PackName}: " + (SnesArt.PackHelp.Length > 0 ? SnesArt.PackHelp :
               $"{SnesArt.PackCredit}'s {GameFeatures.ArtSystem} backgrounds redrawn to fill the remaster's screen, animated.")
+            : GameFeatures.HasNesArt ? "The original NES battle backgrounds: a strip of scenery with black below it."
             : $"Show the full {GameFeatures.ArtSystem} battle background as supplied.";
         // the row's choices, in the menu's order (index 2 = mode 3, BackgroundPack)
         internal static string[] BackgroundChoices => SnesArt.PackOffered
