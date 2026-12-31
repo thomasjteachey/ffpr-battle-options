@@ -322,6 +322,7 @@ namespace BattleOptions
             widthRatios.Clear();
             pageFits.Clear();
             pageLines.Clear();
+            speech.Clear();
             sweepPending = face != null;
 
             if (face != null && beforeRender == null)
@@ -563,8 +564,11 @@ namespace BattleOptions
         // the size asked for. The game broke the lines for the smaller letters and they ran over the window's right edge (the
         // user's Deck, 2026-12-31). Dialogue is given the size it will be drawn at, before its lines are measured: the nearest
         // whole one, or the next below when a full page of the nearest doesn't fit the window.
+        // Only the words of a message window: the game doesn't break other labels, and a name plate, whose window follows its
+        // size, came out smaller at each new message.
         static int FitCells(Text text, Font native, int nativeSize, int fitted)
         {
+            if (!IsSpeech(text)) return FitPage(text, native, nativeSize, fitted);
             int whole = PixelMenus.WholeSize(text, fitted, false);
             if (whole > 0 && FitPage(text, native, nativeSize, whole) == whole) return whole;
             int page = FitPage(text, native, nativeSize, fitted);
@@ -605,6 +609,21 @@ namespace BattleOptions
             }
             catch (Exception e) { Hooks.WarnOnce("menu font line height", e); result = fitted; }
             return pageFits[key] = result;
+        }
+
+        // is this the label a message window writes its words into? (not found: a window that is still inactive, looked up again)
+        static readonly Dictionary<IntPtr, bool> speech = new();
+        static bool IsSpeech(Text text)
+        {
+            if (speech.TryGetValue(text.Pointer, out bool known)) return known;
+            try
+            {
+                var words = text.GetComponentInParent<Last.Message.MessageWindowController>()?.view?.MessageText;
+                if (words == null) return false;
+                if (speech.Count > 512) speech.Clear();
+                return speech[text.Pointer] = words.Pointer == text.Pointer;
+            }
+            catch (Exception e) { Hooks.WarnOnce("menu font speech", e); return false; }
         }
 
         // the lines a page of the label's message window holds (0: not in one, or not found yet: a window that is
