@@ -1417,8 +1417,10 @@ namespace BattleOptions
             if (places.Count == 0)
             {
                 ShowEffects();
+                HideHaze();
                 return;
             }
+            HideHaze();
             // (effect objects, and plain objects such as the castles the NES games' remasters stand on their
             // world maps: the table lists the places, never a character's)
             foreach (var effect in Object.FindObjectsOfType<Last.Entity.Field.FieldEntity>())
@@ -1436,6 +1438,25 @@ namespace BattleOptions
                     hidden = true;
                 }
                 if (hidden) hiddenEffects.Add(effect.GetInstanceID());
+            }
+        }
+
+        // The haze the PR draws over a cave (its NearBGLayer picture, slid across the whole view): the NES had one
+        // background layer and nothing over it, so a room in NES tiles goes without (FF III's Altar Cave,
+        // 2026-12-31). ShowEffects brings it back.
+        static void HideHaze()
+        {
+            if (!GameFeatures.HasNesArt || bindings.Count == 0) return;
+            foreach (var view in Object.FindObjectsOfType<Last.Map.Renderer.MainViewMapRenderer>())
+            {
+                var haze = view == null ? null : view.nearBGLayer;
+                if (haze == null) continue;
+                foreach (var renderer in haze.GetComponentsInChildren<Renderer>(true))
+                {
+                    if (renderer == null || !renderer.enabled) continue;
+                    renderer.enabled = false;
+                    hiddenRenderers.Add(renderer);
+                }
             }
         }
 
