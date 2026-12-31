@@ -9,11 +9,12 @@ Extra Options was called **Battle Options** before 0.4.36. Its files keep their 
 (`BepInEx/plugins/BattleOptions`, `prmod.battleoptions.cfg`), so updating over an older install
 keeps your settings.
 
-On the in-game **Save** screen, highlight a manual file and use **Copy Save** (Left) or
-**Delete Save** (Right) in the control bar at the bottom. A copy is offered the next empty file; use Left and Right to choose
-another destination (Up and Down move ten files), then confirm.
-Extra Options asks before deleting a file or replacing an occupied destination; that question
-starts on **Cancel**, so press Right to pick Delete (or Copy) first. Turn the actions off with
+On the in-game **Save** screen, highlight a manual file and use **Copy** (Left) or
+**Delete** (Right) in the control bar at the bottom. For a copy, the hand moves to the next empty file
+and a grey hand stays on the file being copied: move to the file to copy to, as anywhere in the list, and
+press Confirm (Back stops copying). Both then ask in the game's own window, with the hand on the answer and a
+grey hand on the file (0.5.112; before, a separate window with buttons). Deleting, and copying over a file,
+start on **Cancel**. Turn the actions off with
 **Save File Actions** under Config → Extra Options → Menus and Text.
 
 The Extra Options page has six submenus: Battle, Multipliers, Enemy Info, Exploration, Graphics, and Menus and Text. Each one shows only the rows your game and mods have.

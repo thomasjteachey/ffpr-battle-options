@@ -177,6 +177,7 @@ namespace BattleOptions
 #if FF6_BUILD
             SnesBattleBg.ObserveStep();
 #endif
+            MoreSaves.Late();   // before the interface style, which fits the rows it shows
             try { Plugin.Features?.Get<BattleWindowStyle>()?.Tick(); }
             catch (Exception e) { Hooks.WarnOnce("retro menus", e); }
             AlwaysWalk.Tick();
