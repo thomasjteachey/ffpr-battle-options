@@ -17,7 +17,7 @@ namespace BattleOptions
         {
             internal readonly string Name = name, Help = help;
             internal readonly int[] Choices = reward ? MultiplierRules.Rewards : MultiplierRules.Rates;
-            internal ConfigEntry<int> Entry;
+            internal Choice<int> Entry;
             internal int Percent => Entry?.Value ?? 100;
             internal bool Available;
 

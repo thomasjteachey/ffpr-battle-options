@@ -39,6 +39,7 @@ namespace BattleOptions
         internal static void FindSwitch(Menu menu)
         {
             if (!RandomEncounterFrequency.Available || menu.commandList == null) return;
+            if (Settings.EncounterFrequency.Locked) return;   // our row can't be changed: the game's own switch stays beside it
             var list = menu.commandList;
             bool main = false;
             for (int i = 0; i < list.Count; i++)

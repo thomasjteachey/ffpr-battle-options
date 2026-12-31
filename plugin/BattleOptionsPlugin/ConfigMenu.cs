@@ -122,7 +122,7 @@ namespace BattleOptions
         };
 
         // Our rows, each submenu's in menu order: submenu, type, boolean setting (null for the background mode), name, help, offered
-        static readonly List<(Group Group, int Type, Func<BepInEx.Configuration.ConfigEntry<bool>> Entry, string Name, string Help, Func<bool> Offered)> OurRows = new()
+        static readonly List<(Group Group, int Type, Func<Choice<bool>> Entry, string Name, string Help, Func<bool> Offered)> OurRows = new()
         {
             (Group.Battle, CastBarsType, () => Settings.CastBars, Words.CastBarsName, Words.CastBarsHelp, () => GameFeatures.HasCastBars),
             (Group.Battle, TurnOrderType, () => Settings.TurnOrder, Words.TurnOrderName, Words.TurnOrderHelp, () => TurnOrder.Offered),
@@ -230,6 +230,14 @@ namespace BattleOptions
         }
 
         static bool Ours(int type) => OurRow(type) >= 0;
+
+        // a row whose setting a mod's rules hold: it shows their value, and Left and Right leave it alone
+        static bool Held(int type)
+        {
+            if (!OptionRules.Active || !Ours(type)) return false;
+            if (SmartAuto.Rule(type) != null) return OptionRules.Locked(Settings.SmartAuto.Definition.Key);
+            return OptionRules.Locked(KeyOf(type));
+        }
 
         static bool IsWindowRow(int type) => type >= WindowColorType && type <= WindowBlueType;
 
@@ -860,6 +868,7 @@ namespace BattleOptions
         // without the popup, the fade or the reload (decompiled, tools/decomp/font_switch).
         public static bool Arrow_Prefix(Menu __instance, Row __0, MenuKey __1)
         {
+            if (Held(TypeOf(__0))) return false;
             try
             {
                 if (TypeOf(__0) != FontStyleType || !nativeFontCounts.TryGetValue(__0.Pointer, out int native)) return true;
@@ -912,6 +921,7 @@ namespace BattleOptions
             try
             {
                 int t = TypeOf(__0);
+                if (Held(t)) return;
                 if (t == BattleMode && GameFeatures.HasAtb)
                 {
                     bool pause = __0.targetIndex == PauseChoice;
@@ -1036,7 +1046,8 @@ namespace BattleOptions
             try
             {
                 int t = (int)__0;
-                if (t == SnesBackgroundsType) __result = Words.SnesBackgroundsHelp;   // names the pack, known only once SnesArt starts
+                if (Held(t)) __result = OptionRules.Help;
+                else if (t == SnesBackgroundsType) __result = Words.SnesBackgroundsHelp;   // names the pack, known only once SnesArt starts
                 else if (Ours(t)) __result = OurRows[OurRow(t)].Help;
                 else if (t == ExtraOptionsType) __result = Words.ExtraOptionsHelp;
                 else if (Opens(t)) __result = GroupHelp(t);

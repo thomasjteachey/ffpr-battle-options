@@ -13,7 +13,11 @@
     <Compile Include="..\BattleOptionsPlugin\BattleInputTiming.cs" Link="BattleInputTiming.cs" />
     <Compile Include="..\BattleOptionsPlugin\MultiplierRules.cs" Link="MultiplierRules.cs" />
     <Compile Include="..\BattleOptionsPlugin\LimitRules.cs" Link="LimitRules.cs" />
+    <Compile Include="..\BattleOptionsPlugin\RunRules.cs" Link="RunRules.cs" />
+    <EmbeddedResource Include="..\BattleOptionsPlugin\Settings.cs" LogicalName="Settings.cs" />
+    <EmbeddedResource Include="..\BattleOptionsPlugin\Multipliers.cs" LogicalName="Multipliers.cs" />
     <Compile Include="..\BattleOptionsPlugin\SmartAutoRules.cs" Link="SmartAutoRules.cs" />
+    <Compile Include="..\PrKit\OptionRules.cs" Link="OptionRules.cs" />
     <Compile Include="..\PrKit\ArtClaims.cs" Link="ArtClaims.cs" />
     <Compile Include="..\BattleOptionsPlugin\ModTiles.cs" Link="ModTiles.cs" />
     <Compile Include="..\BattleOptionsPlugin\DoorPair.cs" Link="DoorPair.cs" />

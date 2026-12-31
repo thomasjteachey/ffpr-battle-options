@@ -14,28 +14,30 @@ namespace BattleOptions
     static class Settings
     {
         internal static ConfigFile File;
-        internal static ConfigEntry<bool> Pause, CastBars, EnemyAtb, TurnOrder, EnemyHp, EnemyMp, EnemyStatus, EnemyElements, EnemyItems, EnemyGlow, FreeRespec;
+        internal static ConfigEntry<bool> Pause, CastBars, EnemyStatus, EnemyGlow;
+        // Choice: a mod's rules can hold it (RunRules)
+        internal static Choice<bool> EnemyAtb, TurnOrder, EnemyHp, EnemyMp, EnemyElements, EnemyItems, FreeRespec;
         internal static ConfigEntry<bool> SnesArt, SnesParty, SnesEnemies, SnesTiles, SnesBattleUi, LegacySnesBackgrounds;
         internal static ConfigEntry<int> SnesBackgroundMode;
         internal static ConfigEntry<MenuFont> RetroMenuFont;
         internal static ConfigEntry<string> InterfaceStyle;
         internal static ConfigEntry<PrKit.FlashLimiter.Level> Flashes;
-        internal static ConfigEntry<float> AutoSpeed;
-        internal static ConfigEntry<float> BattleSpeed, EncounterFrequency;
-        internal static ConfigEntry<bool> CombatLog, BattleSummary, TagIn, SaveActions;
+        internal static Choice<float> AutoSpeed, BattleSpeed, EncounterFrequency;
+        internal static ConfigEntry<bool> CombatLog, BattleSummary, SaveActions;
+        internal static Choice<bool> TagIn;
         internal static ConfigEntry<int> TypewriterSpeed;
         internal static ConfigEntry<bool> WindowColor;
         internal static ConfigEntry<int> WindowRed, WindowGreen, WindowBlue;
         internal static ConfigEntry<bool> CrtFilter, CrtGridOnly, CrtFill, CrtMatchField;
         internal static ConfigEntry<bool> HighContrastMap;
         internal static ConfigEntry<bool> PartyFollowers;
-        internal static ConfigEntry<bool> SmoothWalking;
+        internal static Choice<bool> SmoothWalking;
         internal static ConfigEntry<bool> AlwaysWalk;
-        internal static ConfigEntry<bool> SmartAuto;
-        internal static ConfigEntry<bool> Missables, NewGamePlus;
-        internal static ConfigEntry<bool> DamageCap, HealingCap, MaxHpCap, MaxMpCap;                 // Limits
-        internal static ConfigEntry<bool> SplitExp, SplitPoints, FallenEarn, BenchEarns;             // BattleRewards
-        internal static ConfigEntry<int> LevelUpRecovery;
+        internal static Choice<bool> SmartAuto;
+        internal static Choice<bool> Missables, NewGamePlus;
+        internal static Choice<bool> DamageCap, HealingCap, MaxHpCap, MaxMpCap;                 // Limits
+        internal static Choice<bool> SplitExp, SplitPoints, FallenEarn, BenchEarns;             // BattleRewards
+        internal static Choice<int> LevelUpRecovery;
         internal static ConfigEntry<float> CrtScanlines, CrtMask, CrtSharpness, CrtBrightness, CrtLines;
         internal static ConfigEntry<int> CrtMenuPixels;
         // 3: a background pack on the remaster's layout (SnesArt.PackOffered). Not 2: a saved 2 (the former Cropped
@@ -94,7 +96,7 @@ namespace BattleOptions
                     "Brave New World only: on the esper screen's EL row, Shortcut (Q) twice refunds every EL that character has spent, for free, to spend again. " +
                     "Config menu: Free EL Respec (shown only with Brave New World).");
                 PublishFreeRespec();
-                FreeRespec.SettingChanged += (_, __) => PublishFreeRespec();
+                FreeRespec.Entry.SettingChanged += (_, __) => PublishFreeRespec();
             }
             if (GameFeatures.HasSnesArt)
             {
@@ -140,9 +142,9 @@ namespace BattleOptions
                 "Multiplies with Auto-Battle Speed while auto-battle is on (2 here and 1.5 there = 3). Config menu: Extra Battle Speed.");
             // a saved value that is no longer a choice (3x before 0.5.16, or a hand edit) runs as the choice the menu shows
             if (AutoSpeed.Value != Words.AutoSpeedValues[Words.AutoSpeedIndex(AutoSpeed.Value)])
-                AutoSpeed.Value = Words.AutoSpeedValues[Words.AutoSpeedIndex(AutoSpeed.Value)];
+                AutoSpeed.Entry.Value = Words.AutoSpeedValues[Words.AutoSpeedIndex(AutoSpeed.Value)];
             if (BattleSpeed.Value != Words.BattleSpeedValues[Words.BattleSpeedIndex(BattleSpeed.Value)])
-                BattleSpeed.Value = Words.BattleSpeedValues[Words.BattleSpeedIndex(BattleSpeed.Value)];
+                BattleSpeed.Entry.Value = Words.BattleSpeedValues[Words.BattleSpeedIndex(BattleSpeed.Value)];
             TypewriterSpeed = cfg.Bind("Settings", "TypewriterText", 0,
                 "Message window letters typed out one by one: 0 Off (pages appear whole, the game's own), 1 Slow, 2 Normal, 3 Fast. " +
                 "A press shows the rest of the page. Config menu: Typewriter Text.");
@@ -229,12 +231,14 @@ namespace BattleOptions
         }
 
         // Brave New World reads it from the AppDomain (the two mods share no code): BnwPlugin/EsperMenu.cs
-        static void PublishFreeRespec() => AppDomain.CurrentDomain.SetData("pr.battleoptions.freerespec", FreeRespec.Value);
+        internal static void PublishFreeRespec() => AppDomain.CurrentDomain.SetData("pr.battleoptions.freerespec", FreeRespec.Value);
 
         internal static void Set(ConfigEntry<int> entry, int value)
             => Write(entry, Allowed(value));
 
         internal static void Set<T>(ConfigEntry<T> entry, T value) => Write(entry, value);
+
+        internal static void Set<T>(Choice<T> choice, T value) => Write(choice?.Entry, value);
 
         static void Write<T>(ConfigEntry<T> entry, T value)
         {

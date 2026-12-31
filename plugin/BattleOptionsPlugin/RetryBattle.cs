@@ -41,7 +41,7 @@ namespace BattleOptions
         internal static bool Hooked { get; private set; }
         // Not in a mod whose events run in the kit's SNES interpreter: that notes the loss as soon as it is decided and would
         // play the lost fight's branch after a retry that was won (SnesEventPrHost).
-        internal static bool Offered => Hooked && !SeedGuide.RunsOwnEvents(Missables.GameId, GameFeatures.SaveTags);
+        internal static bool Offered => Hooked && OptionRules.Allows("RetryBattle") && !SeedGuide.RunsOwnEvents(Missables.GameId, GameFeatures.SaveTags);
 
         // --- the fight's start --------------------------------------------------------------------------------------------
 

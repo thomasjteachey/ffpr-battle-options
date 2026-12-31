@@ -126,7 +126,7 @@ namespace BattleOptions
                     foreach (var who in user.OwnedCharacterList)
                         if (a[0] == "hurt") client.SubtractionHp(who.Id, number); else client.AddHp(who.Id, number);
                 }
-                else if (Array.Find(Rows, r => r.Entry?.Definition.Key == a[0]) is { } rate) { rate.Entry.Value = number; Follow(); }
+                else if (Array.Find(Rows, r => r.Entry?.Definition.Key == a[0]) is { } rate) { rate.Entry.Entry.Value = number; Follow(); }
                 else return "error: no such multiplier: " + a[0];
             }
             if (a.Length == 1 && a[0] == "saved")
