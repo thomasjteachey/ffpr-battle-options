@@ -13,7 +13,7 @@ On the in-game **Save** screen, highlight a manual file and use **Copy** (Left) 
 **Delete** (Right) in the control bar at the bottom. For a copy, the hand moves to the next empty file
 and a grey hand stays on the file being copied: move to the file to copy to, as anywhere in the list, and
 press Confirm (Back stops copying). Both then ask in the game's own window, with the hand on the answer and a
-grey hand on the file (0.5.111; before, a separate window with buttons). Deleting, and copying over a file,
+grey hand on the file (0.5.112; before, a separate window with buttons). Deleting, and copying over a file,
 start on **Cancel**. Turn the actions off with
 **Save File Actions** under Config → Extra Options → Menus and Text.
 
