@@ -30,14 +30,7 @@ namespace BattleOptions
         static int lastMessageFrame = -1;
         static string lastMessage;
         internal static bool Available { get; private set; }
-        // The log opens from the command window's Row page (CombatLogCommand.cs), which FF I-III don't have
-#if PRKIT_PORTS
-        const bool Offered = true;
-#else
-        const bool Offered = false;
-        static string DescribeCommands() => "command window: no Row page in this game";
-#endif
-        static bool CaptureEnabled => Offered && Settings.CombatLog?.Value == true;
+        static bool CaptureEnabled => Settings.CombatLog?.Value == true;
 
         sealed class UnitState
         {
@@ -47,12 +40,8 @@ namespace BattleOptions
 
         public override void Apply(Harmony harmony)
         {
-#if PRKIT_PORTS
             MenuKeys.ApplyModal(harmony, () => open);
             ApplyCommand(harmony);
-#else
-            if (!Offered) return;
-#endif
             bool messages = false;
             var signature = new[] { typeof(string), typeof(bool) };
             foreach (var path in new[] { "Last.UI.KeyInput.", "Last.UI.Touch." })
@@ -257,6 +246,10 @@ namespace BattleOptions
         static void ActionStarted(BattleActData act)
         {
             if (!CaptureEnabled || BattleLifecycle.Current == null) return;
+#if !PRKIT_PORTS
+            // turn-based: the next action follows within a few frames, too soon for Update's look at the statuses
+            CaptureUnits(BattleLifecycle.Current);
+#endif
             RecordAction(act, started: true);
         }
 
@@ -341,6 +334,11 @@ namespace BattleOptions
         {
             var battle = BattleLifecycle.Current;
             if (battle == null || battle.BattleActExection?.GetStatingAct() == true) return;
+            CaptureUnits(battle);
+        }
+
+        static void CaptureUnits(BattlePlugManager battle)
+        {
             var players = battle.GetPlayerUnits();
             var enemies = battle.GetEnemyUnits();
             if (players != null) foreach (var unit in players) CaptureUnit(unit);
@@ -366,13 +364,15 @@ namespace BattleOptions
             if (conditions != null)
                 foreach (var condition in conditions)
                 {
-                    if (condition == null || condition.Id == 5) continue;
+                    if (condition == null || EnemyInfo.IsKo(condition)) continue;
                     currentConditions.Add(condition.Id);
                     if (state.Conditions.ContainsKey(condition.Id)) continue;
                     string status = EnemyInfo.ConditionName(condition.Id, condition);
                     if (status.Length == 0) continue;
+                    // FF II's buffs have a row for each strength: a stronger Haste is no second one
+                    bool held = state.Conditions.ContainsValue(status);
                     state.Conditions.Add(condition.Id, status);
-                    if (alreadySeen && !quiet) Append($"{name} gained {status}", Kind.Status);
+                    if (alreadySeen && !quiet && !held) Append($"{name} gained {status}", Kind.Status);
                 }
             endedConditions.Clear();
             foreach (var id in state.Conditions.Keys)
@@ -381,7 +381,7 @@ namespace BattleOptions
             {
                 string status = state.Conditions[id];
                 state.Conditions.Remove(id);
-                if (!quiet) Append($"{name}: {status} ended", Kind.Status);
+                if (!quiet && !state.Conditions.ContainsValue(status)) Append($"{name}: {status} ended", Kind.Status);
             }
         }
     }

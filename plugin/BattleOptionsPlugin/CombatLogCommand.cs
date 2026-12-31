@@ -1,4 +1,3 @@
-#if PRKIT_PORTS   // FF IV, V and VI: FF I-III's command window has no Row page (CombatLog.Offered)
 using System;
 using HarmonyLib;
 using Last.Data.Master;
@@ -11,6 +10,7 @@ namespace BattleOptions
 {
     // Combat Log as a battle command: the last entry of the command window's Row page (the page the game's
     // Change state shows: Row in FF VI and V, Change in FF IV), or that page's only entry in a game without one.
+    // FF I, II and III have one second page instead, their Extra state's: the log is its last entry.
     // The entry is a Command of our own (id CommandId, no ability), so the game draws it like Row; picking it
     // opens the log instead of anything the game would do with a command.
     sealed partial class CombatLog
@@ -22,24 +22,39 @@ namespace BattleOptions
         static Il2CppSystem.Collections.Generic.List<Command> listWithLog;
         internal static string CommandNote = "not hooked";
 
+#if PRKIT_PORTS
+        // drawn by UpdateByState, one update per page
+        const string DrawPage = nameof(Controller.UpdateByState);
+        static readonly string[] pageUpdates = { nameof(Controller.ChangeUpdate), nameof(Controller.NormalUpdate), nameof(Controller.DefenceUpdate) };
+        const string Clicked = "_SettingClick_b__41_0";
+        static Il2CppSystem.Collections.Generic.IEnumerable<Command> PageOf(Controller c) => c.changeList;
+        static void SetPage(Controller c, Il2CppSystem.Collections.Generic.IEnumerable<Command> list) => c.changeList = list;
+#else
+        const string DrawPage = nameof(Controller.ExtraInit);
+        static readonly string[] pageUpdates = { nameof(Controller.ExtraUpdate), nameof(Controller.NormalUpdate) };
+        const string Clicked = "_SettingClick_b__38_0";
+        static Il2CppSystem.Collections.Generic.IEnumerable<Command> PageOf(Controller c) => c.extraList;
+        static void SetPage(Controller c, Il2CppSystem.Collections.Generic.IEnumerable<Command> list) => c.extraList = list;
+#endif
+
         static void ApplyCommand(Harmony harmony)
         {
             int hooked = 0;
             if (Hooks.Patch(harmony, AccessTools.Method(typeof(Controller), nameof(Controller.SetCommandData)),
                     typeof(CombatLog), postfix: nameof(AddToRowPage))) hooked++;
-            if (Hooks.Patch(harmony, AccessTools.Method(typeof(Controller), nameof(Controller.UpdateByState)),
+            if (Hooks.Patch(harmony, AccessTools.Method(typeof(Controller), DrawPage),
                     typeof(CombatLog), prefix: nameof(AddToRowPage))) hooked++;
             if (Hooks.Patch(harmony, AccessTools.Method(typeof(Controller), nameof(Controller.CommandEnableUpdate)),
                     typeof(CombatLog), postfix: nameof(EnableUpdate_Postfix))) hooked++;
-            foreach (var update in new[] { nameof(Controller.ChangeUpdate), nameof(Controller.NormalUpdate), nameof(Controller.DefenceUpdate) })
+            foreach (var update in pageUpdates)
                 if (Hooks.Patch(harmony, AccessTools.Method(typeof(Controller), update), typeof(CombatLog), prefix: nameof(Update_Prefix)))
                     hooked++;
-            if (Hooks.Patch(harmony, AccessTools.Method(typeof(Controller), "_SettingClick_b__41_0"), typeof(CombatLog),
+            if (Hooks.Patch(harmony, AccessTools.Method(typeof(Controller), Clicked), typeof(CombatLog),
                     prefix: nameof(Click_Prefix))) hooked++;
             foreach (var name in new[] { nameof(Content.SetCommandNameText), nameof(Content.UpdateView) })
                 if (Hooks.Patch(harmony, AccessTools.Method(typeof(Content), name, new[] { typeof(Command) }), typeof(CombatLog),
                         postfix: nameof(Name_Postfix))) hooked++;
-            CommandNote = $"{hooked} of 9 hooks";
+            CommandNote = $"{hooked} of {pageUpdates.Length + 6} hooks";
         }
 
         static bool IsLog(Command c) => c != null && c.Id == CommandId;
@@ -52,14 +67,14 @@ namespace BattleOptions
             return command;
         }
 
-        // the Row page's list (the controller's changeList, which the game reads directly), with the log after
+        // the page's list (the controller's changeList or extraList, which the game reads directly), with the log after
         // the game's entries: set when a character's commands are set and again before a page is drawn
         public static void AddToRowPage(Controller __instance)
         {
             try
             {
                 if (__instance == null || !CaptureEnabled) return;
-                var current = __instance.changeList;
+                var current = PageOf(__instance);
                 IntPtr source = current?.Pointer ?? IntPtr.Zero;
                 if (listWithLog != null && source == listWithLog.Pointer) return;
                 var log = LogCommand();
@@ -72,7 +87,7 @@ namespace BattleOptions
                 list.Add(log);
                 listSource = source;
                 listWithLog = list;
-                __instance.changeList = list.Cast<Il2CppSystem.Collections.Generic.IEnumerable<Command>>();
+                SetPage(__instance, list.Cast<Il2CppSystem.Collections.Generic.IEnumerable<Command>>());
             }
             catch (Exception e) { Hooks.WarnOnce("combat log command list", e); }
         }
@@ -146,8 +161,7 @@ namespace BattleOptions
             }
             return $"command window: state {controller.stateMachine?.Current}; cursor {controller.selectCursor?.Index}; " +
                    $"focused {Focused(controller)?.Id}; entries [{string.Join(", ", names)}]; {CommandNote}; " +
-                   $"log command {(command != null ? "made" : "not made")}; row list ours {controller.changeList?.Pointer == listWithLog?.Pointer}";
+                   $"log command {(command != null ? "made" : "not made")}; row list ours {PageOf(controller)?.Pointer == listWithLog?.Pointer}";
         }
     }
 }
-#endif

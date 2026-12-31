@@ -163,8 +163,24 @@ namespace BattleOptions
         {
             [9] = "MSG_SYSTEM_114", [10] = "MSG_SYSTEM_414", [11] = "MSG_SYSTEM_119", [13] = "MSG_SYSTEM_117", [14] = "MSG_SYSTEM_118",
         };
-        static Dictionary<int, string> Unnamed =>
-            Game.Current == PrGame.FF6 ? UnnamedFF6 : Game.Current == PrGame.FF5 ? UnnamedFF5 : new Dictionary<int, string>();
+        // FF I's Poison, Stone and Confuse; FF II's lasting ones, half of which have no text of their own in the game
+        // (its item texts call them darkness, stone and amnesia).
+        static readonly Dictionary<int, string> UnnamedFF1 = new Dictionary<int, string>
+        {
+            [9] = "MSG_SYSTEM_034", [10] = "MSG_SYSTEM_033", [11] = "MSG_SYSTEM_336",
+        };
+        static readonly Dictionary<int, string> UnnamedFF2 = new Dictionary<int, string>
+        {
+            [9] = "Darkness", [11] = "Stone", [13] = "MSG_SYSTEM_273", [14] = "Amnesia", [15] = "MSG_MAGIC_NAME_13", [17] = "MSG_MAGIC_NAME_14",
+        };
+        static readonly Dictionary<int, string> UnnamedNone = new Dictionary<int, string>();
+        static Dictionary<int, string> Unnamed => Game.Current switch
+        {
+            PrGame.FF1 => UnnamedFF1, PrGame.FF2 => UnnamedFF2, PrGame.FF5 => UnnamedFF5, PrGame.FF6 => UnnamedFF6, _ => UnnamedNone,
+        };
+
+        // KO, by its type: its row is 5 in FF II to VI, but 4 in FF I (whose 5 is Silence)
+        internal static bool IsKo(Condition row) => row != null && row.ConditionType == (int)Last.Defaine.ConditionType.UnableFight;
 
         const string Label = "<color=#f2d26b>{0}</color>  {1}";
 
@@ -236,7 +252,8 @@ namespace BattleOptions
             {
                 if (kv.Value != 1) continue;
                 string n;
-                n = kv.Key == 5 ? "Death" : ConditionName(kv.Key, Row<Condition>(kv.Key));
+                var row = Row<Condition>(kv.Key);
+                n = IsKo(row) ? "Death" : ConditionName(kv.Key, row);
                 if (n.Length > 0 && !names.Contains(n) && !now.Contains(n)) names.Add(n);
             }
             return names;
@@ -252,7 +269,7 @@ namespace BattleOptions
             if (list == null) return names;
             foreach (var c in list)
             {
-                if (c == null || c.Id == 5) continue;
+                if (c == null || IsKo(c)) continue;
                 var n = ConditionName(c.Id, c);
                 if (n.Length > 0 && !names.Contains(n)) names.Add(n);
             }
@@ -262,7 +279,7 @@ namespace BattleOptions
         // a status's name: the game's text for its row, or for a row named "None" the per-game table above
         internal static string ConditionName(int id, Condition row)
         {
-            if (Unnamed.TryGetValue(id, out var text)) return Plain(GameText.Get(text));
+            if (Unnamed.TryGetValue(id, out var text)) return Plain(text.StartsWith("MSG_") ? GameText.Get(text) : text);
             var key = row?.MesIdName;
             return key != null && key != "None" ? Plain(GameText.Get(key)) : "";
         }
