@@ -277,6 +277,19 @@ namespace BattleOptions
         static bool IsNativeFill(Sprite sprite) => sprite.name == "UI_Common_WindowFrame02" || sprite.name == "UI_Common_WindowFrame03" ||
             sprite.name == "UI_Common_WindowFrame04";
 
+        // One of this mod's window sprites, an earlier style's too, in another mod's window (it copied the message window's).
+        internal static bool IsOwnSprite(Sprite sprite) => sprite != null && sprite.name.StartsWith("Battle Options ", StringComparison.Ordinal);
+
+        // the game's sprite that one of this mod's stands for (null: none seen yet)
+        internal static Sprite GamesOwn(Sprite sprite)
+        {
+            if (!IsOwnSprite(sprite)) return sprite;
+            bool border = sprite.name.StartsWith("Battle Options window", StringComparison.Ordinal);
+            foreach (var item in changed)
+                if (item.Sprite != null && (border ? item.Sprite.name == "UI_Common_WindowFrame01" : IsNativeFill(item.Sprite))) return item.Sprite;
+            return null;
+        }
+
         internal static bool IsWindowSprite(Sprite sprite) => sprite != null &&
             (sprite == frame || sprite == outline || sprite == background || sprite == coveredBackground ||
              sprite.name == "UI_Common_WindowFrame01" || IsNativeFill(sprite) || WindowColor.IsCopy(sprite));
@@ -409,7 +422,8 @@ namespace BattleOptions
         static void ReleaseSprites()
         {
             if (frame == null) return;
-            foreach (var sprite in new[] { frame, outline, background, coveredBackground })
+            // (another mod may have taken the message window's sprite, ours by then, for a window of its own: it would turn white)
+            foreach (var sprite in GuestWindows.Any ? Array.Empty<Sprite>() : new[] { frame, outline, background, coveredBackground })
             {
                 if (sprite == null) continue;
                 UnityEngine.Object.Destroy(sprite.texture);
