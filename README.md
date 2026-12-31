@@ -287,6 +287,9 @@ once something has changed: quicksand and other slow scenes, and rooms the remas
 
 In FF VI, Zone Eater's ceiling stays raised until the room's timer drops it (0.5.41).
 
+In FF VI, the floor switches of the Phoenix Cave stay the SNES game's grey plates once stepped on, as the SNES game
+draws them (0.5.131). Before, a pressed switch became the Pixel Remaster's red button.
+
 In FF V and FF VI, SNES Tiles keeps the foreground cover of stairs and railings on every
 layer above the party, including the lower landings of the Cultists' Tower (0.5.42).
 

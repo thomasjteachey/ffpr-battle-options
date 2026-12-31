@@ -167,7 +167,9 @@ namespace BattleOptions
                     for (int k = 0; k < cells.Length; k++) cells[k] = r.ReadUInt16();
                     atlas.Cells[layer] = cells;
                 }
-                atlas.PlainWater = (r.ReadByte() & 1) != 0;
+                int flags = r.ReadByte();
+                atlas.PlainWater = (flags & 1) != 0;
+                bool stillScenes = (flags & 2) != 0;    // (FF VI's Phoenix Cave: a pressed switch's plate stays as it was)
                 atlas.Effects = new short[r.ReadUInt16() * 2];
                 for (int k = 0; k < atlas.Effects.Length; k++) atlas.Effects[k] = r.ReadInt16();
                 atlas.Frames = new Dictionary<string, Dictionary<int, int[]>>(StringComparer.Ordinal);
@@ -186,7 +188,7 @@ namespace BattleOptions
                         cells[group.Key] = ids;
                         // (the NES games' tables list only cells whose every frame is known, one the NES leaves as it
                         // is among them: the second column of FF III's Altar Cave passage; FF V's table the same)
-                        if (table.Game < 4 || table.Game == 5 || ids.Any(id => id != ids[0])) atlas.ChangingSceneCells.Add(group.Key);
+                        if (table.Game < 4 || table.Game == 5 || stillScenes || ids.Any(id => id != ids[0])) atlas.ChangingSceneCells.Add(group.Key);
                     }
                     atlas.Frames[layer] = cells;
                 }
