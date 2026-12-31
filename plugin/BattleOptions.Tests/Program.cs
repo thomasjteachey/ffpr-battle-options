@@ -254,6 +254,16 @@ static class Program
         }
         var mp = new MultiplierRules.Pool(30, 60, 200);
         Is(mp.Start == 60 && mp.Max == 120 && mp.After(40) == 20, "cost");
+        // a save read at another percentage, and written back
+        foreach (int percent in MultiplierRules.Rates)
+            for (int hp = 0; hp <= 103; hp++)
+            {
+                var played = new MultiplierRules.Pool(0, 103, percent);   // nothing remembered about this character
+                int scaled = new MultiplierRules.Pool(hp, 103, percent).Start, saved = played.After(scaled);
+                Is(new MultiplierRules.Pool(saved, 103, percent).Start == scaled || percent > 100, "a saved value reads back the same");
+                Is(percent < 100 || saved == hp, "nothing lost at a larger scale");
+                Is(hp != 103 || saved == 103, "full stays full");
+            }
         var hurt = new MultiplierRules.Pool(0, 100, 50);
         Is(hurt.After(25) == 50, "revive");
     }

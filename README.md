@@ -72,13 +72,15 @@ Each row starts at **100%**. Use Left and Right to choose a percentage from 25% 
 
 | Party | Enemies | Effect |
 | --- | --- | --- |
-| Party Max HP | Enemy Max HP | Scales maximum and current HP in battle. A KO stays a KO. |
-| Party Max MP | Enemy Max MP | Scales maximum and current MP in battle. Spell costs stay the same. FF I and III use spell charges for the party. |
+| Party Max HP | Enemy Max HP | Scales maximum and current HP. A KO stays a KO. |
+| Party Max MP | Enemy Max MP | Scales maximum and current MP. Spell costs stay the same. FF I and III use spell charges for the party. |
 | Party Damage | Enemy Damage | Scales damage dealt by that side, leaving healing alone. |
 | Party ATB Speed | Enemy ATB Speed | Changes how fast that side’s gauges fill in FF IV, V and VI. |
 
-HP and MP return to the party’s usual scale after battle. For example, at 200% HP a character
-who starts at 60/100 enters battle at 120/200. Leaving at 80/200 puts them back at 40/100.
+The party’s HP and MP are scaled in the whole game: in battle, in the menus and on the field. At 200% HP
+a character with 60/100 has 120/200 everywhere, and an inn restores all 200. A Potion still heals its usual
+amount. Changing a percentage scales current HP and MP with it. Save files keep the normal numbers, so
+every save works at any percentage and without Extra Options.
 
 #### Rewards
 
