@@ -447,7 +447,6 @@ namespace BattleOptions
                     return $"auto-battle speed setting {Settings.AutoSpeed.Value}x, extra battle speed {Settings.BattleSpeed.Value}x, hook {PrKit.AutoBattleSpeed.Hooked}, auto {ui != null && ui.IsAuto()}, " +
                            $"game speed {option?.GetGameSpeed():0.##}, time scale {UnityEngine.Time.timeScale:0.##}, frames rescaled {PrKit.AutoBattleSpeed.Frames}";
                 }
-#if FF4_BUILD || FF5_BUILD || FF6_BUILD
                 if (args.Length == 2 && args[0] == "say" && args[1] == "close")
                 {
                     var open = Last.Message.MessageWindowManager.Instance;
@@ -467,6 +466,7 @@ namespace BattleOptions
 #endif
                     return $"message {args[1]} playing";
                 }
+#if FF4_BUILD || FF5_BUILD || FF6_BUILD
                 if (args.Length >= 1 && args[0] == "choice")
                 {
                     // "bo choice [open]": the Yes/No window a script opens under its message (MessageSelectWindowManager), and

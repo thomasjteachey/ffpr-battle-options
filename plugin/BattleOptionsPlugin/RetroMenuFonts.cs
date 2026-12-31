@@ -133,7 +133,7 @@ namespace BattleOptions
                 if (native == null || nativeSize <= 0) return;
                 float ratio = WidthRatio(native);
                 int size = ratio < 1f ? Mathf.Max(1, Mathf.RoundToInt(nativeSize * ratio)) : nativeSize;
-                size = FitPage(drawn, native, nativeSize, size);
+                size = FitCells(drawn, native, nativeSize, size);
                 measured = targetText;
                 measuredFont = targetText.font;
                 measuredSize = targetText.fontSize;
@@ -532,7 +532,7 @@ namespace BattleOptions
             int native = style.AppliedSize != 0 && size == style.AppliedSize ? style.OriginalSize : size;
             float ratio = WidthRatio(style.Font);
             int fitted = ratio < 1f ? Mathf.Max(1, Mathf.RoundToInt(native * ratio)) : native;
-            fitted = FitPage(text, style.Font, native, fitted);
+            fitted = FitCells(text, style.Font, native, fitted);
             // never best fit: that is what shrank a full window's text
             var want = style.OriginalFit with { Enabled = false };
             if (size == fitted && FitOf(text) == want && style.AppliedFit == want
@@ -558,6 +558,19 @@ namespace BattleOptions
         // for one line or four), so the size can't feed back into the room.
         static readonly Dictionary<(Font, int, int, int, int, int), int> pageFits = new Dictionary<(Font, int, int, int, int, int), int>();
         static readonly Dictionary<IntPtr, (int Lines, int Frame)> pageLines = new Dictionary<IntPtr, (int Lines, int Frame)>();
+
+        // Pixel Perfect and CRT draw a pixel of the face as whole cells of the filter (PixelMenus), up to a quarter larger than
+        // the size asked for. The game broke the lines for the smaller letters and they ran over the window's right edge (the
+        // user's Deck, 2026-12-31). Dialogue is given the size it will be drawn at, before its lines are measured: the nearest
+        // whole one, or the next below when a full page of the nearest doesn't fit the window.
+        static int FitCells(Text text, Font native, int nativeSize, int fitted)
+        {
+            int whole = PixelMenus.WholeSize(text, fitted, false);
+            if (whole > 0 && FitPage(text, native, nativeSize, whole) == whole) return whole;
+            int page = FitPage(text, native, nativeSize, fitted);
+            whole = PixelMenus.WholeSize(text, page, true);
+            return whole > 0 ? whole : page;
+        }
 
         static int FitPage(Text text, Font native, int nativeSize, int fitted)
         {
