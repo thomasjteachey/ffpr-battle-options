@@ -12,7 +12,8 @@ using Object = UnityEngine.Object;
 namespace BattleOptions
 {
     // CRT Filter (prototype): the field, world map and battles drawn on one whole-pixel grid, with
-    // CRT scanlines that line up with it. Menus and text are drawn on top as the game draws them.
+    // CRT scanlines that line up with it. Menus and text are drawn on top, on half-size cells (PixelMenus.cs puts
+    // their pixel art on whole ones).
     //
     // How the game draws a frame (the HD-2D plugin's notes, ff6-mod pr/hd2d/README.md): off-screen
     // cameras draw the field into a 320x180 texture, the world map into 960x540 and battles into
@@ -92,6 +93,7 @@ namespace BattleOptions
             Camera.onPreCull = cull == null ? preCull : cull + preCull;
             var post = Camera.onPostRender;
             Camera.onPostRender = post == null ? postRender : post + postRender;
+            PixelMenus.Apply(h);   // menu art and the console fonts on the menus' cells
         }
 
         // The battle picture as last drawn: ours is k screen pixels a game pixel where the game's own
@@ -660,7 +662,8 @@ namespace BattleOptions
             }
             // a cell: the game pixel (1) or a half of it (2), at least one screen pixel, at most 8
             int per = Math.Max(1, Settings.CrtMenuPixels.Value);
-            float n = Mathf.Clamp(Mathf.Floor(k / per), 1, 8);
+            float n = CellOf(k, per);
+            menuCell = (int)n; menuX = oxs; menuY = oys; menuW = sw; menuH = sh;
             bool crt = !Settings.CrtGridOnly.Value;
             mat.SetVector(idOView, view);
             mat.SetVector(idOOut, new Vector4(ow, oh, Mathf.Round(view.x * ow), Mathf.Round(view.z * oh)));
@@ -677,6 +680,33 @@ namespace BattleOptions
             overlayOriginal = src;
             LastMenus = $"menus '{src.name}' {src.width}x{src.height} {(src as RenderTexture)?.format}, uv {view.x:0.###}-{view.y:0.###} {view.z:0.###}-{view.w:0.###} -> cells {n} px from ({oxs},{oys}), rows {k} px, {(crt ? "CRT" : "grid only")}";
             Once($"menus:{src.width}x{src.height}:{sw}x{sh}:{n}:{view}", () => "[crt] " + LastMenus);
+        }
+
+        static float CellOf(float k, int per) => Mathf.Clamp(Mathf.Floor(k / per), 1, 8);
+
+        // The menus' cells: n screen pixels wide, a corner of one at (x, y) from the screen's bottom left. As last drawn, or
+        // the field's before the first picture and on a screen of another size. False when the menus aren't put on cells.
+        static int menuCell, menuW, menuH;
+        static float menuX, menuY;
+        internal static bool MenuCells(out int n, out float x, out float y)
+        {
+            n = 0;
+            x = y = 0;
+            if (Settings.CrtFilter?.Value != true || Settings.CrtMenuPixels.Value <= 0 || errors > 20 || !Load()) return false;
+            int sw = Math.Max(16, Screen.width), sh = Math.Max(16, Screen.height);
+            if (menuCell == 0 || sw != menuW || sh != menuH)
+            {
+                var comp = PostProcessLite.GetMaterial();
+                if (comp == null) return false;
+                FieldGrid(comp, sw, sh, out float k, out menuX, out menuY);
+                menuCell = (int)CellOf(k, Math.Max(1, Settings.CrtMenuPixels.Value));
+                menuW = sw;
+                menuH = sh;
+            }
+            n = menuCell;
+            x = menuX;
+            y = menuY;
+            return true;
         }
 
         // screen pixels per game pixel for a grid of gw x gh: the largest whole number that fits (Fill: the nearest)
