@@ -17,6 +17,7 @@ namespace BattleOptions
     //  * Enemy ATB: each enemy's ATB gauge under it (EnemyAtb.cs)
     //  * Turn Order: the party and the enemies down the right edge, in the order they are expected to act (TurnOrder.cs)
     //  * Battle Summary: each party member's damage, healing and damage taken beside the victory screen (BattleSummary.cs)
+    //  * Smart Auto-Battle: rules each character follows in the game's auto-battle (SmartAuto.cs)
     //  * Retry Battle: a lost fight can be started again from the game over window (RetryBattle.cs)
     //  * Tag In (FF VI): a command under Defend that trades a character for one outside the party (TagIn.cs)
     //  * Party Followers: the rest of the party walks behind the leader on the field (PartyFollowers.cs)
@@ -35,7 +36,7 @@ namespace BattleOptions
     public class Plugin : BasePlugin
     {
         public const string Guid = "prmod.battleoptions";
-        public const string Version = "0.5.112";
+        public const string Version = "0.5.113";
         internal static FeatureHost Features;
 
         public override void Load()
@@ -92,6 +93,7 @@ namespace BattleOptions
 #if FF6_BUILD
             if (Game.Current == PrGame.FF6) Features.Add(new TagIn());   // a command under Defend: trade a character for one outside the party
 #endif
+            Features.Add(new SmartAuto());   // rules for the game's auto-battle
             Features.Add(new MoreSaves());   // before SaveActions, which offers its files
             Features.Add(new SaveActions());
             Features.Add(new EquipmentProgress());

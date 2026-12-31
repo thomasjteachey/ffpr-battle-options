@@ -12,6 +12,7 @@
   <ItemGroup>
     <Compile Include="..\BattleOptionsPlugin\BattleInputTiming.cs" Link="BattleInputTiming.cs" />
     <Compile Include="..\BattleOptionsPlugin\MultiplierRules.cs" Link="MultiplierRules.cs" />
+    <Compile Include="..\BattleOptionsPlugin\SmartAutoRules.cs" Link="SmartAutoRules.cs" />
     <Compile Include="..\PrKit\ArtClaims.cs" Link="ArtClaims.cs" />
     <Compile Include="..\BattleOptionsPlugin\ModTiles.cs" Link="ModTiles.cs" />
     <Compile Include="..\BattleOptionsPlugin\DoorPair.cs" Link="DoorPair.cs" />
