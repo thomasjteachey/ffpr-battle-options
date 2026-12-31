@@ -1,8 +1,8 @@
 {
   "url": "https://github.com/thomasjteachey/ffpr-kit.git",
   "path": "pr/plugin/PrKit",
-  "commit": "0505a7df5d18802816d30ad333c1d37f01f70888",
-  "subject": "WideNumbers: one way to show numbers past the games' digits, for every mod",
+  "commit": "929f8e47b53b1fc0bd10d97203d45b3673a4dc64",
+  "subject": "WideNumbers: one way to show numbers past the games' digits, for every mod (#327)",
   "tools": {
     "tools/pr_atlas.py": "pr/tools/pr_atlas.py",
     "tools/pr_bundle.py": "pr/tools/pr_bundle.py",
