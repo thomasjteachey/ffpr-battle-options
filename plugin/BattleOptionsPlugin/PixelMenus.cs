@@ -37,7 +37,7 @@ namespace BattleOptions
         // where a graphic was when its mesh was made: screen pixels a unit, and its origin on screen
         struct Place { public float X, Y, Sx, Sy; }
 
-        sealed class Seen { public Graphic Graphic; public Transform At; public Vector3 World, Scale; public Place Place; public int Grid; public string Did; public bool Whole; }
+        sealed class Seen { public Graphic Graphic; public Transform At; public Vector3 World, Scale; public Place Place; public int Grid; public string Did; public bool Whole; public float Row, Phase, Shift; }
         static readonly Dictionary<IntPtr, Seen> seen = new();
         static readonly List<IntPtr> gone = new();
         static readonly List<TextGenerator> generators = new();
@@ -47,6 +47,9 @@ namespace BattleOptions
         static float originX, originY;
         static bool textHook, imageHook, shadowHook;
         internal static int Remade;
+        static readonly System.Diagnostics.Stopwatch clock = new();
+        static double spent;                 // test: ms in BeforeDrawing over frames
+        static int frames;
         internal static bool Off;            // test: `bo pixelmenus off`
 
         internal static void Apply(Harmony h)
@@ -64,6 +67,8 @@ namespace BattleOptions
             int n = 0;
             float x = 0, y = 0;
             if (!Off && !PixelCrt.MenuCells(out n, out x, out y)) n = 0;
+            // (only where they stand against the screen's pixels matters)
+            if (n > 0) { x -= Mathf.Floor(x / n) * n; y -= Mathf.Floor(y / n) * n; }
             if (n == cell && (n == 0 || x == originX && y == originY)) return;
             cell = n;
             originX = x;
@@ -76,12 +81,13 @@ namespace BattleOptions
         {
             try
             {
+                clock.Restart();
                 ReadGrid();
                 if (seen.Count == 0) return;
                 foreach (var (key, s) in seen.ToArray())
                 {
-                    if (s.Graphic == null || s.At == null) { gone.Add(key); continue; }
-                    if (!s.Graphic.isActiveAndEnabled) continue;
+                    // (one that is hidden makes its mesh again when it is shown, and is back here then)
+                    if (s.Graphic == null || s.At == null || !s.Graphic.isActiveAndEnabled) { gone.Add(key); continue; }
                     if (s.Grid == grid)
                     {
                         if (cell == 0) continue;
@@ -99,6 +105,8 @@ namespace BattleOptions
                 }
                 foreach (var key in gone) seen.Remove(key);
                 gone.Clear();
+                spent += clock.Elapsed.TotalMilliseconds;
+                frames++;
             }
             catch (Exception e) { Hooks.WarnOnce("pixel menus", e); }
         }
@@ -299,6 +307,7 @@ namespace BattleOptions
                 float unit = 1f / ppu, sx = place.Sx * unit, sy = place.Sy * unit;
                 float dx = 0, dy = 0, edge = Edge(__instance.font, em) * zoom;
                 bool set = false;
+                float row = place.Y + __instance.rectTransform.rect.center.y * place.Sy, phase = 0, shift = 0;
                 for (int q = 0; q + 3 < count; q += 4)
                 {
                     float left = verts[q].position.x, bottom = verts[q].position.y, right = left, top = bottom;
@@ -312,7 +321,9 @@ namespace BattleOptions
                     // one shift a line; a letter that is off by a real part of a cell with it starts a new one
                     float offX = Off0(place.X + left * sx + edge + dx - originX), offY = Off0(place.Y + bottom * sy + edge + dy - originY);
                     if (!set || Math.Abs(offX) > .25f * cell) dx -= offX;
-                    if (!set || Math.Abs(offY) > .25f * cell) dy -= offY;
+                    if (!set) { phase = offY; dy = -offY + Together(__instance, row, offY); }
+                    else if (Math.Abs(offY) > .25f * cell) dy -= offY;
+                    if (!set) shift = dy;
                     set = true;
                     int first = toFill.currentVertCount;
                     for (int i = 0; i < 4; i++)
@@ -325,9 +336,29 @@ namespace BattleOptions
                     toFill.AddTriangle(first + 2, first + 3, first);
                 }
                 Note(__instance, place, $"{pixel:0.##} -> {cells * cell}", true);
+                var mine = seen[__instance.Pointer];
+                mine.Row = row;
+                mine.Phase = phase;
+                mine.Shift = shift;
             }
             catch (Exception e) { Hooks.WarnOnce("pixel menus text", e); }
             finally { if (held) depth--; }
+        }
+
+        // Labels of one row stand a fraction of a pixel apart, and the nearest cell can be the one above for one and the one
+        // below for the next: a label goes the way the row's others went. -> what to add to its own shift
+        static float Together(Text text, float row, float phase)
+        {
+            foreach (var s in seen.Values)
+            {
+                if (s.Row == 0 || !s.Whole || s.Grid != grid || Math.Abs(s.Row - row) > 3f * cell) continue;
+                float apart = Off0(phase - s.Phase);
+                if (Math.Abs(apart) > .5f * cell) continue;
+                if (s.Graphic == null || s.Graphic.Pointer == text.Pointer || s.At == null || s.At.position != s.World) continue;
+                float shift = s.Shift - apart;                      // lands beside the other
+                return Math.Abs(shift) <= cell ? shift + phase : 0;
+            }
+            return 0;
         }
 
         // the copy's distance, of a text or picture this pass has put on the cells
@@ -422,7 +453,7 @@ namespace BattleOptions
             }
             var made = lines.Count(l => l.Contains("->") && !l.StartsWith("no "));
             foreach (var l in lines.OrderBy(l => l)) Kit.Info("[pixel menus] " + l);
-            return $"pixel menus: hooks {textHook}/{imageHook}/{shadowHook}, cells of {cell} from ({originX},{originY}), {made} of {lines.Count} on whole cells, {seen.Count} watched, {Remade} made again";
+            return $"pixel menus: hooks {textHook}/{imageHook}/{shadowHook}, cells of {cell} from ({originX},{originY}), {made} of {lines.Count} on whole cells, {seen.Count} watched, {Remade} made again, {spent / Math.Max(1, frames):0.000} ms a frame";
         }
     }
 }
