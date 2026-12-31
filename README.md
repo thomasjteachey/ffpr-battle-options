@@ -9,11 +9,12 @@ Extra Options was called **Battle Options** before 0.4.36. Its files keep their 
 (`BepInEx/plugins/BattleOptions`, `prmod.battleoptions.cfg`), so updating over an older install
 keeps your settings.
 
-On the in-game **Save** screen, highlight a manual file and use **Copy Save** (Left) or
-**Delete Save** (Right) in the control bar at the bottom. A copy is offered the next empty file; use Left and Right to choose
-another destination (Up and Down move ten files), then confirm.
-Extra Options asks before deleting a file or replacing an occupied destination; that question
-starts on **Cancel**, so press Right to pick Delete (or Copy) first. Turn the actions off with
+On the in-game **Save** screen, highlight a manual file and use **Copy** (Left) or
+**Delete** (Right) in the control bar at the bottom. For a copy, the hand moves to the next empty file
+and a grey hand stays on the file being copied: move to the file to copy to, as anywhere in the list, and
+press Confirm (Back stops copying). Both then ask in the game's own window, with the hand on the answer and a
+grey hand on the file (0.5.112; before, a separate window with buttons). Deleting, and copying over a file,
+start on **Cancel**. Turn the actions off with
 **Save File Actions** under Config → Extra Options → Menus and Text.
 
 The Extra Options page has six submenus: Battle, Multipliers, Enemy Info, Exploration, Graphics, and Menus and Text. Each one shows only the rows your game and mods have.
@@ -50,13 +51,15 @@ Each row starts at **100%**. Use Left and Right to choose a percentage from 25% 
 
 | Party | Enemies | Effect |
 | --- | --- | --- |
-| Party Max HP | Enemy Max HP | Scales maximum and current HP in battle. A KO stays a KO. |
-| Party Max MP | Enemy Max MP | Scales maximum and current MP in battle. Spell costs stay the same. FF I and III use spell charges for the party. |
+| Party Max HP | Enemy Max HP | Scales maximum and current HP. A KO stays a KO. |
+| Party Max MP | Enemy Max MP | Scales maximum and current MP. Spell costs stay the same. FF I and III use spell charges for the party. |
 | Party Damage | Enemy Damage | Scales damage dealt by that side, leaving healing alone. |
 | Party ATB Speed | Enemy ATB Speed | Changes how fast that side’s gauges fill in FF IV, V and VI. |
 
-HP and MP return to the party’s usual scale after battle. For example, at 200% HP a character
-who starts at 60/100 enters battle at 120/200. Leaving at 80/200 puts them back at 40/100.
+The party’s HP and MP are scaled in the whole game: in battle, in the menus and on the field. At 200% HP
+a character with 60/100 has 120/200 everywhere, and an inn restores all 200. A Potion still heals its usual
+amount. Changing a percentage scales current HP and MP with it. Save files keep the normal numbers, so
+every save works at any percentage and without Extra Options.
 
 #### Rewards
 
@@ -105,7 +108,7 @@ scales the seed's spell learning points and leaves its Morph gauge gain unchange
 | **SNES Party Sprites** | Off / On | Original SNES party battle and field sprites, plus portraits where available. |
 | **SNES Enemy Sprites** | Off / On | Original SNES enemy sprites where available. |
 | **SNES Tiles** | Off / On | FF VI: the original tiles on the field maps and world maps. FF V: metalliguy's SNES Overworld Tileset and the original SNES tiles in towns and dungeons ([see below](#snes-tiles)). No ROM needed. FF IV: not offered for now. |
-| **SNES Battle Backgrounds** | Off / On (FF IV: Off / SNES / SNES Extended; FF V: Off / SNES / Metalliguy SNES) | **SNES Extended** (FF IV): each SNES background at its own pixel size, untouched in the middle of the remaster's widescreen picture, with the rest built from that background's own SNES tiles (no seams, nothing repeated), on the remaster's own layout, in the colours the SNES gives each place (its alternate palettes included), the way metalliguy's FF V pack is drawn; the scripted scene BG_FF4_23 stays the remaster's. **Metalliguy SNES** (FF V): [metalliguy's SNES backgrounds](https://www.nexusmods.com/finalfantasy5pixelremaster/mods/12), redrawn to fill the remaster's widescreen picture, on the remaster's own layout and with its animations (water, waterfalls); everyone stands where the remaster puts them. The one background it has no picture for (BG_FF5_37) stays the remaster's. On / SNES draws the full SNES background as supplied. Battle participants move closer together. In FF IV, V and VI the picture is drawn whole at the sprites' own size, its bottom against the battle window as on the SNES, with black around it; with the CRT Filter on, battles use the largest whole scale that fits (3x on a Steam Deck), so every pixel is the same size. Monsters stand where the SNES puts them in front attacks, first strikes, back attacks, pincers and side attacks (FF VI), for the game's own parties and for a mod's that ship `snes_party_feet.json` in their Magicite folder. The backgrounds that move on the SNES move here too, line for line and at its speed (0.5.111): the Lethe River's water, waterfalls, heat and underwater waves, the trains' and mine cart's scenery, torches, sea and crystals, and FF IV's starfield. The others stand still on the SNES as well. Scripted scenes without a faithful static match keep the Pixel Remaster art. A character cured of Petrify, or moved by the Row command, walks back to their own spot in this closer layout (0.5.20). |
+| **SNES Battle Backgrounds** | Off / On (FF IV: Off / SNES / SNES Extended; FF V: Off / SNES / Metalliguy SNES) | **SNES Extended** (FF IV): each SNES background at its own pixel size, untouched in the middle of the remaster's widescreen picture, with the rest built from that background's own SNES tiles (no seams, nothing repeated), on the remaster's own layout, in the colours the SNES gives each place (its alternate palettes included), the way metalliguy's FF V pack is drawn; the scripted scene BG_FF4_23 stays the remaster's. **Metalliguy SNES** (FF V): [metalliguy's SNES backgrounds](https://www.nexusmods.com/finalfantasy5pixelremaster/mods/12), redrawn to fill the remaster's widescreen picture, on the remaster's own layout and with its animations (water, waterfalls); everyone stands where the remaster puts them. The one background it has no picture for (BG_FF5_37) stays the remaster's. On / SNES draws the full SNES background as supplied. Battle participants move closer together. In FF IV, V and VI the picture is drawn whole at the sprites' own size, its bottom against the battle window as on the SNES, with black around it; with the CRT Filter on, battles use the largest whole scale that fits (3x on a Steam Deck), so every pixel is the same size. Monsters stand where the SNES puts them in front attacks, first strikes, back attacks, pincers and side attacks (FF VI), for the game's own parties and for a mod's that ship `snes_party_feet.json` in their Magicite folder. The backgrounds that move on the SNES move here too, line for line and at its speed (0.5.113): the Lethe River's water, waterfalls, heat and underwater waves, the trains' and mine cart's scenery, torches, sea and crystals, and FF IV's starfield. The others stand still on the SNES as well. Scripted scenes without a faithful static match keep the Pixel Remaster art. A character cured of Petrify, or moved by the Row command, walks back to their own spot in this closer layout (0.5.20). |
 | **NES Party Sprites** | Off / On | FF I, II and III: the original NES party in battle and on the map, the townspeople and vehicles, and FF II's faces. Bundled art ([see below](#nes-graphics-for-ff-i-ii-and-iii)). |
 | **NES Enemy Sprites** | Off / On | FF I, II and III: the original NES monsters in battle and in the bestiary, on black as the NES showed them. Bundled art. |
 | **NES Tiles** | Off / On | FF I, II and III: the original NES tiles on the world maps and on the rooms that are the NES rooms cell for cell. Bundled art, no ROM needed. |

@@ -1,5 +1,6 @@
 using System;
 using HarmonyLib;
+using Last.Defaine.Audio;
 using Last.Management;
 using Last.UI.KeyInput;
 using PrKit;
@@ -7,9 +8,14 @@ using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.UI;
 using SaveKey = Il2CppSystem.Input.Key;
+using State = Last.UI.KeyInput.SaveWindowController.State;
 
 namespace BattleOptions
 {
+    // Copy and Delete on the Save screen. The questions are the game's own: the window that asks before a file is
+    // saved over (SavePopup) with our words and answers in it, so the frame, the file it shows, the hand, the grey hand left
+    // in the list, the button bar and the sounds are the game's in every font and Interface Style. A copy's destination is
+    // chosen in the list itself, with a grey hand on the file being copied.
     sealed class SaveActions : Feature
     {
         const string CopyPrompt = "MSG_EXTRA_OPTIONS_COPY_SAVE";
@@ -17,23 +23,27 @@ namespace BattleOptions
         enum Step { Closed, Destination, ConfirmCopy, ConfirmDelete, Failed }
 
         static SaveWindowController window;
-        static RectTransform layer;
-        static RectTransform veil;
-        static Button copyButton, deleteButton, previous, next, cancel, accept;
-        static Text prompt, acceptLabel;
+        static Button copyButton, deleteButton;
         static string status = "";
-        static Font font;
         static Step step;
-        static int source, destination, openedFrame;
+        static int source, destination;
         static int lastSelected = -1;
-        static bool selectedHasSave, overwriteDestination, promptsShown;
-        // Which dialog button Action presses. A delete or an overwrite opens on Cancel, so one stray
-        // Right followed by the usual "save here" press can't erase a file.
-        static bool acceptFocused;
+        static bool selectedHasSave, overwrite, promptsShown;
+        static bool dressed;                 // the question's window has our words
+        static bool listening;               // the list's Confirm and Back are ours (choosing a destination)
+        static Il2CppSystem.Action listAction, listCancel;   // the game's own
+        static Il2CppSystem.Action windowNo;
+        static string windowNoText;
+        static Last.UI.Cursor sourceHand;    // the grey hand on the file being copied
         static SaveWindowController failedWindow;
-        internal static bool Asking => step != Step.Closed;
+
+        internal static bool Asking => step is Step.ConfirmCopy or Step.ConfirmDelete or Step.Failed;
         static bool TurnedOn => Settings.SaveActions?.Value != false;
-        static bool Destructive => step == Step.ConfirmDelete || (step == Step.ConfirmCopy && overwriteDestination);
+        // Erasing a file, or saving over one, opens on Cancel: one stray Right and the usual "save here" press can't do it.
+        static bool Destructive => step == Step.ConfirmDelete || step == Step.ConfirmCopy && overwrite;
+        static State Current => window?.stateMachine?.Current ?? State.None;
+        static bool Shown => window != null && window.isActiveAndEnabled && Current != State.None;
+
         static int Selected
         {
             get
@@ -44,31 +54,56 @@ namespace BattleOptions
                 return slots != null && index >= 0 && index < slots.Count ? slots[index]?.Id ?? 0 : 0;
             }
         }
-        static bool OnSaveList => window != null && window.isActiveAndEnabled &&
-            window.stateMachine?.Current == SaveWindowController.State.Select;
 
         public override void Apply(Harmony harmony)
         {
-            MenuKeys.ApplyModal(harmony, () => step != Step.Closed && OnSaveList);
+            // from the press that asks until our words are in the window, the game reads no key
+            MenuKeys.ApplyModal(harmony, () => Asking && !dressed);
             Hooks.Patch(harmony, typeof(SaveWindowController), nameof(SaveWindowController.UpdateController),
                 typeof(SaveActions), postfix: nameof(Updated));
+            // Copy and Delete are in the bar on the frame it opens, not one later (the other hints would shift to make room)
+            Hooks.Patch(harmony, typeof(SaveWindowController), nameof(SaveWindowController.SetActive),
+                typeof(SaveActions), postfix: nameof(Opened));
         }
 
         internal static void RegisterTests()
         {
             Harness.Register("saveactions", _ =>
-                OnSaveList && layer != null
-                    ? $"save actions: selected {Number(Selected)}; {step}; {(step == Step.Closed ? status : prompt.text.Replace('\n', ' ') + "; on " + (acceptFocused ? acceptLabel.text : "Cancel"))}"
-                    : "save actions: closed", "saveactions: inspect the field Save screen");
+            {
+                if (!Shown) return "save actions: closed";
+                string now = step switch
+                {
+                    Step.Closed => status,
+                    Step.Destination => $"copying File {Number(source)}; grey hand {(sourceHand != null && sourceHand.gameObject.activeInHierarchy ? "shown" : "off")}",
+                    _ => !dressed ? "opening" : Describe(window.savePopup)
+                };
+                bool left = !Asking && window.savePopup.gameObject.activeInHierarchy;
+                return $"save actions: selected {Number(Selected)}; {step}{(left ? " but its window is still up" : "")}; {now}";
+            }, "saveactions: inspect the field Save screen");
+        }
+
+        static string Describe(SavePopup popup)
+        {
+            int at = popup.selectCursor.Index;
+            var list = window.listController.selectCursor;
+            return $"{popup.ContentTitle} | {popup.Message}; on {popup.commandList[at].Text.text}; the list's hand is {(list != null && list.IsFocus ? "grey" : "white")}";
+        }
+
+        public static void Opened(SaveWindowController __instance, bool __0)
+        {
+            if (__0) Track(__instance, false);
         }
 
         public static void Updated(SaveWindowController __instance)
         {
-            if (!__instance.isActiveAndEnabled ||
-                __instance.stateMachine?.Current != SaveWindowController.State.Select) return;
+            if (__instance.isActiveAndEnabled) Track(__instance, true);
+        }
+
+        static void Track(SaveWindowController __instance, bool keys)
+        {
             if (!TurnedOn || !ManualSaveSlots.CanEdit || __instance == failedWindow)
             {
-                Hide();
+                if (window == __instance) Stop();
                 return;
             }
             try
@@ -78,96 +113,101 @@ namespace BattleOptions
                     Discard();
                     window = __instance;
                 }
-                if (layer == null) Build();
-                if (layer == null) return;
+                var state = Current;
+                if (Asking)
+                {
+                    if (state == State.popup && !dressed) Dress();
+                    if (state != State.Select) HidePrompts();   // with the game's own bar for it, not a frame before
+                    if (state != State.Select || !dressed) return;
+                    Undress();
+                    step = Step.Closed;   // the window has gone some other way
+                }
+                if (state != State.Select) { HidePrompts(); listening = false; return; }
+
                 int selected = Selected;
                 if (selected != lastSelected)
                 {
                     lastSelected = selected;
                     selectedHasSave = SaveFiles.HasSave(selected);
                 }
-                UpdatePrompts(selectedHasSave && step == Step.Closed);
-                if (step == Step.Closed)
-                {
-                    if (selectedHasSave && MenuKeys.Pressed(SaveKey.Left)) Begin(true);
-                    else if (selectedHasSave && MenuKeys.Pressed(SaveKey.Right)) Begin(false);
-                }
-                else if (Time.frameCount != openedFrame)
-                {
-                    if (MenuKeys.Pressed(SaveKey.Cancel) || MenuKeys.Pressed(SaveKey.Menu)) Close();
-                    else if (MenuKeys.Pressed(SaveKey.Action))
-                    {
-                        if (acceptFocused) Advance();
-                        else Close();
-                    }
-                    else if (step == Step.Destination)
-                    {
-                        if (MenuKeys.Pressed(SaveKey.Left)) Move(-1);
-                        else if (MenuKeys.Pressed(SaveKey.Right)) Move(1);
-                        else if (MenuKeys.Pressed(SaveKey.Up)) Move(-10);
-                        else if (MenuKeys.Pressed(SaveKey.Down)) Move(10);
-                    }
-                    else if (step != Step.Failed && (MenuKeys.Pressed(SaveKey.Left) || MenuKeys.Pressed(SaveKey.Right)))
-                    {
-                        acceptFocused = MenuKeys.Pressed(SaveKey.Right);
-                        Present();
-                    }
-                }
+                if (step == Step.Destination) { Listen(); ShowSource(); }
+                UpdatePrompts();
+                if (!keys || step != Step.Closed || !selectedHasSave) return;
+                if (MenuKeys.Pressed(SaveKey.Left)) Begin(true);
+                else if (MenuKeys.Pressed(SaveKey.Right)) Begin(false);
             }
             catch (Exception e)
             {
-                // Off for this Save screen: a half-built dialog would otherwise throw (and block input) every frame.
+                // Off for this Save screen, which goes back to its list
                 Hooks.WarnOnce("save actions", e);
+                bool asking = Asking;
                 Discard();
                 failedWindow = __instance;
+                if (asking) Leave(__instance);
             }
         }
 
         public override void Update()
         {
             MenuKeys.UpdateModalRelease();
-            if (layer == null || OnSaveList) return;
-            Hide();
+            if (window == null || Shown) return;
+            Stop();
             lastSelected = -1;
             status = "";
         }
 
-        // The dialog closed and the control-bar prompts hidden (once, not every frame).
-        static void Hide()
+        // Nothing asked and nothing chosen any more, as when the Save screen closes
+        static void Stop()
         {
-            if (step != Step.Closed) Close();
+            HidePrompts();
+            Undress();
+            Unlisten();
+            step = Step.Closed;
+        }
+
+        // Everything built for the last Save screen goes, so the next one starts clean.
+        static void Discard()
+        {
+            try { Stop(); } catch (Exception e) { Hooks.WarnOnce("save actions stop", e); }
+            step = Step.Closed;
+            dressed = listening = promptsShown = false;
+            if (copyButton != null) UnityEngine.Object.Destroy(copyButton.gameObject);
+            if (deleteButton != null) UnityEngine.Object.Destroy(deleteButton.gameObject);
+            if (sourceHand != null) UnityEngine.Object.Destroy(sourceHand.gameObject);
+            copyButton = deleteButton = null;
+            sourceHand = null;
+            lastSelected = -1;
+        }
+
+        static void Sound(int id) => AudioManager.Instance?.PlaySe(id, 0f, 0f, 0f);
+
+        // the number the player sees (More Save Files' slots have ids of their own)
+        static int Number(int slot) => MoreSaves.FileNumber(slot);
+
+        // --- the button bar --------------------------------------------------------------------------------------------
+
+        static void HidePrompts()
+        {
             if (!promptsShown) return;
             promptsShown = false;
             if (copyButton != null) copyButton.gameObject.SetActive(false);
             if (deleteButton != null) deleteButton.gameObject.SetActive(false);
         }
 
-        // Everything built for the last Save screen goes, so the next one starts clean.
-        static void Discard()
-        {
-            if (step != Step.Closed) Close();
-            if (layer != null) UnityEngine.Object.Destroy(layer.gameObject);
-            if (copyButton != null) UnityEngine.Object.Destroy(copyButton.gameObject);
-            if (deleteButton != null) UnityEngine.Object.Destroy(deleteButton.gameObject);
-            layer = veil = null;
-            copyButton = deleteButton = null;
-            promptsShown = false;
-            lastSelected = -1;
-        }
-
-        static void UpdatePrompts(bool available)
+        static void UpdatePrompts()
         {
             if (copyButton == null || deleteButton == null)
             {
                 var template = window.parentController?.KeyHelp?.GetComponentInChildren<KeyIconController>();
                 if (template == null) return;
                 if (deleteButton == null)
-                    deleteButton = AddPrompt(template, DeletePrompt, "Delete Save", SaveKey.Right, () => Begin(false));
+                    deleteButton = AddPrompt(template, DeletePrompt, "Delete", SaveKey.Right, () => Begin(false));
                 if (copyButton == null)
-                    copyButton = AddPrompt(template, CopyPrompt, "Copy Save", SaveKey.Left, () => Begin(true));
+                    copyButton = AddPrompt(template, CopyPrompt, "Copy", SaveKey.Left, () => Begin(true));
             }
-            ShowPrompt(copyButton, "Copy Save", available);
-            ShowPrompt(deleteButton, "Delete Save", available);
+            bool choosing = step == Step.Destination;
+            ShowPrompt(copyButton, "Copy", !choosing && selectedHasSave);
+            ShowPrompt(deleteButton, "Delete", !choosing && selectedHasSave);
             promptsShown = true;
         }
 
@@ -205,194 +245,221 @@ namespace BattleOptions
             return button;
         }
 
+        // --- choosing --------------------------------------------------------------------------------------------------
+
         static void Begin(bool copy)
         {
-            if (step != Step.Closed || !OnSaveList || !SaveFiles.HasSave(Selected)) return;
+            if (step != Step.Closed || Current != State.Select || !SaveFiles.HasSave(Selected)) return;
             status = "";
             source = destination = Selected;
-            Enter(copy ? Step.Destination : Step.ConfirmDelete);
-            if (copy) NextEmpty();
-            else Present();
-        }
-
-        static void Enter(Step next)
-        {
-            step = next;
-            openedFrame = Time.frameCount;
-            acceptFocused = !Destructive;
-        }
-
-        // the number the player sees (More Save Files' slots have ids of their own)
-        static int Number(int slot) => MoreSaves.FileNumber(slot);
-
-        static void Move(int by)
-        {
-            if (step != Step.Destination) return;
-            destination = Beside(destination, by);
-            if (destination == source) destination = Beside(destination, Math.Sign(by));
-            Present();
-        }
-
-        static int Beside(int slot, int by)
-        {
-            int count = MoreSaves.FileCount;
-            return MoreSaves.SlotOf((Number(slot) - 1 + count + by) % count + 1);
+            Sound(SystemSeDefine.ChoiceId);
+            if (!copy) { Ask(Step.ConfirmDelete); return; }
+            step = Step.Destination;
+            Listen();
+            MoreSaves.GoTo(window.listController, Offered());
+            ShowSource();
         }
 
         // A copy is first offered the next empty file, or the next file when all are taken.
-        static void NextEmpty()
+        static int Offered()
         {
-            for (int by = 1; by < MoreSaves.FileCount; by++)
-                if (!SaveFiles.HasSave(Beside(source, by))) { destination = Beside(source, by); break; }
-            if (destination == source) destination = Beside(source, 1);
-            Present();
+            int count = MoreSaves.FileCount;
+            int After(int by) => MoreSaves.SlotOf((Number(source) - 1 + by) % count + 1);
+            for (int by = 1; by < count; by++)
+                if (!SaveFiles.HasSave(After(by))) return After(by);
+            return After(1);
         }
 
-        static void Present()
+        // The list's Confirm and Back, which the game sets each time it comes back to the list
+        static void Listen()
         {
-            bool choosing = step == Step.Destination;
-            previous.gameObject.SetActive(choosing);
-            next.gameObject.SetActive(choosing);
-            cancel.gameObject.SetActive(step != Step.Failed);
-            acceptLabel.text = step switch
-            {
-                Step.Destination => "Continue",
-                Step.ConfirmDelete => "Delete",
-                Step.Failed => "OK",
-                _ => "Copy"
-            };
-            accept.GetComponent<RectTransform>().anchoredPosition = new Vector2(step == Step.Failed ? 0 : 120, -70);
-            var acceptColor = step == Step.ConfirmDelete ? new Color(.52f, .17f, .20f) : new Color(.14f, .32f, .59f);
-            accept.image.color = Focus(acceptColor, acceptFocused);
-            cancel.image.color = Focus(new Color(.14f, .32f, .59f), !acceptFocused);
-            prompt.text = step switch
-            {
-                Step.Destination => $"Copy File {Number(source)} to\nFile {Number(destination)} ({(SaveFiles.HasSave(destination) ? "occupied" : "empty")})",
-                Step.ConfirmCopy => overwriteDestination
-                    ? $"Overwrite File {Number(destination)} with File {Number(source)}?"
-                    : $"Copy File {Number(source)} to File {Number(destination)}?",
-                Step.Failed => status,
-                _ => $"Permanently delete File {Number(source)}?"
-            };
-            veil.gameObject.SetActive(true);
+            if (listening) return;
+            var list = window.listController;
+            listAction = list.OnKeyAction;
+            listCancel = list.OnKeyCancel;
+            list.OnKeyAction = (Action)Chosen;
+            list.OnKeyCancel = (Action)Unchosen;
+            listening = true;
         }
 
-        static void Advance()
+        static void Unlisten()
         {
-            if (!OnSaveList || step == Step.Closed) return;
-            if (step == Step.Failed) { Close(); return; }
-            if (step == Step.Destination)
+            if (sourceHand != null) sourceHand.gameObject.SetActive(false);
+            var list = window?.listController;
+            if (listening && list != null)
             {
-                overwriteDestination = SaveFiles.HasSave(destination);
-                Enter(Step.ConfirmCopy);
-                Present();
+                list.OnKeyAction = listAction;
+                list.OnKeyCancel = listCancel;
+            }
+            listening = false;
+        }
+
+        static void Chosen()
+        {
+            try
+            {
+                if (step != Step.Destination) return;
+                destination = Selected;
+                if (destination == source || !MoreSaves.IsFile(destination)) { Sound(SystemSeDefine.BeepId); return; }
+                Sound(SystemSeDefine.ChoiceId);
+                overwrite = SaveFiles.HasSave(destination);
+                Ask(Step.ConfirmCopy);
+            }
+            catch (Exception e) { Hooks.WarnOnce("save actions choose", e); }
+        }
+
+        // Back: the hand on the file it was on (the game plays the sound)
+        static void Unchosen()
+        {
+            try
+            {
+                Unlisten();
+                step = Step.Closed;
+                MoreSaves.GoTo(window.listController, source);
+            }
+            catch (Exception e) { Hooks.WarnOnce("save actions back", e); }
+        }
+
+        // The file being copied keeps a grey hand, as every menu a choice was made in does.
+        static void ShowSource()
+        {
+            var list = window.listController;
+            var rows = list.contentList;
+            int row = -1;
+            for (int i = 0; i < list.DataList.Count && i < rows.Count; i++) if (list.DataList[i]?.Id == source) { row = i; break; }
+            var at = row < 0 || row == list.selectCursor.Index ? null : rows[row].view?.focusCursorParent;
+            if (at == null)
+            {
+                if (sourceHand != null) sourceHand.gameObject.SetActive(false);
                 return;
             }
+            if (sourceHand == null)
+            {
+                sourceHand = Last.UI.Cursor.Genelate(at, false);
+                if (sourceHand == null) return;
+            }
+            if (sourceHand.gameObject.activeSelf && sourceHand.transform.parent == at.transform) return;
+            sourceHand.gameObject.SetActive(true);
+            sourceHand.SetSource(at);
+            sourceHand.SetParent(at, true);
+            sourceHand.SetFocus(true);
+        }
 
+        // --- the questions -----------------------------------------------------------------------------------------------
+
+        static void Ask(Step question)
+        {
+            step = question;
+            dressed = false;
+            var list = window.listController;
+            list.SetFocus(true);   // its hand turns grey
+            // the game shows the list's chosen file in the window, and expects one that holds a save
+            list.CurrentSlotData = SaveSlotManager.Instance().GetTargetSaveSlotData(Pictured);
+            MenuKeys.ModalClosed();   // the press that asked doesn't also answer
+            window.isReset = false;
+            window.nextState = State.popup;
+        }
+
+        // the file the window shows: the one that would be lost, or the one an empty file gets
+        static int Pictured => step == Step.ConfirmCopy && overwrite ? destination : source;
+
+        static void Dress()
+        {
+            var popup = window.savePopup;
+            if (windowNoText == null)
+            {
+                windowNo = popup.OnNegativeAction;
+                windowNoText = popup.commandList[1].Text.text;
+            }
+            bool failed = step == Step.Failed;
+            if (!failed)
+            {
+                popup.SetDataName(Pictured);
+                popup.SetData(SaveSlotManager.Instance().GetTargetSaveSlotData(Pictured));
+            }
+            popup.SetEnableSaveContent(!failed);
+            popup.ContentTitle = step switch
+            {
+                Step.ConfirmDelete => "Delete Save",
+                Step.ConfirmCopy => $"Copy File {Number(source)} to File {Number(destination)}",
+                _ => destination == source ? "Delete Save" : "Copy Save"
+            };
+            popup.Message = step switch
+            {
+                Step.ConfirmDelete => "Permanently delete this file?",
+                Step.ConfirmCopy => overwrite ? "Overwrite this file?" : $"Copy this file to File {Number(destination)}?",
+                _ => status
+            };
+            popup.SetEnablePositiveCommand(!failed);
+            popup.SetPositiveCommand(step == Step.ConfirmDelete ? "Delete" : "Copy", (Action)Answer);
+            popup.SetNegativeCommand(failed ? "Close" : "Cancel", (Action)Back);
+            popup.selectCursor.Index = failed || Destructive ? 1 : 0;
+            popup.SetCommandSelectCursor();
+            popup.UpdateFocus();
+            dressed = true;
+        }
+
+        // The window as the game left it: it writes everything but its No again whenever it asks.
+        static void Undress()
+        {
+            var popup = window?.savePopup;
+            if (windowNoText != null && popup != null)
+            {
+                popup.SetNegativeCommand(windowNoText, windowNo);
+                popup.SetEnablePositiveCommand(true);
+                popup.SetEnableSaveContent(true);
+            }
+            windowNoText = null;
+            windowNo = null;
+            dressed = false;
+        }
+
+        // back to the list, with the hand where it is, as the game's own No does it
+        static void Leave(SaveWindowController to)
+        {
+            to.parentController.SetKeyHelpParent();
+            to.SetPopupActive(false);
+            to.isReset = false;
+            to.nextState = State.Select;
+        }
+
+        static void Back()
+        {
+            try
+            {
+                bool choosing = step == Step.ConfirmCopy;
+                Undress();
+                listening = false;
+                step = choosing ? Step.Destination : Step.Closed;
+            }
+            catch (Exception e) { Hooks.WarnOnce("save actions back", e); }
+            Leave(window);
+        }
+
+        static void Answer()
+        {
+            if (!dressed || step is not (Step.ConfirmDelete or Step.ConfirmCopy)) return;
             bool deleting = step == Step.ConfirmDelete;
             try
             {
                 if (deleting) SaveFiles.Delete(source);
-                else SaveFiles.Copy(source, destination, overwriteDestination);
+                else SaveFiles.Copy(source, destination, overwrite);
                 status = deleting ? $"File {Number(source)} deleted" : $"Copied to File {Number(destination)}";
                 Kit.Info($"[save actions] {status}");
             }
             catch (Exception e)
             {
-                status = deleting ? "Could not delete save" : "Could not copy save";
+                status = deleting ? "Could not delete this file." : "Could not copy this file.";
                 Kit.Warn($"[save actions] {status}: {e.Message}");
-                Enter(Step.Failed);
-                Present();
+                step = Step.Failed;
+                Dress();
                 return;
             }
-            Close();
-            lastSelected = -1;
-            window.listController.UpdateView();
-        }
-
-        // The focused button at full colour, the other dimmed.
-        static Color Focus(Color color, bool focused) => focused ? color : Color.Lerp(color, Color.black, .55f);
-
-        static void Close()
-        {
+            Undress();
+            Unlisten();
             step = Step.Closed;
-            if (veil != null) veil.gameObject.SetActive(false);
-            MenuKeys.ModalClosed();
-        }
-
-        static void Build()
-        {
-            var canvas = window.GetComponentInParent<Canvas>()?.rootCanvas;
-            var sample = window.GetComponentInChildren<Text>();
-            if (canvas == null || sample?.font == null) return;
-            font = sample.font;
-
-            layer = Rect(canvas.transform, "Extra Options Save Actions", new Vector2(.5f, .5f), Vector2.zero, Vector2.zero);
-            layer.anchorMin = Vector2.zero;
-            layer.anchorMax = Vector2.one;
-            var overlay = layer.gameObject.AddComponent<Canvas>();
-            overlay.overrideSorting = true;
-            overlay.sortingOrder = 31000;
-            layer.gameObject.AddComponent<GraphicRaycaster>();
-            var center = new Vector2(.5f, .5f);
-            veil = Rect(layer, "Save action confirmation", center, Vector2.zero, Vector2.zero);
-            veil.anchorMin = Vector2.zero;
-            veil.anchorMax = Vector2.one;
-            Panel(veil, new Color(0, 0, 0, .70f));
-            var border = Rect(veil, "Dialog frame", center, Vector2.zero, new Vector2(760, 270));
-            Panel(border, new Color(.65f, .73f, .85f));
-            var dialog = Rect(border, "Dialog", center, Vector2.zero, new Vector2(748, 258));
-            Panel(dialog, new Color(.055f, .10f, .21f));
-            prompt = Label(Rect(dialog, "Save action prompt", center, new Vector2(0, 48), new Vector2(620, 125)), "", 34);
-            previous = AddButton(dialog, "←", center, new Vector2(-315, 25), new Vector2(65, 56), () => Move(-1));
-            next = AddButton(dialog, "→", center, new Vector2(315, 25), new Vector2(65, 56), () => Move(1));
-            cancel = AddButton(dialog, "Cancel", center, new Vector2(-120, -70), new Vector2(200, 56), Close);
-            accept = AddButton(dialog, "Continue", center, new Vector2(120, -70), new Vector2(200, 56), Advance);
-            acceptLabel = accept.GetComponentInChildren<Text>();
-            veil.gameObject.SetActive(false);
-        }
-
-        static RectTransform Rect(Transform parent, string name, Vector2 anchor, Vector2 position, Vector2 size)
-        {
-            var gameObject = new GameObject(name);
-            gameObject.layer = parent.gameObject.layer;
-            var rect = gameObject.AddComponent<RectTransform>();
-            rect.SetParent(parent, false);
-            rect.anchorMin = rect.anchorMax = anchor;
-            rect.anchoredPosition = position;
-            rect.sizeDelta = size;
-            return rect;
-        }
-
-        static Image Panel(RectTransform rect, Color color)
-        {
-            var image = rect.gameObject.AddComponent<Image>();
-            image.color = color;
-            return image;
-        }
-
-        static Text Label(RectTransform rect, string value, int size)
-        {
-            var label = rect.gameObject.AddComponent<Text>();
-            label.font = font;
-            label.fontSize = size;
-            label.alignment = TextAnchor.MiddleCenter;
-            label.color = Color.white;
-            label.raycastTarget = false;
-            label.text = value;
-            return label;
-        }
-
-        static Button AddButton(Transform parent, string value, Vector2 anchor, Vector2 position, Vector2 size, Action action)
-        {
-            var rect = Rect(parent, value, anchor, position, size);
-            var image = Panel(rect, new Color(.14f, .32f, .59f));
-            var button = rect.gameObject.AddComponent<Button>();
-            button.targetGraphic = image;
-            button.navigation = new Navigation { mode = Navigation.Mode.None };
-            button.onClick.AddListener((UnityAction)(() => action()));
-            Label(Rect(rect, "Label", new Vector2(.5f, .5f), Vector2.zero, size), value, 28);
-            return button;
+            lastSelected = -1;
+            Leave(window);
         }
     }
 }

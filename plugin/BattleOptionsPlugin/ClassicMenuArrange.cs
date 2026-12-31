@@ -849,17 +849,31 @@ namespace BattleOptions
         // a frame behind each row, in the list's own content so it scrolls and clips with the row
         static void FrameRows(RectTransform content)
         {
-            float inset = RowClip(content);
+            framedRows = content;
+            undo.Add(() => framedRows = null);
+            FrameNewRows(content, RowClip(content));
+        }
+
+        static void FrameNewRows(RectTransform content, float inset)
+        {
+            rowInset = inset;
             for (int i = content.childCount - 1; i >= 0; i--)
             {
                 var row = Rect(content.GetChild(i));
                 if (row == null || !row.gameObject.activeSelf || row.name.StartsWith("Battle Options", StringComparison.Ordinal)) continue;
+                if (fittedRows.ContainsKey(row.GetInstanceID())) continue;
                 Vector2 center = content.InverseTransformPoint(row.TransformPoint(row.rect.center));
                 var frame = AddFrame(content, center, row.rect.size + new Vector2(16f, -6f - 2f * inset), row.name + " window", front: true);
                 frame.SetSiblingIndex(row.GetSiblingIndex());
                 KeepTextsInside(row, frame);
             }
+            rowsAndFrames = content.childCount;
         }
+
+        // The list whose rows are framed. More Save Files gives it more or fewer rows as its pages turn.
+        static RectTransform framedRows;
+        static float rowInset;
+        static int rowsAndFrames;
 
         // The list's viewport is a little shorter than the rows it shows whole (FF V: three files, 12 px short at
         // 1080p), and the game scrolls a file just inside it: the file at the top or the bottom edge is cut by that
@@ -899,7 +913,8 @@ namespace BattleOptions
         sealed class FittedRow
         {
             public RectTransform Row, Frame;
-            public string Shape;
+            public Text[] Texts;
+            public long Shape;
             public readonly List<(RectTransform Target, Vector2 At)> Moved = new List<(RectTransform, Vector2)>();
         }
         static readonly Dictionary<int, FittedRow> fittedRows = new Dictionary<int, FittedRow>();
@@ -918,27 +933,34 @@ namespace BattleOptions
         // outside the press done for the empty file, so the File line sat on the date and the location stood above
         // the window (the Deck, FF V, 2026-12-18). A row whose shown texts change is fitted again, from where the
         // game put its texts.
-        static string RowShape(RectTransform row)
+        static long RowShape(FittedRow fitted)
         {
-            var shape = new System.Text.StringBuilder();
-            foreach (var text in row.GetComponentsInChildren<Text>(true))
-            {
-                if (text == null || !text.isActiveAndEnabled) continue;
-                shape.Append(text.GetInstanceID()).Append(string.IsNullOrWhiteSpace(text.text) ? '-' : '+');
-            }
-            return shape.ToString();
+            long shape = 17;
+            foreach (var text in fitted.Texts)
+                shape = shape * 31 + (text == null || !text.isActiveAndEnabled ? 1 : string.IsNullOrWhiteSpace(text.text) ? 2 : 3);
+            return shape;
         }
 
+        // Every frame, before it is drawn: a list that turns its page has other files in the same rows, and a row fitted a
+        // moment later would jump (the user, 2026-12-30: File 1 to File 100 and back).
         static void RefitRows()
         {
+            if (framedRows != null && framedRows.childCount != rowsAndFrames)
+            {
+                LayoutRebuilder.ForceRebuildLayoutImmediate(framedRows);
+                FrameNewRows(framedRows, rowInset);
+            }
             foreach (var fitted in fittedRows.Values)
             {
-                if (fitted.Row == null || fitted.Frame == null || !fitted.Row.gameObject.activeInHierarchy) continue;
-                if (RowShape(fitted.Row) == fitted.Shape) continue;
+                if (fitted.Row == null || fitted.Frame == null) continue;
+                bool shown = fitted.Row.gameObject.activeSelf;
+                if (fitted.Frame.gameObject.activeSelf != shown) fitted.Frame.gameObject.SetActive(shown);
+                if (!shown || !fitted.Row.gameObject.activeInHierarchy || RowShape(fitted) == fitted.Shape) continue;
                 // back where the game put them (the undo list still holds each first move's starting place)
                 for (int i = fitted.Moved.Count - 1; i >= 0; i--)
                     if (fitted.Moved[i].Target != null) fitted.Moved[i].Target.anchoredPosition = fitted.Moved[i].At;
                 fitted.Moved.Clear();
+                LayoutRebuilder.ForceRebuildLayoutImmediate(fitted.Row);   // texts that came on this frame have no size yet
                 FitTexts(fitted, again: true);
             }
         }
@@ -947,7 +969,8 @@ namespace BattleOptions
         {
             var row = fitted.Row;
             var frame = fitted.Frame;
-            fitted.Shape = RowShape(row);
+            fitted.Texts = row.GetComponentsInChildren<Text>(true);
+            fitted.Shape = RowShape(fitted);
             float clear = (InterfaceThemes.Active?.Frame.Thickness ?? 14) + 6f;
             var inside = frame.rect;
             var box = UnityEngine.Rect.MinMaxRect(inside.xMin + clear, inside.yMin + clear, inside.xMax - clear, inside.yMax - clear);
@@ -956,7 +979,7 @@ namespace BattleOptions
             UnityEngine.Rect all = default;
             bool any = false;
             string topName = null, bottomName = null;
-            foreach (var text in row.GetComponentsInChildren<Text>(true))
+            foreach (var text in fitted.Texts)
             {
                 // (an empty file's hidden details stand where the prefab left them, outside the row)
                 if (text == null || !text.isActiveAndEnabled) continue;
@@ -994,12 +1017,22 @@ namespace BattleOptions
             }
             if (!any || box.Contains(all.min) && box.Contains(all.max)) return;
             // The texts' block keeps its arrangement and moves inside the rim; one taller (or wider) than the room
-            // left there is pressed together, its lines keeping their order: rows of text never meet.
+            // left there is pressed together, its lines keeping their order: rows of text never meet. Its first line stays
+            // where the game has it when that is inside, so "File 5" stands at one height in a full row and an empty one.
+            float head = Mathf.Min(all.yMax, box.yMax);
             float Map(float v, float from, float length, float min, float room)
             {
                 float scale = length > room ? room / length : 1f;
                 float start = Mathf.Clamp(from, min, min + room - length * scale);
                 return start + (v - from) * scale;
+            }
+            // Down the row it is the lines' tops that are pressed together, so the first line is as high however many follow
+            float Height(UnityEngine.Rect line)
+            {
+                float room = head - box.yMin, play = all.height - line.height;
+                if (all.height <= room || play <= 0f) return Mathf.Clamp(all.yMin, box.yMin, head - all.height) - all.yMin;
+                float down = (all.yMax - line.yMax) / play * Mathf.Max(0f, room - line.height);
+                return head - down - line.yMax;
             }
             int moved = 0;
             foreach (var (target, drawn) in lines.Values)
@@ -1010,7 +1043,7 @@ namespace BattleOptions
                 foreach (var r in drawn) span = Union(span, r);
                 var shift = new Vector2(
                     Map(span.center.x, all.xMin, all.width, box.xMin, box.width) - span.center.x,
-                    Map(span.center.y, all.yMin, all.height, box.yMin, box.height) - span.center.y);
+                    Height(span));
                 if (shift.sqrMagnitude < .25f) continue;
                 fitted.Moved.Add((target, target.anchoredPosition));
                 Move(target, parent.InverseTransformVector(frame.TransformVector(shift)));

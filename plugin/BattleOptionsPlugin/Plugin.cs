@@ -35,7 +35,7 @@ namespace BattleOptions
     public class Plugin : BasePlugin
     {
         public const string Guid = "prmod.battleoptions";
-        public const string Version = "0.5.111";
+        public const string Version = "0.5.113";
         internal static FeatureHost Features;
 
         public override void Load()
@@ -175,6 +175,7 @@ namespace BattleOptions
 #if FF6_BUILD
             SnesBattleBg.ObserveStep();
 #endif
+            MoreSaves.Late();   // before the interface style, which fits the rows it shows
             try { Plugin.Features?.Get<BattleWindowStyle>()?.Tick(); }
             catch (Exception e) { Hooks.WarnOnce("retro menus", e); }
             AlwaysWalk.Tick();
