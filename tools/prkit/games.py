@@ -4,12 +4,15 @@
     g = games.get("ff5")
     g.installed, g.install, g.exe, g.data_dir, g.bundles, g.magicite_dir, g.plugins_dir
     g.vanilla           # this project's extract of the game's data (kit.py extract ff5)
+    g.store             # is it the Microsoft Store (Xbox app) copy?
     g.deck_install      # the same game on the Steam Deck
 
 Installs are found the way Steam records them: every library in libraryfolders.vdf, then
-steamapps/appmanifest_<appid>.acf's "installdir". Overrides, for odd setups:
+steamapps/appmanifest_<appid>.acf's "installdir". A game Steam doesn't have is then looked for where the
+Xbox app puts it: <drive>/XboxGames/<title>/Content. Overrides, for odd setups:
     PRKIT_<ID>_DIR        the game's folder, e.g. PRKIT_FF5_DIR=E:/Games/FINAL FANTASY V PR
     PRKIT_STEAM_LIBRARIES Steam library folders (os.pathsep-separated) instead of Steam's list
+    PRKIT_STORE_FOLDERS   the Xbox app's games folders (os.pathsep-separated) instead of each drive's
     PRKIT_DECK_HOST       ssh host of the Steam Deck (default "deck")
 Only FF6's names are checked on this machine (2026-11-11); the others' app ids and folder names
 are Steam's, and exe/data folders are found on disk rather than assumed.
@@ -101,6 +104,45 @@ def _manifest_installdir(text):
     return m.group(1) if m else None
 
 
+# --- the Microsoft Store (Xbox app) -----------------------------------------------------------------
+
+def _gaming_root(data):
+    """The folder named in a drive's .GamingRoot (the Xbox app's: "RGBX", a count, the name in UTF-16), or None."""
+    if not data.startswith(b"RGBX"):
+        return None
+    return data[8:].decode("utf-16-le", "ignore").partition("\0")[0].strip("\\/") or None
+
+
+def store_folders():
+    """The folders the Xbox app installs games in on this PC, one per drive it uses."""
+    env = os.environ.get("PRKIT_STORE_FOLDERS")
+    if env is not None:
+        return [p for p in env.split(os.pathsep) if p]
+    if os.name != "nt":
+        return []
+    import ctypes
+    found = []
+    for drive in os.listdrives():
+        if ctypes.windll.kernel32.GetDriveTypeW(drive) not in (2, 3):   # removable, fixed: a network drive can hang
+            continue
+        try:
+            with open(os.path.join(drive, ".GamingRoot"), "rb") as f:
+                name = _gaming_root(f.read())
+        except OSError:
+            continue
+        if name and os.path.isdir(os.path.join(drive, name)):
+            found.append(os.path.join(drive, name))
+    return found
+
+
+def _find_store_install(spec):
+    for folder in store_folders():
+        path = os.path.join(folder, spec.title, "Content")
+        if os.path.isdir(os.path.join(path, spec.title + "_Data")):
+            return os.path.normpath(path)
+    return None
+
+
 def _pids(process):
     """pids of running <process>.exe (tasklist; [] where there is none)."""
     try:
@@ -137,8 +179,8 @@ def _exe_path(pid):
 
 
 def find_install(spec, steam_only=False):
-    """(folder, installdir) of a game on this PC, or (None, spec.installdir). steam_only: Steam's own
-    install, ignoring PRKIT_<ID>_DIR (the copy the user plays)."""
+    """(folder, installdir) of a game on this PC, or (None, spec.installdir): Steam's copy, else the
+    Microsoft Store's. steam_only: Steam's own install, ignoring PRKIT_<ID>_DIR (the copy the user plays)."""
     env = None if steam_only else os.environ.get(f"PRKIT_{spec.id.upper()}_DIR")
     if env:
         return (os.path.normpath(env) if os.path.isdir(env) else None), os.path.basename(os.path.normpath(env))
@@ -151,7 +193,7 @@ def find_install(spec, steam_only=False):
         path = os.path.join(lib, "steamapps", "common", installdir)
         if os.path.isdir(path):
             return os.path.normpath(path), installdir
-    return None, spec.installdir
+    return None if steam_only else _find_store_install(spec), spec.installdir
 
 
 # --- one game -------------------------------------------------------------------------------------
@@ -179,6 +221,11 @@ class Game:
             raise FileNotFoundError(f"{self.title} PR isn't installed on this PC "
                                     f"(set PRKIT_{self.id.upper()}_DIR if Steam's list misses it)")
         return self.install
+
+    @property
+    def store(self):
+        """Is this the Microsoft Store (Xbox app) copy? (MODDING.md, "Microsoft Store copies")"""
+        return self.installed and os.path.exists(os.path.join(self.install, "MicrosoftGame.Config"))
 
     # the game's exe and Unity data folder: <stem>.exe beside <stem>_Data
     @property
