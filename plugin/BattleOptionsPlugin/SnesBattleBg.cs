@@ -633,8 +633,8 @@ namespace BattleOptions
                 {
                     if (++frames % 10 != 1 || !CamerasReady()) return;
                     camerasPending = false;
-                    DrawWhole(wholeSource);
-                    PlaceFormation();
+                    if (wholePicture) { DrawWhole(wholeSource); PlaceFormation(); }
+                    else FitTarget();
                     Report("cameras on");
                     return;
                 }
@@ -674,7 +674,7 @@ namespace BattleOptions
                 var sprite = next.sprite;
                 if (sprite == null || !sprite.name.StartsWith($"BG_FF{(int)Game.Current}_", StringComparison.OrdinalIgnoreCase)) { if (keep) Off(); return; }
                 var name = sprite.name.ToLowerInvariant();
-                var file = Path.Combine(folder, "g_" + name + ".png");
+                var file = PictureFile(folder, name);
                 if (!File.Exists(file)) { Status = $"no {Path.GetFileName(file)}"; if (keep) Off(); return; }
                 var rect = sprite.rect;
                 var moving = GameFeatures.HasSnesArt ? SnesBattleMotion.Of(folder, sprite.name) : null;
@@ -728,9 +728,13 @@ namespace BattleOptions
                 motion = whole ? moving : null;
                 motionTime = motionTick = 0;
                 motionDraws = 0;
-                if (whole) RemasterBackdropMotion.Stop(bg, next, sprite.name);
-                camerasPending = whole && !CamerasReady();
+                // an NES picture (a strip of scenery over black) keeps the remaster's layout: everyone stands where the
+                // remaster puts them, and only the picture is fitted, so its pixels are the monsters' size and square
+                bool strip = GameFeatures.HasNesArt;
+                if (whole || strip) RemasterBackdropMotion.Stop(bg, next, sprite.name);
+                camerasPending = (whole || strip) && !CamerasReady();
                 if (whole) DrawWhole(picture);
+                else if (strip && !camerasPending) FitTarget();
                 if (!keep)
                 {
                     snesFeetPlaced = feetTries = 0;
@@ -742,10 +746,26 @@ namespace BattleOptions
                     if (!camerasPending) PlaceFormation();
                 }
                 pictureName = sprite.name;
-                pictureDrawn = scrollingSky ? "SNES scrolling sky" : $"{GameFeatures.ArtSystem} picture as supplied";
+                pictureDrawn = scrollingSky ? "SNES scrolling sky" : $"{GameFeatures.ArtSystem} picture {Path.GetFileName(file)}";
                 Report(when);
             }
             catch (Exception e) { Status = $"error: {e.Message}"; Kit.Warn($"[{GameFeatures.ArtSystem.ToLowerInvariant()} background] {e}"); Off(); }
+        }
+
+        // The picture of a background: a place that shares its remaster background with others but had an original of its
+        // own has a file named after its map (g_bg_ff3_12@map_30051.png: every floor; @map_30131_6: that one).
+        static string PictureFile(string folder, string name)
+        {
+            var usual = Path.Combine(folder, "g_" + name + ".png");
+            if (!GameFeatures.HasNesArt) return usual;
+            var map = Master.Get<Last.Data.Master.Map>(MapScripts.MapId);
+            foreach (var place in new[] { map?.MapName, map?.AssetName })
+            {
+                if (string.IsNullOrEmpty(place)) continue;
+                var own = Path.Combine(folder, $"g_{name}@{place.ToLowerInvariant()}.png");
+                if (File.Exists(own)) return own;
+            }
+            return usual;
         }
 
         static string pictureName = "", pictureDrawn = "";
