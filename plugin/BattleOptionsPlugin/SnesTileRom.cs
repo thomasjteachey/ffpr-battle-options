@@ -185,8 +185,8 @@ namespace BattleOptions
                         foreach (var row in group) ids[row.Frame] = row.Id;
                         cells[group.Key] = ids;
                         // (the NES games' tables list only cells whose every frame is known, one the NES leaves as it
-                        // is among them: the second column of FF III's Altar Cave passage)
-                        if (table.Game < 4 || ids.Any(id => id != ids[0])) atlas.ChangingSceneCells.Add(group.Key);
+                        // is among them: the second column of FF III's Altar Cave passage; FF V's table the same)
+                        if (table.Game < 4 || table.Game == 5 || ids.Any(id => id != ids[0])) atlas.ChangingSceneCells.Add(group.Key);
                     }
                     atlas.Frames[layer] = cells;
                 }
