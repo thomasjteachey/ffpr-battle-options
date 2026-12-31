@@ -77,7 +77,8 @@ namespace BattleOptions
                 {
                     if (player?.ownedCharacterData == null) continue;
                     var actor = battle.EventCommand.GetPlayerEntity(player.ownedCharacterData.Id);
-                    var animator = actor?.GetAnimator()?.TryCast<FF6BattlePlayerAnimatorBase>();
+                    if (actor == null) continue;   // also a fighter already destroyed: a reset to the title cuts the battle short
+                    var animator = actor.GetAnimator()?.TryCast<FF6BattlePlayerAnimatorBase>();
                     if (animator == null) continue;
                     var now = animator.GetState();
                     TestKneelTick(battle, player, actor.transform, animator, now);
