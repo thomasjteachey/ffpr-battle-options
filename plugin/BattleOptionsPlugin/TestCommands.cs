@@ -654,6 +654,7 @@ namespace BattleOptions
                 if (args.Length == 3 && args[0] == "place" && float.TryParse(args[1], out var placeX) && float.TryParse(args[2], out var placeY))
                     return Place(placeX, placeY);
                 if (args.Length >= 1 && args[0] == "order") return Order();
+                if (args.Length >= 1 && args[0] == "openings") return Openings(args);
                 if (args.Length >= 1 && args[0] == "rules")
                 {
                     // "bo rules TurnOrder=player;PartyMaxHP=150": what a mod would set; "bo rules none" takes them away
@@ -1133,6 +1134,23 @@ namespace BattleOptions
                 return $"camp state {menu.stateMachine?.Current}; focus {focus}; formation shortcut {formationShortcut}; key help {string.Join(", ", icons)}; entries {string.Join(" ", entries)}";
             }
             return "camp closed";
+        }
+
+        // "bo openings open": every gate, door and chest of the room as it stands once an event has opened it;
+        // "bo openings shut": as before. No event runs: only the tiles change (the walls of a shut gate stay).
+        static string Openings(string[] args)
+        {
+            var fc = UnityEngine.Object.FindObjectOfType<FieldMap>()?.fieldController;
+            if (fc?.entityList == null) return "error: not on the field";
+            int regions = 0, tiles = 0;
+            foreach (var entity in fc.entityList)
+            {
+                if (entity?.TryCast<Last.Entity.Field.FieldTileAnimRegionEntity>() is not { } region) continue;
+                regions++;
+                tiles += region.animationUVDatas?.Length ?? 0;
+                if (args.Length > 1) region.CueAnimation("", args[1] == "open" ? 1f : 0f);
+            }
+            return $"openings: {regions} regions, {tiles} tiles {(args.Length > 1 ? args[1] : "")}";
         }
 
         // bo place <x> <y>: the party leader onto a cell of the map, for a picture of a sprite against the tiles there

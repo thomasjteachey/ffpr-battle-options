@@ -280,6 +280,10 @@ Owzer’s Mansion and the exterior deck of the Blackjack (0.5.37).
 In FF V, SNES Tiles uses the original field overlays so terrain such as the slopes on North
 Mountain can cover the party correctly (0.5.39).
 
+In FF V, a gate, door or chest that opens shows the SNES game's own opened tile, also when you come back to the
+room (0.5.129): the paving behind Castle Tycoon's gate, for one. In a few places the remaster's art still shows
+once something has changed: quicksand and other slow scenes, and rooms the remaster laid out differently.
+
 In FF VI, Zone Eater's ceiling stays raised until the room's timer drops it (0.5.41).
 
 In FF V and FF VI, SNES Tiles keeps the foreground cover of stairs and railings on every
