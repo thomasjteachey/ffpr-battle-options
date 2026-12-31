@@ -300,6 +300,7 @@ namespace BattleOptions
                 if (args.Length >= 1 && args[0] == "steady")
                     return SteadyAudit.Run(args.Length >= 2 && int.TryParse(args[1], out var steady) ? steady : 0);
                 if (args.Length >= 1 && args[0] == "campstate") return CampState();
+                if (args.Length >= 1 && args[0] == "rate") return Multipliers.Test(args[1..]);
                 if (args.Length >= 2 && args[0] == "motionclock")
                 {
                     ClassicMenuLayout.FrameClock = args[1] == "on";
