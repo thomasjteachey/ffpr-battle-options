@@ -281,7 +281,8 @@ In FF V, SNES Tiles uses the original field overlays so terrain such as the slop
 Mountain can cover the party correctly (0.5.39).
 
 In FF V, a gate, door or chest that opens shows the SNES game's own opened tile, also when you come back to the
-room (0.5.129): the paving behind Castle Tycoon's gate, for one. In a few places the remaster's art still shows
+room (0.5.129): the paving behind Castle Tycoon's gate, for one. The pit and hidden passage on level 4 of Ronka Ruins,
+the bridge in the Rift and the beds pushed together follow since 0.5.130. In a few places the remaster's art still shows
 once something has changed: quicksand and other slow scenes, and rooms the remaster laid out differently.
 
 In FF VI, Zone Eater's ceiling stays raised until the room's timer drops it (0.5.41).
