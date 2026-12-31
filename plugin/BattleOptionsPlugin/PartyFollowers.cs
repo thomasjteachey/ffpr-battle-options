@@ -1,4 +1,3 @@
-#if PRKIT_PORTS
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -28,7 +27,7 @@ namespace BattleOptions
     // leader's tile, hidden behind them, and files out as they walk.
     class PartyFollowers : Feature
     {
-        internal static bool Offered => Game.Current is PrGame.FF4 or PrGame.FF5 or PrGame.FF6;
+        internal static bool Offered => true;   // all six games
         internal static bool Wanted => Offered && Settings.PartyFollowers?.Value == true;
 
         sealed class Step
@@ -201,8 +200,8 @@ namespace BattleOptions
         {
             int state = (int)player.moveState;   // Walk 0, Dush 1; the rest ride, fly or slide
             not = state != 0 && state != 1 ? $"move state {state}"
-#if !FF4_BUILD
-                : player.IsRiging ? "riding"   // FF IV has no riders' art: its chocobo is a move state
+#if FF3_BUILD || FF5_BUILD || FF6_BUILD
+                : player.IsRiging ? "riding"   // FF I, II and IV have no riders' art: a mount is a move state
 #endif
                 : (int)fc.MapViewType == 1 ? "bird's-eye view"
                 : !player.gameObject.activeInHierarchy ? "leader hidden"
@@ -754,6 +753,57 @@ namespace BattleOptions
         }
         static int skipBeside, besideCount;   // each call takes the next one
 
+        // a test's chat with the followers out: someone with something to say onto the tile the leader faces
+        internal static string Call()
+        {
+            var fc = FieldMaps.Controller;
+            var player = fc?.player;
+            if (player == null || FieldMaps.MainGameState != SubSceneManagerMainGame.State.Player) return "error: needs the idle field";
+            foreach (var e in fc.entityList)
+            {
+                var npc = e?.TryCast<FieldNonPlayer>();
+                var who = npc?.Property?.TryCast<PropertyNpc>();
+                if (who == null || who.ScriptId <= 0 || !npc.gameObject.activeInHierarchy || !npc.CanAction) continue;
+                var at = player.transform.position;
+                var facing = player.GetNormalizedDirectionVector();
+                npc.transform.position = new Vector3(at.x + facing.x * Tile, at.y + facing.y * Tile, at.z);
+                return $"called {npc.gameObject.name}, script {who.ScriptId}, facing {facing.x:0},{facing.y:0}";
+            }
+            return "error: nobody to talk to";
+        }
+
+        // a test's vehicle: an event's own calls, by name (which vehicles there are differs per game); no name: the names
+        internal static string Ride(string name)
+        {
+            var calls = typeof(Last.Interpreter.Instructions.SystemCall.Current);
+            if (name == null)
+            {
+                var names = new List<string>();
+                foreach (var c in calls.GetMethods()) if (c.IsStatic && c.Name.StartsWith("GetO")) names.Add(c.Name);
+                return "calls: " + string.Join(" ", names);
+            }
+            if (int.TryParse(name, out int state))   // FF I has no such calls: the leader's move state alone (3: the ship ...), 0 back on foot
+            {
+                var player = FieldMaps.Controller?.player;
+                if (player == null) return "error: no field";
+                foreach (var m in typeof(FieldPlayer).GetMethods())
+                {
+                    var takes = m.GetParameters();
+                    if (m.Name != "ChangeMoveState" || takes.Length == 0 || !takes[0].ParameterType.IsEnum) continue;
+                    var given = new object[takes.Length];
+                    given[0] = Enum.ToObject(takes[0].ParameterType, state);
+                    for (int i = 1; i < given.Length; i++) given[i] = takes[i].ParameterType.IsValueType ? Activator.CreateInstance(takes[i].ParameterType) : null;
+                    m.Invoke(player, given);
+                    return $"move state {(int)player.moveState} ({player.moveState})";
+                }
+                return "error: no ChangeMoveState";
+            }
+            var call = AccessTools.Method(calls, name);
+            if (call == null) return $"error: this game has no {name}";
+            try { return $"{name}: {call.Invoke(null, new object[] { null })}"; }
+            catch (Exception e) { return $"error: {name}: {(e.InnerException ?? e).Message}"; }
+        }
+
         static string Look(FieldSpriteEntity e)
         {
             var at = e.transform.localPosition;
@@ -764,21 +814,3 @@ namespace BattleOptions
         }
     }
 }
-#else
-namespace BattleOptions
-{
-    // FF I-III: not offered (their party followers would need their own check in game)
-    class PartyFollowers : PrKit.Feature
-    {
-        internal static bool Offered => false;
-        internal static void AfterLeader(Last.Entity.Field.FieldPlayer player) { }
-        internal static void RestoreLeader() { }
-        internal static bool TestRawFloors;
-        internal static System.Collections.Generic.IEnumerable<Last.Entity.Field.FieldEntity> OnScreen() => System.Array.Empty<Last.Entity.Field.FieldEntity>();
-        internal static string Describe() => "party followers: not in this game";
-        internal static string Beside() => "party followers: not in this game";
-        internal static string Poison(int slot) => "party followers: not in this game";
-        internal static string Lead(int slot) => "party followers: not in this game";
-    }
-}
-#endif

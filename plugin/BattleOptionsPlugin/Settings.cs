@@ -63,7 +63,7 @@ namespace BattleOptions
                     "A column of the party's and the enemies' sprites down the right edge of the battle, in the order they are expected to act, soonest at the top. Config menu: Turn Order.");
             }
             CombatLog = cfg.Bind("Settings", "CombatLog", false,
-                "Record actions, targets, damage, healing, MP costs and status changes. In battle, choose Combat Log on the Row page of the commands.");
+                "Record actions, targets, damage, healing, MP costs and status changes. In battle, choose Combat Log on " + Words.CombatLogPage + ".");
             SmartAuto = cfg.Bind("Settings", "SmartAutoBattle", true,
                 "Characters follow the rules set for them under [SmartAuto] in auto-battle. Off: the game's own auto-battle for everyone; the rules are kept. With no rules set, on and off are the same.");
             BattleSummary = cfg.Bind("Settings", "BattleSummary", false,
@@ -341,7 +341,12 @@ namespace BattleOptions
         internal const string BattleSpeedName = "Extra Battle Speed";
         internal const string BattleSpeedHelp = "Speeds up every battle: gauges, animations and effects together. Multiplies with Auto-Battle Speed.";
         internal const string CombatLogName = "Combat Log";
-        internal const string CombatLogHelp = "Record actions, targets, damage, healing, MP costs and status changes. In battle, choose it on the Row page of the commands.";
+#if PRKIT_PORTS
+        internal const string CombatLogPage = "the Row page of the commands";
+#else
+        internal const string CombatLogPage = "the second page of the commands (Left or Right)";
+#endif
+        internal const string CombatLogHelp = "Record actions, targets, damage, healing, MP costs and status changes. In battle, choose it on " + CombatLogPage + ".";
         internal const string SaveActionsName = "Save File Actions";
         internal const string SaveActionsHelp = "On the Save screen, copy the highlighted file with Left or delete it with Right. Both ask first.";
         internal const string EncounterFrequencyName = "Encounter Frequency";

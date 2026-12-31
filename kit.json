@@ -1,8 +1,8 @@
 {
   "url": "https://github.com/thomasjteachey/ffpr-kit.git",
   "path": "pr/plugin/PrKit",
-  "commit": "5824779004ba7a0170f8da57590819e3aea107d4",
-  "subject": "OptionRules: one mod's say over another's settings, defined in one place",
+  "commit": "e6750ae8be5dcdf7bcc852c498d16a2f0cf8f3a7",
+  "subject": "Train 20261231-0447 (#337)",
   "tools": {
     "tools/pr_atlas.py": "pr/tools/pr_atlas.py",
     "tools/pr_bundle.py": "pr/tools/pr_bundle.py",

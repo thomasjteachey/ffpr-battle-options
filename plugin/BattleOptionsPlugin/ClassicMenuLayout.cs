@@ -90,6 +90,7 @@ namespace BattleOptions
                         RefitRows();
                         return;
                     }
+                if (theme.Field.Roster) MakeGuestRoom();
                 if (theme.Field.Roster && TryCamp(submenus.transform, "status_info(Clone)", "SNES Roster", theme.Field, Roster,
                     ready: RosterReady))
                 {
@@ -102,6 +103,56 @@ namespace BattleOptions
                 }
             }
             Restore();
+        }
+
+        // ---- a place for another mod's window (GuestWindows.cs) ----
+
+        static float guestRoom;             // how much of the column is given up for it, in the menu's units
+        static RectTransform guestPlace;
+        static float columnWidth = 460f, columnHeight = 790f;
+
+        static void MakeGuestRoom()
+        {
+            float room = GuestWindows.Room(columnWidth, columnHeight);
+            if (Mathf.Abs(room - guestRoom) < .5f) return;
+            if (screen == "SNES Roster") Restore();   // laid out again on this same frame
+            guestRoom = room;
+        }
+
+        // the main menu's own page, the cursor on its commands (the controller's first state)
+        static bool MainPage => camp != null && camp.stateMachine != null && (int)camp.stateMachine.Current == 0;
+
+        // the place made in the column, on the screen now
+        static Box GuestPlace(out float unit)
+        {
+            unit = Mathf.Min(Screen.width / 1920f, Screen.height / 1080f);
+            var commands = Find(camp.mainManuView?.CommandMenuParent?.transform, "comand_menu(Clone)/base");
+            if (commands == null || commands.rect.width <= 0f) return default;
+            var column = GuestWindows.OnScreen(commands);
+            unit = column.W / commands.rect.width;
+            return screen == "SNES Roster" && guestPlace != null ? GuestWindows.OnScreen(guestPlace) : default;
+        }
+
+        static bool Shown(GameObject menu)
+        {
+            var label = CommandLabel();
+            return label == null || (label.isActiveAndEnabled && label.canvasRenderer.GetInheritedAlpha() > .5f);
+        }
+
+        internal static void PlaceGuests()
+        {
+            if (BattleWindowStyle.ThemeFrame() == null) { GuestWindows.LeaveAlone(); return; }   // the remaster's own menu is the other mod's to fit
+            var menu = CampRoot();
+            if (menu == null) { GuestWindows.Tick(null, false, false, default, Mathf.Min(Screen.width / 1920f, Screen.height / 1080f)); return; }
+            var place = GuestPlace(out float unit);
+            GuestWindows.Tick(menu, MainPage, Shown(menu), place, unit);
+        }
+
+        // one of the command window's labels: the menu's letters and their size
+        internal static Text CommandLabel()
+        {
+            var contents = camp?.commandMenuController?.contents;
+            return contents == null || contents.Count == 0 ? null : contents[0]?.NameText?.TryCast<Text>();
         }
 
         // The SNES games show no button prompts in battle: the remaster's key hints (Auto-Battle, More Commands, the
@@ -410,6 +461,13 @@ namespace BattleOptions
             }
 
             float railWidth = rail + extraRail;
+            float timeHeight = Mathf.Round(roster.rect.height * theme.TimeHeight);
+            float statsHeight = roster.rect.height - railHeight - timeHeight - gap * 2f;
+            columnWidth = railWidth;
+            columnHeight = roster.rect.height;
+            bool steps = Find(play, "player_info(Clone)/PlayInfo/hosu")?.gameObject.activeInHierarchy == true;
+            if (guestRoom > 0f)
+                (railHeight, timeHeight, statsHeight) = GuestRules.Column(roster.rect.height, gap, guestRoom, timeHeight, steps);
             HideFrame(railPanel.Find("window"));
             commandRail = new CommandRail(railPanel, camp.commandMenuController, theme.Rail, railWidth, railHeight, extraRail, gap);
 
@@ -428,10 +486,8 @@ namespace BattleOptions
                 layout.enabled = false;
             }
             var top = summary.InverseTransformPoint(roster.TransformPoint(new Vector3(0, roster.rect.yMax))).y;
-            float timeHeight = Mathf.Round(roster.rect.height * theme.TimeHeight);
             float timeY = top - railHeight - gap - timeHeight / 2f;
-            float statsHeight = roster.rect.height - railHeight - timeHeight - gap * 2f;
-            float statsY = top - roster.rect.height + statsHeight / 2f;
+            float statsY = timeY - timeHeight / 2f - gap - statsHeight / 2f;
             float x = summary.rect.center.x + extraRail / 2f;
             float timeWidth = railWidth;
             float statsWidth = railWidth;
@@ -444,13 +500,20 @@ namespace BattleOptions
             else
             {
                 float counterHeight = timeHeight + statsHeight + gap;
-                AddFrame(summary, new Vector2(x, top - roster.rect.height + counterHeight / 2f),
+                AddFrame(summary, new Vector2(x, statsY - statsHeight / 2f + counterHeight / 2f),
                     new Vector2(railWidth, counterHeight), "Play information");
             }
             float right = x + railWidth / 2f;
             AlignSummaryRow(summary, "Time", timeY, right, timeWidth);
             AlignSummaryRow(summary, "hosu", statsY + statsHeight * 0.21f, right, statsWidth);
-            AlignSummaryRow(summary, "Gil", statsY - statsHeight * 0.21f, right, statsWidth);
+            // (a window brought down to one line has it in its middle)
+            AlignSummaryRow(summary, "Gil", guestRoom > 0f && !steps ? statsY : statsY - statsHeight * 0.21f, right, statsWidth);
+            if (guestRoom > 0f)
+            {
+                CenterLetters(summary, "Time", timeY);
+                if (!steps) CenterLetters(summary, "Gil", statsY);
+            }
+            if (guestRoom > 0f) guestPlace = AddPlace(summary, new Vector2(x, top - roster.rect.height + guestRoom / 2f), new Vector2(railWidth, guestRoom));
 #if FF3_BUILD
             // FF III's value fields draw past their RectTransform bounds. Leave
             // room inside the narrow classic counters for the visible glyphs.
@@ -786,6 +849,28 @@ namespace BattleOptions
             var labelSize = label.InverseTransformVector(summary.TransformVector(new Vector3(labelWidth, 0)));
             SetWidth(label, labelSize.x);
             MoveSummaryText(summary, label, targetLeft - SummaryX(summary, label, label.rect.xMin));
+        }
+
+        // The game's rows hold their letters off their middle (the time low, the gil high), which shows in a window of one line.
+        static void CenterLetters(RectTransform summary, string name, float y)
+        {
+            var row = Find(summary, name);
+            var text = Find(row, "TimeText")?.GetComponent<Text>();
+            if (text == null || string.IsNullOrEmpty(text.text)) return;
+            var made = text.cachedTextGenerator;
+            made.PopulateWithErrors(text.text, text.GetGenerationSettings(text.rectTransform.rect.size), text.gameObject);
+            var verts = made.GetVerticesArray();
+            float low = float.PositiveInfinity, high = float.NegativeInfinity;
+            for (int i = 0; i + 3 < (verts?.Length ?? 0); i += 4)
+            {
+                float top = verts[i].position.y, bottom = verts[i + 2].position.y;
+                if (top == bottom) continue;
+                low = Mathf.Min(low, Mathf.Min(top, bottom));
+                high = Mathf.Max(high, Mathf.Max(top, bottom));
+            }
+            if (high <= low) return;
+            var middle = text.rectTransform.TransformPoint(new Vector3(0f, (low + high) / 2f / text.pixelsPerUnit));
+            Move(row, row.parent.InverseTransformVector(summary.TransformVector(new Vector3(0f, y - summary.InverseTransformPoint(middle).y))));
         }
 
         static float SummaryX(RectTransform summary, RectTransform child, float x) =>
@@ -1261,6 +1346,21 @@ namespace BattleOptions
             rect.sizeDelta = size;
             BattleWindowStyle.DrawFrame(rect);
             if (restore) undo.Add(() => RemoveFrame(rect));
+            return rect;
+        }
+
+        // an empty part of the menu that moves with it
+        static RectTransform AddPlace(RectTransform parent, Vector2 center, Vector2 size)
+        {
+            var go = new GameObject("Battle Options · Guest window");
+            go.layer = parent.gameObject.layer;
+            var rect = go.AddComponent<RectTransform>();
+            rect.SetParent(parent, false);
+            go.AddComponent<LayoutElement>().ignoreLayout = true;
+            rect.anchorMin = rect.anchorMax = parent.pivot;
+            rect.anchoredPosition = center;
+            rect.sizeDelta = size;
+            undo.Add(() => { if (guestPlace == rect) guestPlace = null; RemoveFrame(rect); });
             return rect;
         }
 

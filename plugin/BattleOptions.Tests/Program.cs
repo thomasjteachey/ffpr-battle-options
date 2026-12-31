@@ -38,6 +38,9 @@ static class Program
         Check("Smart Auto-Battle: healing", SmartHealing);
         Check("Smart Auto-Battle: cures, worst status first", SmartCures);
         Check("Smart Auto-Battle: weaknesses", SmartWeaknesses);
+        Check("Other mods' windows: a scene over the whole screen is no window", GuestScenes);
+        Check("Other mods' windows: whole, in proportion, inside their place", GuestPlaces);
+        Check("Other mods' windows: the menu's column still fits", GuestColumn);
         Console.WriteLine(failed == 0 ? "all passed" : $"{failed} failed");
         return failed;
     }
@@ -494,5 +497,47 @@ static class Program
         var tiles = new ModTiles();
         tiles.Look(5);
         Is(tiles.Room == null && !tiles.Free("map024") && !tiles.Free("MAP024") && tiles.Free("map025"), "the sheet, and no other");
+    }
+
+    static readonly Box Deck = new(0f, 0f, 1280f, 800f);
+    // the Restoration Project's moon window on the Steam Deck: 43 pixels of it are off the screen
+    static readonly Box MoonOnDeck = new(851.8f, 0f, 470.6f, 276.5f);
+
+    static void GuestScenes()
+    {
+        Is(GuestRules.FillsScreen(Deck, Deck), "a curtain");
+        Is(GuestRules.FillsScreen(new Box(0f, 40f, 1280f, 720f), Deck), "a 16:9 film on a 16:10 screen");
+        Is(!GuestRules.FillsScreen(MoonOnDeck, Deck), "a window");
+        Is(!GuestRules.FillsScreen(new Box(0f, 0f, 1280f, 200f), Deck), "a message box as wide as the screen");
+    }
+
+    static void GuestPlaces()
+    {
+        var place = new Box(916f, 190f, 300f, 160f);
+        var at = GuestRules.Into(MoonOnDeck, place);
+        Is(place.Holds(at, .01f), "inside its place");
+        Is(Math.Abs(at.W / at.H - MoonOnDeck.W / MoonOnDeck.H) < .001f, "in its own proportions");
+        var small = new Box(10f, 10f, 100f, 50f);
+        var kept = GuestRules.Into(small, place);
+        Is(kept.W == 100f && kept.H == 50f && place.Holds(kept, .01f), "a small one is not made larger");
+        var back = GuestRules.OnScreen(MoonOnDeck, Deck);
+        Is(Deck.Holds(back, .01f) && back.W == MoonOnDeck.W && back.Y == 0f, "one that ran off the side comes back in, as large as it was");
+        Is(GuestRules.OnScreen(small, Deck) == small, "one that is whole stays put");
+        Is(Deck.Holds(GuestRules.OnScreen(new Box(-50f, -50f, 1600f, 400f), Deck), .01f), "one too large for the screen");
+    }
+
+    static void GuestColumn()
+    {
+        foreach (bool steps in new[] { false, true })
+        foreach (float room in new[] { 114f, 237f })
+        {
+            var (commands, time, counters) = GuestRules.Column(790f, 8f, room, 120f, steps);
+            Is(Math.Abs(commands + time + counters + room + 3f * 8f - 790f) < .01f, "the windows and their gaps fill the column");
+            Is(commands >= 9f * 38f, $"room for nine commands (steps {steps}, window {room})");
+        }
+        Is(GuestRules.Suits(MoonOnDeck, 334f), "the moon's window goes in the column");
+        Is(!GuestRules.Suits(new Box(169.4f, 17.6f, 941.2f, 129.4f), 334f), "the DS thoughts, a message across the screen, don't");
+        Is(GuestRules.RoomFor(MoonOnDeck, 460f, 237f) == 237f, "a tall window takes no more than its share");
+        Is(GuestRules.RoomFor(default, 460f, 237f) == 0f, "none, no room");
     }
 }

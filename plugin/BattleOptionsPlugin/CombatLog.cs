@@ -37,13 +37,21 @@ namespace BattleOptions
         static Last.UI.Cursor finger;
         static RectTransform fingerAnchor;
         static readonly List<Last.UI.Cursor> greyed = new();
+        // How often to look at the fighters' statuses, in frames. Only between two actions, since the game works out an
+        // action's result before showing it; FF I to III, turn-based, leave only a few frames there.
+#if PRKIT_PORTS
+        const int ConditionFrames = 6;
+#else
+        const int ConditionFrames = 1;
+#endif
+
         public override void Update()
         {
             try
             {
                 MenuKeys.UpdateModalRelease();
                 if (!CaptureEnabled) { Close(); return; }
-                if (Time.frameCount % 6 == 0) CaptureConditions();
+                if (Time.frameCount % ConditionFrames == 0) CaptureConditions();
                 var keyboard = Keyboard.current;
                 var pad = Gamepad.current;
                 if (!open) return;
