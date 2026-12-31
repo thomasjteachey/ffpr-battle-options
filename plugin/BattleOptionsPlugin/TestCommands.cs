@@ -628,6 +628,7 @@ namespace BattleOptions
                     }
                     return $"config rows [{string.Join(" | ", rows)}]; graphic display {ConfigMenu.GraphicDisplayNote}; display {Words.DisplayChoices[ConfigMenu.DisplayIndex]}";
                 }
+                if (args.Length >= 1 && args[0] == "pixelmenus") return PixelMenus.Report(args);
                 if (args.Length >= 1 && args[0] == "crt") return $"crt {Settings.CrtFilter.Value} grid-only {Settings.CrtGridOnly.Value} fill {Settings.CrtFill.Value}: {PixelCrt.Last}; battle UI positions adjusted {PixelCrt.Adjusted}; {PixelCrt.LastWorldSprites}; {PixelCrt.LastMenus}";
                 if (args.Length >= 1 && args[0] == "where") return Where();
                 if (args.Length == 3 && args[0] == "place" && float.TryParse(args[1], out var placeX) && float.TryParse(args[2], out var placeY))
