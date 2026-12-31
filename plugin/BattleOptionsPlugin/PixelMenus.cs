@@ -18,7 +18,7 @@ namespace BattleOptions
     //
     // Only what is drawn changes, in the picture's or the text's own mesh: its rectangle, font size and best fit stay the
     // game's, so no layout, and nothing else that sizes labels, ever sees it.
-    //  * a picture is scaled about its middle to the nearest whole number of cells a pixel, then moved onto them;
+    //  * a picture is scaled about its own anchor (a character's feet) to the nearest whole number of cells a pixel, then moved onto them;
     //  * a text is laid out again by our own generator at the nearest size whose pixels are whole cells, and each line is
     //    moved onto them. One that would not fit its place at that size stays as the game draws it.
     //  * a shadow or an outline (Unity's effects, copies of the letters 1 or 2 units away) is whole cells away, one at least.
