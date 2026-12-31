@@ -57,7 +57,6 @@ namespace BattleOptions
         static int generation;
         const int Pages = (GameFiles + Added) / GameFiles;
         static SaveListController scrolled;   // its rows weren't laid out yet when it opened
-        static int scrolledFrame;
 
         internal static IEnumerable<SaveSlotData> OlderAutosaves => On ? older.Where(a => a != null) : Enumerable.Empty<SaveSlotData>();
 
@@ -130,11 +129,12 @@ namespace BattleOptions
             }
         }
 
-        // The game has read its slots (at the start, and again when a mod changes its list): 20 files are there, ours aren't.
-        public override void Update()
+        // After the game's own update and before anything is drawn: a list that opened or turned its page this frame shows its
+        // rows, its place and its page number as they stay, from its first frame.
+        internal static void Late()
         {
             if (!hooked) return;
-            if (scrolled != null && Time.frameCount > scrolledFrame)
+            if (scrolled != null)
             {
                 var list = scrolled;
                 scrolled = null;
@@ -142,6 +142,12 @@ namespace BattleOptions
             }
             try { ShowPage(); }
             catch (Exception e) { Hooks.WarnOnce("more saves page", e); }
+        }
+
+        // The game has read its slots (at the start, and again when a mod changes its list): 20 files are there, ours aren't.
+        public override void Update()
+        {
+            if (!hooked) return;
             var slots = SaveSlotManager.instance?.SaveSlotDataList;
             if (slots == null || slots.Count < GameFiles) return;
             if (slots[slots.Count - 1]?.Id >= FirstAdded) return;
@@ -252,6 +258,7 @@ namespace BattleOptions
             internal SaveListController List;
             internal int Page;
             internal bool Ready;   // the game has made its own rows
+            internal readonly Stack<SaveContentController> Spare = new();   // rows a shorter page has no use for, hidden
         }
 
         static readonly List<View> views = new List<View>();
@@ -291,8 +298,8 @@ namespace BattleOptions
                 if (On && loading && data.Count > 0 && data[0]?.Id == SaveSlotManager.AutoSlotId)
                     for (int i = 0; i < older.Length; i++) if (older[i] != null) data.Insert(1 + i, older[i]);
                 if (On) Exist(data);
-                if (rows.Count < data.Count) Make(__instance, data.Count);
-                else if (rows.Count > data.Count) Drop(__instance, data.Count);
+                if (rows.Count < data.Count) Make(view, data.Count);
+                else if (rows.Count > data.Count) Drop(view, data.Count);
             }
             catch (Exception e) { Hooks.WarnOnce("more saves rows", e); }
         }
@@ -343,6 +350,23 @@ namespace BattleOptions
             ScrollSoon(list);
         }
 
+        // The hand on a file, on its page
+        internal static void GoTo(SaveListController list, int slot)
+        {
+            int Row()
+            {
+                for (int i = 0; i < list.DataList.Count; i++) if (list.DataList[i]?.Id == slot) return i;
+                return list.selectCursor.Index;
+            }
+            var view = Under(list.selectCursor);
+            if (view != null && view.Page != PageOf(slot)) { Turn(view, PageOf(slot), Row); return; }
+            int now = list.selectCursor.Index, row = Row();
+            if (row == now) return;
+            list.selectCursor.Index = row;
+            // as far as it has to scroll, as the game's own steps do
+            list.SelectContent(list.selectCursor, row > now ? Last.UI.CustomScrollView.WithinRangeType.Down : Last.UI.CustomScrollView.WithinRangeType.Up);
+        }
+
         // Down on the last row and Up on the first (from the last page to the first and back only on a fresh press, as the
         // game goes round its own lists)
         public static bool Next(Cursor __instance, bool __2) => !Step(__instance, 1, __2);
@@ -391,6 +415,10 @@ namespace BattleOptions
         // The button bar's "Scroll Page" says which page this is, and a click on its left or right half turns it.
         static KeyIconController pageIcon;
         static View pageView;
+        static int pageLooks;
+        static bool pageBusy;
+        static LayoutElement pageWidth;      // the page label is as wide on every page: the bar's other buttons stay put
+        static (IntPtr Font, int Size) pageMeasured;
 
         static bool IsPageIcon(KeyIconController icon)
         {
@@ -403,17 +431,26 @@ namespace BattleOptions
         {
             var view = !On ? null : views.Find(v => v.Ready && v.List != null && v.List.isActiveAndEnabled);
             bool opened = view != pageView;
-            if (opened && pageIcon != null) pageIcon.UpdateView();   // the game's own words again
+            if (opened && pageIcon != null)
+            {
+                KeepWidth(null);
+                pageIcon.UpdateView();   // the game's own words again
+            }
             pageView = view;
             if (view == null)
             {
                 pageIcon = null;
                 return;
             }
+            // a question opened over the list has another bar, and the list's own is back when it closes
+            bool busy = view.List.OnKeyAction == null;
+            if (busy != pageBusy) { pageBusy = busy; pageLooks = 0; }
             if (!IsPageIcon(pageIcon))
             {
+                KeepWidth(null);
                 pageIcon = null;
-                if (!opened && Time.frameCount % 10 != 0) return;
+                if (opened) pageLooks = 0;
+                if (++pageLooks > 10 && Time.frameCount % 10 != 0) return;   // a bar without one
                 foreach (var icon in Object.FindObjectsOfType<KeyIconController>())
                     if (IsPageIcon(icon)) { pageIcon = icon; break; }
                 if (pageIcon == null) return;
@@ -421,12 +458,36 @@ namespace BattleOptions
             var text = pageIcon.view?.KeyText;
             string label = $"Page {view.Page + 1}/{Pages}";
             if (text != null && text.text != label) text.text = label;
+            KeepWidth(text);
 
             if (!Input.GetMouseButtonDown(0) || SaveActions.Asking) return;
             var rect = pageIcon.transform.TryCast<RectTransform>();
             var camera = pageIcon.GetComponentInParent<Canvas>()?.rootCanvas?.worldCamera;
             if (rect == null || !RectTransformUtility.ScreenPointToLocalPointInRectangle(rect, Input.mousePosition, camera, out var at) || !rect.rect.Contains(at)) return;
             Leaf(view.List.selectCursor, at.x < rect.rect.center.x ? -1 : 1);
+        }
+
+        // The widest page's width for the label, or its own again (null)
+        static void KeepWidth(Text text)
+        {
+            if (text == null)
+            {
+                if (pageWidth != null) pageWidth.preferredWidth = -1f;
+                pageWidth = null;
+                return;
+            }
+            var now = (text.font?.Pointer ?? IntPtr.Zero, text.fontSize);
+            if (pageWidth != null && pageWidth.gameObject.Pointer == text.gameObject.Pointer && pageMeasured == now) return;
+            KeepWidth(null);
+            var settings = text.GetGenerationSettings(Vector2.zero);
+            float widest = 0f;
+            for (int page = 1; page <= Pages; page++)
+                widest = Mathf.Max(widest, text.cachedTextGeneratorForLayout.GetPreferredWidth($"Page {page}/{Pages}", settings) / text.pixelsPerUnit);
+            text.cachedTextGeneratorForLayout.Invalidate();
+            pageWidth = text.gameObject.GetComponent<LayoutElement>() ?? text.gameObject.AddComponent<LayoutElement>();
+            pageWidth.layoutPriority = 2;
+            pageWidth.preferredWidth = Mathf.Ceil(widest);
+            pageMeasured = now;
         }
 
         // Which slots hold a save is a list the game keeps in a file Steam Cloud syncs, and our files aren't synced: another
@@ -442,11 +503,20 @@ namespace BattleOptions
             }
         }
 
-        static void Make(SaveListController list, int count)
+        static void Make(View view, int count)
         {
+            var list = view.List;
             var clock = System.Diagnostics.Stopwatch.StartNew();
             var rows = list.contentList;
             int had = rows.Count;
+            while (rows.Count < count && view.Spare.Count > 0)
+            {
+                var row = view.Spare.Pop();
+                if (row == null) continue;
+                row.gameObject.SetActive(true);
+                rows.Add(row);
+            }
+            if (rows.Count == count) return;
             while (rows.Count < count)
             {
                 var row = list.CreateContent();
@@ -457,8 +527,10 @@ namespace BattleOptions
             Kit.Info($"[more saves] {list.transform.root.name}: {count - had} more rows in {clock.ElapsedMilliseconds} ms");
         }
 
-        static void Drop(SaveListController list, int count)
+        // (hidden, not destroyed: a destroyed row keeps its place in the list until the frame is over)
+        static void Drop(View view, int count)
         {
+            var list = view.List;
             var rows = list.contentList;
             var cursor = list.selectCursor;
             if (cursor != null && cursor.Index >= count)
@@ -471,7 +543,8 @@ namespace BattleOptions
             {
                 var row = rows[i];
                 rows.RemoveAt(i);
-                Object.Destroy(row.gameObject);
+                row.gameObject.SetActive(false);
+                view.Spare.Push(row);
             }
         }
 
@@ -547,9 +620,7 @@ namespace BattleOptions
             if (!On) return;
             try { Scroll(list); }
             catch (Exception e) { Hooks.WarnOnce("more saves scroll", e); }
-            // again next frame: rows made just now have no place yet
-            scrolled = list;
-            scrolledFrame = Time.frameCount;
+            scrolled = list;   // again once the game's update is done: rows shown just now have no place yet (Late)
         }
 
         static void Scroll(SaveListController list)
@@ -559,6 +630,7 @@ namespace BattleOptions
             var content = list.view?.ContentParent?.GetComponent<RectTransform>();
             if (content != null) LayoutRebuilder.ForceRebuildLayoutImmediate(content);
             list.SetScroll(Math.Clamp(list.selectCursor.Index, 0, rows.Count - 3));
+            if (content != null) content.GetComponentInParent<ScrollRect>()?.Rebuild(CanvasUpdate.PostLayout);   // its bar follows on this frame, not the next
         }
 
         // --- tests ---------------------------------------------------------------------------------------------------

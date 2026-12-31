@@ -828,7 +828,12 @@ namespace BattleOptions
         {
             if (pagePanel == null) return null;
             foreach (var text in pagePanel.GetComponentsInChildren<Text>(false))
-                if (text != null && text.name == "name" && !string.IsNullOrWhiteSpace(text.text)) return text.text.Trim();
+                if (text != null && text.name == "name" && !string.IsNullOrWhiteSpace(text.text))
+                {
+                    portraitName = text;
+                    portraitOf = text.text;
+                    return portraitOf.Trim();
+                }
             return null;
         }
 
@@ -848,6 +853,16 @@ namespace BattleOptions
                     if (image != null && image.name == "chara_image" && image.sprite != null) return image;
             }
             return null;
+        }
+
+        // another character on the page (L/R): the face changes with the name, not at the next periodic look
+        static Text portraitName;
+        static string portraitOf;
+
+        static bool PortraitTurned()
+        {
+            if (tabPortrait == null || portraitName == null || !portraitName.isActiveAndEnabled) return false;
+            return portraitName.text != portraitOf;
         }
 
         // the face beside the page's character name: the SNES menu face where the game has them, else the roster's
