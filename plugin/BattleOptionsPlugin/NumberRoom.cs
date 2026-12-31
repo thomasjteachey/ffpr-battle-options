@@ -35,6 +35,7 @@ namespace BattleOptions
 
         static bool wanted, watching;
         static Harmony harmony;
+        static Canvas.WillRenderCanvases beforeDrawing;
         static readonly Dictionary<IntPtr, Text> waiting = new();
         static readonly Dictionary<IntPtr, Own> fitted = new();
         static int grown, shrunk;
@@ -85,8 +86,13 @@ namespace BattleOptions
         }
 
         // the hook on every text only goes in once a cap on HP or MP is off
-        static bool Watch() =>
-            Hooks.Patch(harmony, AccessTools.PropertySetter(typeof(Text), "text"), typeof(NumberRoom), postfix: nameof(Text_Postfix));
+        static bool Watch()
+        {
+            if (!Hooks.Patch(harmony, AccessTools.PropertySetter(typeof(Text), "text"), typeof(NumberRoom), postfix: nameof(Text_Postfix))) return false;
+            beforeDrawing = (Action)FitWaiting;
+            Canvas.add_willRenderCanvases(beforeDrawing);
+            return true;
+        }
 
         // the longest run of digits in a text that is only numbers (" 12000/12345"), else 0
         static int Run(string s)
@@ -112,17 +118,22 @@ namespace BattleOptions
             catch (Exception e) { Hooks.WarnOnce("limits.text", e); }
         }
 
-        // every frame: a field has its size once its window is laid out
-        internal static void Update()
+        // Every frame, once Unity has laid the windows out and before it draws them: a field has its size by then, and the
+        // first picture of a window already shows the number as it stays.
+        static void FitWaiting()
         {
             if (waiting.Count == 0) return;
-            foreach (var (at, text) in new List<KeyValuePair<IntPtr, Text>>(waiting))
+            try
             {
-                if (text != null && !text.isActiveAndEnabled && waiting.Count <= Most) continue;
-                waiting.Remove(at);
-                if (text == null) fitted.Remove(at);
-                else if (text.isActiveAndEnabled) Fit(at, text);
+                foreach (var (at, text) in new List<KeyValuePair<IntPtr, Text>>(waiting))
+                {
+                    if (text != null && !text.isActiveAndEnabled && waiting.Count <= Most) continue;
+                    waiting.Remove(at);
+                    if (text == null) fitted.Remove(at);
+                    else if (text.isActiveAndEnabled) Fit(at, text);
+                }
             }
+            catch (Exception e) { Hooks.WarnOnce("limits.fit", e); }
         }
 
         static void Fit(IntPtr at, Text text)
@@ -152,6 +163,7 @@ namespace BattleOptions
                 last = $"{text.name} \"{shown}\" {need:0} in {room:0}: size {own.Size} -> {text.fontSize}";
             }
             (own.Shown, own.Room, own.FittedSize) = (shown, room, text.fontSize);
+            text.Rebuild(CanvasUpdate.PreRender);   // its letters in this frame's picture, not the next one's
         }
 
         internal static void CountAgain() => grown = 0;   // (tests: before the next number)

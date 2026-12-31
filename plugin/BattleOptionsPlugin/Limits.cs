@@ -96,7 +96,6 @@ namespace BattleOptions
 
         public override void Update()
         {
-            NumberRoom.Update();
             if (UnityEngine.Time.frameCount % 15 != 0 || !Master.Ready) return;
             // mods set limits of their own once the data has loaded: read those first
             if (readySince < 0) readySince = UnityEngine.Time.realtimeSinceStartup;
