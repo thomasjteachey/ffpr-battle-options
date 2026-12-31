@@ -246,10 +246,6 @@ namespace BattleOptions
         static void ActionStarted(BattleActData act)
         {
             if (!CaptureEnabled || BattleLifecycle.Current == null) return;
-#if !PRKIT_PORTS
-            // turn-based: the next action follows within a few frames, too soon for Update's look at the statuses
-            CaptureUnits(BattleLifecycle.Current);
-#endif
             RecordAction(act, started: true);
         }
 
@@ -334,11 +330,6 @@ namespace BattleOptions
         {
             var battle = BattleLifecycle.Current;
             if (battle == null || battle.BattleActExection?.GetStatingAct() == true) return;
-            CaptureUnits(battle);
-        }
-
-        static void CaptureUnits(BattlePlugManager battle)
-        {
             var players = battle.GetPlayerUnits();
             var enemies = battle.GetEnemyUnits();
             if (players != null) foreach (var unit in players) CaptureUnit(unit);
