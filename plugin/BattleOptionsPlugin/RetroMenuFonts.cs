@@ -64,6 +64,9 @@ namespace BattleOptions
         static readonly List<GameObject> nextScreens = new List<GameObject>();
         static MenuFont current;
         static Font face;
+        // the face in use (PixelMenus.cs)
+        internal static MenuFont Choice => face == null ? MenuFont.Current : current;
+        internal static bool IsFace(Font font) => face != null && font != null && font.Pointer == face.Pointer;
         // the face labels are drawn in now (null: the game's own), for sizing a label before it is swapped in
         internal static Font Face => face;
         static AssetBundle bundle;
