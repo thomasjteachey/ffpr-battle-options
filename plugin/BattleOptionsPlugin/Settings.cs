@@ -197,7 +197,7 @@ namespace BattleOptions
         static void BindCrt(ConfigFile cfg)
         {
             CrtFilter = cfg.Bind("Settings", "CrtFilter", false,
-                "The field, world map and battles on one whole-pixel grid (every pixel the same size on screen), with CRT scanlines unless PixelGridOnly. Menus and text stay as they are. Config menu: Display (Pixel Perfect or CRT).");
+                "The field, world map and battles on one whole-pixel grid (every pixel the same size on screen), with CRT scanlines unless PixelGridOnly. Menus: MenuPixels below. Config menu: Display (Pixel Perfect or CRT).");
             CrtGridOnly = cfg.Bind("CRT", "PixelGridOnly", false,
                 "true: only the whole-pixel grid, no scanlines or mask (Config menu: Display Pixel Perfect; false with CrtFilter: CRT).");
             CrtFill = cfg.Bind("CRT", "Fill", false,
@@ -205,7 +205,7 @@ namespace BattleOptions
             CrtMatchField = cfg.Bind("CRT", "MatchFieldPixels", true,
                 "true: battles and the world map use the field's pixel size, so a battle's edges go off screen (its picture is larger than the field's). false: each scene at its own largest fit.");
             CrtMenuPixels = cfg.Bind("CRT", "MenuPixels", 2,
-                "Menus, text and damage numbers: 0 as the game draws them (no scanlines), 1 on the game's own pixel grid, 2 on a grid of half-size pixels (sharper text). Both get the scanlines.");
+                "Menus, text and damage numbers: 0 as the game draws them (no scanlines), 1 on the game's own pixel grid, 2 on a grid of half-size pixels (sharper text). With 1 and 2, menu sprites and the console fonts are drawn at whole pixels of that grid (PixelMenus.cs), and CRT gives them the scanlines.");
             CrtScanlines = cfg.Bind("CRT", "Scanlines", 0.7f, "Scanline strength, 0 (none) to 1 (full beam shape).");
             CrtMask = cfg.Bind("CRT", "Mask", 0.25f, "Aperture-grille mask strength, 0 to 1 (only where a game pixel is at least 3 screen pixels).");
             CrtSharpness = cfg.Bind("CRT", "Sharpness", 3f, "Horizontal sharpness between pixels: 1 soft, 8 nearly hard edges.");
@@ -371,7 +371,7 @@ namespace BattleOptions
                 if (Math.Abs(values[i] - value) < Math.Abs(values[best] - value)) best = i;
             return best;
         }
-        internal const string CrtFilterHelp = "Modern: the remaster's own picture. Pixel Perfect: every pixel of the field, world map and battles the same size. CRT: Pixel Perfect with scanlines.";
+        internal const string CrtFilterHelp = "Modern: the remaster's own picture. Pixel Perfect: every pixel of the field, world map, battles and menu sprites the same size. CRT: Pixel Perfect with scanlines.";
         internal static readonly string[] DisplayChoices = { "Modern", "Pixel Perfect", "CRT" };
         internal const string WindowColorName = "Window Color";
         internal const string WindowColorHelp = "Default: each interface style's own window colour. Custom: menu and message windows in the colour set by Window Red, Green and Blue.";

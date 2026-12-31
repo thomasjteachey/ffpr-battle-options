@@ -21,6 +21,7 @@ namespace BattleOptions
     //  * a picture is scaled about its middle to the nearest whole number of cells a pixel, then moved onto them;
     //  * a text is laid out again by our own generator at the nearest size whose pixels are whole cells, and each line is
     //    moved onto them. One that would not fit its place at that size stays as the game draws it.
+    //  * a shadow or an outline (Unity's effects, copies of the letters 1 or 2 units away) is whole cells away, one at least.
     // Smooth art (drawn finer than the cells) and the game's own faces have no pixels to line up and stay as they are.
     static class PixelMenus
     {
@@ -36,7 +37,7 @@ namespace BattleOptions
         // where a graphic was when its mesh was made: screen pixels a unit, and its origin on screen
         struct Place { public float X, Y, Sx, Sy; }
 
-        sealed class Seen { public Graphic Graphic; public Transform At; public Vector3 World, Scale; public Place Place; public int Grid; public string Did; }
+        sealed class Seen { public Graphic Graphic; public Transform At; public Vector3 World, Scale; public Place Place; public int Grid; public string Did; public bool Whole; }
         static readonly Dictionary<IntPtr, Seen> seen = new();
         static readonly List<IntPtr> gone = new();
         static readonly List<TextGenerator> generators = new();
@@ -44,7 +45,7 @@ namespace BattleOptions
         static int depth, grid = 1;          // grid: counts up when the cells change, so every mesh is made again
         static int cell;                     // screen pixels a cell; 0: off
         static float originX, originY;
-        static bool textHook, imageHook;
+        static bool textHook, imageHook, shadowHook;
         internal static int Remade;
         internal static bool Off;            // test: `bo pixelmenus off`
 
@@ -52,6 +53,7 @@ namespace BattleOptions
         {
             imageHook = Hooks.Patch(h, typeof(Image), "OnPopulateMesh", typeof(PixelMenus), postfix: nameof(Image_Postfix), args: new[] { typeof(VertexHelper) });
             textHook = Hooks.Patch(h, typeof(Text), "OnPopulateMesh", typeof(PixelMenus), postfix: nameof(Text_Postfix), args: new[] { typeof(VertexHelper) });
+            shadowHook = Hooks.Patch(h, typeof(Shadow), "ApplyShadowZeroAlloc", typeof(PixelMenus), prefix: nameof(Shadow_Prefix));
             watch = (Action)BeforeDrawing;
             Canvas.add_willRenderCanvases(watch);   // after Unity has laid the canvases out, before it draws them
         }
@@ -130,7 +132,7 @@ namespace BattleOptions
             return Math.Abs(place.Sx) > 1e-3f && Math.Abs(place.Sy) > 1e-3f;
         }
 
-        static Seen Note(Graphic graphic, Place place, string did)
+        static void Note(Graphic graphic, Place place, string did, bool whole = false)
         {
             if (!seen.TryGetValue(graphic.Pointer, out var s) || s.Graphic == null) seen[graphic.Pointer] = s = new Seen { Graphic = graphic, At = graphic.transform };
             s.Place = place;
@@ -138,13 +140,42 @@ namespace BattleOptions
             s.Scale = s.At.lossyScale;
             s.Grid = grid;
             s.Did = did;
-            return s;
+            s.Whole = whole;
         }
 
         // the whole number of cells nearest to a pixel drawn at size screen pixels; 0: finer than the cells, not pixel art here
         static int Cells(float size) => size < .7f * cell ? 0 : Math.Max(1, Mathf.RoundToInt(size / cell));
 
         // ---- pictures
+
+        // Art the game stores enlarged: texture pixels a pixel of the art. Measured on the six games' own UI bundles, where
+        // these are the same; what isn't here is drawn a texture pixel a pixel.
+        static int Stored(Sprite sprite)
+        {
+            string name = sprite.name;
+            if (name == null || !name.StartsWith("UI_", StringComparison.Ordinal)) return 1;
+            if (name.StartsWith("UI_Common_Cursor0", StringComparison.Ordinal)) return 5;
+            return name.StartsWith("UI_Common_ScrollArrow01", StringComparison.Ordinal) || name.StartsWith("UI_Common_ShopStatusArrow0", StringComparison.Ordinal) ||
+                   name.StartsWith("UI_Common_ClearIcon01", StringComparison.Ordinal) || name.StartsWith("UI_Common_SoundIcon02", StringComparison.Ordinal) ||
+                   name.StartsWith("UI_FF6_AttributeIcon0", StringComparison.Ordinal) ? 3 : 1;
+        }
+
+        // A window's frame: its lines are whole cells wide already (3 units each), its edges are put on them.
+        static void Frame(Image image, VertexHelper mesh, Place place)
+        {
+            if (image.sprite.texture == null || image.sprite.texture.filterMode != FilterMode.Point) return;
+            UIVertex v = default;
+            for (int i = mesh.currentVertCount - 1; i >= 0; i--)
+            {
+                mesh.PopulateUIVertex(ref v, i);
+                var at = v.position;
+                at.x -= Off0(place.X + at.x * place.Sx - originX) / place.Sx;
+                at.y -= Off0(place.Y + at.y * place.Sy - originY) / place.Sy;
+                v.position = at;
+                mesh.SetUIVertex(v, i);
+            }
+            Note(image, place, "frame -> on the cells");
+        }
 
         public static void Image_Postfix(Image __instance, VertexHelper toFill)
         {
@@ -154,7 +185,8 @@ namespace BattleOptions
                 ReadGrid();
                 if (cell == 0 || !Hooks.IsA<Image>(__instance)) return;
                 var sprite = __instance.overrideSprite;
-                if (sprite == null || __instance.type != Image.Type.Simple || !Find(__instance, out var place)) return;
+                if (sprite == null || __instance.type is not (Image.Type.Simple or Image.Type.Sliced) || !Find(__instance, out var place)) return;
+                if (__instance.type == Image.Type.Sliced) { Frame(__instance, toFill, place); return; }
                 int count = toFill.currentVertCount;
                 if (count < 4) return;
                 var box = __instance.GetPixelAdjustedRect();
@@ -167,10 +199,12 @@ namespace BattleOptions
                     w = art.width * fit;
                     h = art.height * fit;
                 }
-                float px = w * Math.Abs(place.Sx) / art.width, py = h * Math.Abs(place.Sy) / art.height;
+                int stored = Stored(sprite);
+                float px = w * Math.Abs(place.Sx) / art.width * stored, py = h * Math.Abs(place.Sy) / art.height * stored;
                 int cx = Cells(px), cy = Cells(py);
                 if (cx == 0 || cy == 0) { Note(__instance, place, $"finer than the cells ({px:0.##}x{py:0.##})"); return; }
-                if (Math.Abs(px - py) < .1f) cx = cy = Math.Min(cx, cy);
+                if (Math.Abs(px - py) > .02f * Math.Max(px, py)) { Note(__instance, place, $"stretched ({px:0.##}x{py:0.##})"); return; }
+                cx = cy = Math.Min(cx, cy);
                 float fx = cx * cell / px, fy = cy * cell / py;
 
                 UIVertex v = default;
@@ -181,7 +215,10 @@ namespace BattleOptions
                     low = Vector2.Min(low, v.position);
                     high = Vector2.Max(high, v.position);
                 }
-                Vector2 mid = (low + high) * .5f;
+                // about the art's own anchor: a character's feet stay where the game has them
+                var pivot = new Vector2(sprite.pivot.x / art.width, sprite.pivot.y / art.height);
+                Vector2 mid = box.min + Vector2.Scale(box.size, new Vector2(.5f, .5f));
+                mid += Vector2.Scale(new Vector2(w, h), pivot - new Vector2(.5f, .5f));
                 // the drawn part's corner is a corner of an art pixel: put it on a cell's
                 float dx = -Off0(place.X + (mid.x + (low.x - mid.x) * fx) * place.Sx - originX) / place.Sx;
                 float dy = -Off0(place.Y + (mid.y + (low.y - mid.y) * fy) * place.Sy - originY) / place.Sy;
@@ -191,7 +228,7 @@ namespace BattleOptions
                     v.position = new Vector3(mid.x + (v.position.x - mid.x) * fx + dx, mid.y + (v.position.y - mid.y) * fy + dy, v.position.z);
                     toFill.SetUIVertex(v, i);
                 }
-                Note(__instance, place, $"{px:0.##}x{py:0.##} -> {cx * cell}x{cy * cell}");
+                Note(__instance, place, $"{px:0.##}x{py:0.##} -> {cx * cell}x{cy * cell}", true);
             }
             catch (Exception e) { Hooks.WarnOnce("pixel menus picture", e); }
         }
@@ -260,7 +297,7 @@ namespace BattleOptions
                 if (count == 0) return;
                 toFill.Clear();
                 float unit = 1f / ppu, sx = place.Sx * unit, sy = place.Sy * unit;
-                float dx = 0, dy = 0;
+                float dx = 0, dy = 0, edge = Edge(__instance.font, em) * zoom;
                 bool set = false;
                 for (int q = 0; q + 3 < count; q += 4)
                 {
@@ -273,7 +310,7 @@ namespace BattleOptions
                     }
                     if (right - left < .01f || top - bottom < .01f) continue;   // a space, a tag
                     // one shift a line; a letter that is off by a real part of a cell with it starts a new one
-                    float offX = Off0(place.X + left * sx + dx - originX), offY = Off0(place.Y + bottom * sy + dy - originY);
+                    float offX = Off0(place.X + left * sx + edge + dx - originX), offY = Off0(place.Y + bottom * sy + edge + dy - originY);
                     if (!set || Math.Abs(offX) > .25f * cell) dx -= offX;
                     if (!set || Math.Abs(offY) > .25f * cell) dy -= offY;
                     set = true;
@@ -287,10 +324,52 @@ namespace BattleOptions
                     toFill.AddTriangle(first, first + 1, first + 2);
                     toFill.AddTriangle(first + 2, first + 3, first);
                 }
-                Note(__instance, place, $"{pixel:0.##} -> {cells * cell}");
+                Note(__instance, place, $"{pixel:0.##} -> {cells * cell}", true);
             }
             catch (Exception e) { Hooks.WarnOnce("pixel menus text", e); }
             finally { if (held) depth--; }
+        }
+
+        // the copy's distance, of a text or picture this pass has put on the cells
+        public static void Shadow_Prefix(Shadow __instance, ref float x, ref float y)
+        {
+            if (cell == 0) return;
+            try
+            {
+                var graphic = __instance.graphic;
+                if (graphic == null || !seen.TryGetValue(graphic.Pointer, out var s) || !s.Whole) return;
+                x = Step(x, s.Place.Sx);
+                y = Step(y, s.Place.Sy);
+            }
+            catch (Exception e) { Hooks.WarnOnce("pixel menus shadow", e); }
+        }
+
+        static float Step(float distance, float scale)
+        {
+            float px = Math.Abs(distance * scale);
+            return px < .1f ? 0f : Math.Sign(distance) * Math.Max(1, Mathf.RoundToInt(px / cell)) * cell / Math.Abs(scale);
+        }
+
+        // A letter's quad is a little larger than the letter on every side (Unity's margin in its font texture, in the
+        // generator's pixels). Measured on an H drawn large: its own width is whole pixels of the face.
+        static readonly Dictionary<IntPtr, float> edges = new();
+        static float Edge(Font font, int em)
+        {
+            if (edges.TryGetValue(font.Pointer, out float edge)) return edge;
+            const int big = 20;
+            var one = new TextGenerator();
+            var settings = new TextGenerationSettings
+            {
+                font = font, fontSize = big * em, scaleFactor = 1f, color = Color.white, lineSpacing = 1f, generationExtents = new Vector2(1000, 1000),
+                horizontalOverflow = HorizontalWrapMode.Overflow, verticalOverflow = VerticalWrapMode.Overflow, textAnchor = TextAnchor.LowerLeft,
+            };
+            if (!one.Populate("H", settings)) return 0f;
+            var v = one.GetVerticesArray();
+            if (v == null || v.Length < 4) return 0f;
+            float wide = Math.Abs(v[1].position.x - v[0].position.x), tall = Math.Abs(v[2].position.y - v[1].position.y);
+            edge = (wide - Mathf.Floor(wide / big) * big) * .5f;
+            Kit.Info($"[pixel menus] '{font.name}': an H at {big} a pixel is drawn {wide:0.##}x{tall:0.##}, a margin of {edge:0.##}");
+            return edges[font.Pointer] = edge;
         }
 
         static float Wide(TextGenerator made)
@@ -342,8 +421,8 @@ namespace BattleOptions
                 lines.Add($"{did}: {g.name} {what} scale {p.Sx:0.####}{(found ? "" : " turned")}{(effects == "" ? "" : " " + effects)} {g.canvas.rootCanvas.name}");
             }
             var made = lines.Count(l => l.Contains("->") && !l.StartsWith("no "));
-            return $"pixel menus: hooks {textHook}/{imageHook}, cells of {cell} from ({originX},{originY}), {made} of {lines.Count} on whole cells, {seen.Count} watched, {Remade} made again\n" +
-                   string.Join("\n", lines.OrderBy(l => l));
+            foreach (var l in lines.OrderBy(l => l)) Kit.Info("[pixel menus] " + l);
+            return $"pixel menus: hooks {textHook}/{imageHook}/{shadowHook}, cells of {cell} from ({originX},{originY}), {made} of {lines.Count} on whole cells, {seen.Count} watched, {Remade} made again";
         }
     }
 }

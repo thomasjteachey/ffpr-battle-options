@@ -12,7 +12,8 @@ using Object = UnityEngine.Object;
 namespace BattleOptions
 {
     // CRT Filter (prototype): the field, world map and battles drawn on one whole-pixel grid, with
-    // CRT scanlines that line up with it. Menus and text are drawn on top as the game draws them.
+    // CRT scanlines that line up with it. Menus and text are drawn on top, on half-size cells (PixelMenus.cs puts
+    // their pixel art on whole ones).
     //
     // How the game draws a frame (the HD-2D plugin's notes, ff6-mod pr/hd2d/README.md): off-screen
     // cameras draw the field into a 320x180 texture, the world map into 960x540 and battles into
