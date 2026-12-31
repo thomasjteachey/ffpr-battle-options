@@ -635,6 +635,7 @@ namespace BattleOptions
                 if (args.Length >= 1 && args[0] == "ngplus") return NewGamePlus.Test(args);
                 if (args.Length >= 3 && args[0] == "missables" && args[1] == "flags") return Missables.TestFlags(args);
                 if (args.Length >= 1 && args[0] == "missables") return args.Length > 1 ? MissablesWindow.Test(args[1]) : Missables.Describe();
+                if (args.Length >= 1 && args[0] == "smartauto") return SmartAuto.Test(args);
                 if (args.Length >= 1 && args[0] == "retry")
                 {
                     if (args.Length > 1 && args[1] == "lose") return RetryBattle.Lose();
@@ -809,6 +810,7 @@ namespace BattleOptions
                     else if (args[1] == "enemy") Settings.Set(Settings.EnemyAtb, on);
                     else if (args[1] == "turnorder") Settings.Set(Settings.TurnOrder, on);
                     else if (args[1] == "summary") Settings.Set(Settings.BattleSummary, on);
+                    else if (args[1] == "smartauto") Settings.Set(Settings.SmartAuto, on);
                     else if (args[1] == "combatlog") Settings.Set(Settings.CombatLog, on);
                     else if (args[1] == "tagin" && Settings.TagIn != null) Settings.Set(Settings.TagIn, on);
                     else if (args[1] == "followers" && Settings.PartyFollowers != null) Settings.Set(Settings.PartyFollowers, on);

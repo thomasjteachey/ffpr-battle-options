@@ -35,10 +35,32 @@ The Extra Options page has eight submenus: Battle, Multipliers, Limits, EXP and 
 | **Combat Log** | Off / On | Timestamped actions show who acted, what they used, and the targets. Results include damage, critical hits, misses, healing, MP costs, status changes, and KOs. Identical enemies get letter suffixes. In battle, choose **Combat Log** on the Row page of the commands (where Row is: FF VI and V's Row, FF IV's Change). A finger moves entry by entry with the D-pad; the right stick, mouse wheel and scrollbar scroll, Page Up / Page Down move a screenful, Home and End jump to the oldest or newest entry. While it is open the battle menu's finger is grey and waits. Cancel closes the log. The window follows the selected interface, font, and window color; its text is a little larger since 0.5.67. |
 | **Battle Summary** | Off / On | All but FF II: with the victory screen, a small window lists each party member with four totals for that battle: **Damage** dealt to enemies, **Healing** (HP they restored to the party, themselves included), damage **Taken**, and their **Top Hit**. The numbers are the ones the battle showed, so a hit for more than an enemy had left counts in full; poison, Regen and other numbers nobody caused count only as damage taken. The window uses the game's window frame and font (Interface Style and Window Color included), sits at the bottom left clear of the game's own result windows, and closes with the victory screen. It works with Combat Log off. |
 | **Tag In** | Off / On | FF VI only, the one game that lets you choose your party. While the story lets you change the party (after you first pick one in Narshe, then once you have an airship), the Defend page of the battle commands also has **Tag In**: it uses the character's turn to trade them for someone outside the party. The one who leaves jumps off the screen and the other jumps in, with an empty ATB gauge. The window shows each one's sprite and HP; while you choose, time stands still if Battle Mode is Wait or Pause. The trade is for that battle only: afterwards your party is as it was, and everyone keeps the HP, MP and lasting status effects they ended with. The experience goes to those still standing in the fight at its end. Not in the Colosseum, Cyan's dream, the final battle, or while riding Magitek armor; characters who are KO'd or petrified can't come in. |
+| **Smart Auto-Battle** | A page for each character | All six games: simple rules for what a character does in auto-battle, such as healing anyone under 40% HP. See [Smart Auto-Battle](#smart-auto-battle). Nothing is set at first, and then auto-battle is the game's own. |
 
 **Retry Battle** is always there and has no setting. The battle's pause menu has it above Return to Title Screen, and so does the window that asks **Start from recent save data?** after a lost battle, beside Yes and No. It starts the same battle again, with your party, HP, MP, items, gil and any event countdown as they were when it began, as often as you like. FF VI opens that window right after a lost battle and skips its game over scene. It isn't offered in Career Day, whose events run differently, or for Colosseum bets.
 
 In FF IV, V and VI, party and visible enemy ATB gauges change color with a fighter's status. Haste is green, Slow is yellow, and Stop is red. Stop takes priority over Slow, then Haste. These colors also apply with Cast Bars and Enemy Status Glow turned off.
+
+#### Smart Auto-Battle
+
+**Extra Options → Battle → Smart Auto-Battle** has an **On / Off** switch at the top, and your party below it. **Off** gives
+everyone the game's own auto-battle and keeps the rules you have set for when you turn it back on. Choose a character to set
+their rules:
+
+| Setting | Choices | What it does in auto-battle |
+|---|---|---|
+| **Revive** | Off / On | Raises a fallen ally. |
+| **Heal Below** | Off / 25% / 40% / 60% / 80% | Heals anyone under that share of their HP, with the cheapest spell that brings them well above it. |
+| **Cure Statuses** | Off / On | Removes statuses like Petrify, Confusion, Silence, Blind or Poison, the worst first. |
+| **Attack Weakness** | Off / On | Casts the strongest spell an enemy is weak to. It knows every enemy's weaknesses, with no Scan or Libra needed. |
+| **Keep MP** | Off / 25% / 50% / 75% | Fights instead of casting attack spells below that share of MP. Healing may still use it. In FF I and III it counts each spell level's charges. |
+| **Use Items** | Off / On | Lets the first three rules also use potions, Phoenix Downs and cures from the bag, when no spell will do. |
+
+The rules are checked from the top, and the first that applies decides the turn. When none does, the character does what
+the game's auto-battle would: repeat the last command you gave them, or Fight. That last command stays yours; a rule's
+action doesn't replace it. Characters only use spells and items they could choose themselves at that moment, and two
+healers don't spend their turns on the same wound. Rules are kept for each character in all your save files. Elixirs
+and other items that also restore MP are never used up.
 
 ### Multipliers
 

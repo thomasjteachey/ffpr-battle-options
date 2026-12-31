@@ -100,12 +100,14 @@ namespace BattleOptions
 
         // The Extra Options page's submenus: where in the game a row's setting shows. Everything that scales the game
         // by a factor is in Multipliers, which has submenus of its own.
-        enum Group { Battle, EnemyInfo, Exploration, Graphics, Menus, Multipliers, PartyRates, EnemyRates, RewardRates, PaceRates, Limits, Growth }
+        enum Group { Battle, EnemyInfo, Exploration, Graphics, Menus, Multipliers, PartyRates, EnemyRates, RewardRates, PaceRates, Limits, Growth, SmartAuto, SmartRules }
 
         // in menu order; In: the submenu it is inside (null: on the Extra Options page itself)
         static readonly (Group Group, Group? In, string Key, string Name)[] Groups =
         {
             (Group.Battle, null, "Battle", Words.BattleGroupName),
+            (Group.SmartAuto, Group.Battle, "SmartAuto", Words.SmartAutoName),
+            (Group.SmartRules, Group.SmartAuto, "SmartRules", ""),   // one page for whichever party member's row opens it
             (Group.Multipliers, null, "Multipliers", Words.MultipliersGroupName),
             (Group.PartyRates, Group.Multipliers, "PartyMultipliers", Words.PartyRatesGroupName),
             (Group.EnemyRates, Group.Multipliers, "EnemyMultipliers", Words.EnemyRatesGroupName),
@@ -185,6 +187,9 @@ namespace BattleOptions
                 OurRows.Add((Array.IndexOf(Multipliers.Party, rate) >= 0 ? Group.PartyRates
                     : Array.IndexOf(Multipliers.Enemies, rate) >= 0 ? Group.EnemyRates : Group.RewardRates,
                     type++, () => null, rate.Name, rate.Help, () => rate.Entry != null && rate.Available));
+            OurRows.Add((Group.SmartAuto, SmartAuto.SwitchType, () => Settings.SmartAuto, Words.SmartSwitchName, Words.SmartSwitchHelp, () => SmartAuto.Offered));
+            for (int i = 0; i < SmartAuto.RuleRows.Length; i++)
+                OurRows.Add((Group.SmartRules, SmartAuto.RuleType + i, () => null, SmartAuto.RuleRows[i].Name, SmartAuto.RuleRows[i].Help, () => SmartAuto.Offered));
         }
 
         static string KeyOf(int type) => type switch
@@ -199,11 +204,12 @@ namespace BattleOptions
             LevelUpRecoveryType => Settings.LevelUpRecovery.Definition.Key,
             WindowColorType => Settings.WindowColor.Definition.Key,
             WindowRedType or WindowGreenType or WindowBlueType => Channel(type).Definition.Key,
-            _ => Multipliers.Row(type)?.Entry.Definition.Key ?? OurRows[OurRow(type)].Entry().Definition.Key,
+            _ => SmartAuto.Rule(type)?.Key ?? Multipliers.Row(type)?.Entry.Definition.Key ?? OurRows[OurRow(type)].Entry().Definition.Key,
         };
 
         static int GroupOf(int type)
         {
+            if (SmartAuto.IsWho(type)) type = GroupType + (int)Group.SmartRules;
             for (int i = 0; i < Groups.Length; i++) if (GroupType + (int)Groups[i].Group == type) return i;
             return -1;
         }
@@ -213,7 +219,10 @@ namespace BattleOptions
         {
             var group = Groups[GroupOf(type)].Group;
             if (group == Group.Multipliers) return Words.MultipliersGroupHelp;
+            if (group == Group.SmartAuto) return Words.SmartAutoHelp;
+            if (group == Group.SmartRules) return SmartAuto.MemberHelp(type);
             var names = new List<string>();
+            if (group == Group.Battle && SmartAuto.Offered) names.Add(Words.SmartAutoName);
             foreach (var r in OurRows)
                 if (r.Group == group && r.Type != WindowRedType && r.Type != WindowGreenType && r.Type != WindowBlueType && r.Offered())
                     names.Add(r.Name);
@@ -299,10 +308,14 @@ namespace BattleOptions
                     if (inGroup != parentGroup) continue;
                     var submenu = new Page { Name = name, Parent = page };
                     int before = plan.Count;
-                    plan.Add((GroupType + (int)group, key, page, submenu));
-                    Fill(group, submenu);
+                    if (group != Group.SmartRules) plan.Add((GroupType + (int)group, key, page, submenu));
+                    else if (SmartAuto.Offered)   // a row for each place in the party, all opening this page
+                        for (int i = SmartAuto.Members - 1; i >= 0; i--) plan.Insert(before, (SmartAuto.WhoType + i, "SmartWho" + (i + 1), page, submenu));
+                    else continue;
+                    if (group != Group.SmartAuto) Fill(group, submenu);
                     foreach (var r in OurRows)
                         if (r.Group == group && r.Offered()) plan.Add((r.Type, KeyOf(r.Type), submenu, null));
+                    if (group == Group.SmartAuto) Fill(group, submenu);   // its switch goes above the party
                     if (plan.Count == before + 1) plan.RemoveAt(before);   // nothing of it in this game
                     else page.Submenus.Add(submenu);
                 }
@@ -327,7 +340,7 @@ namespace BattleOptions
                 data.configCommandType = (ConfigCommandType)type;
                 list.Insert(++at, row);   // in the list while the game sets the rows up; InitList_Postfix takes the pages' out
                 made.Add(row);
-                if (opens != null) opens.Entry = row;
+                if (opens != null && opens.Entry == null) opens.Entry = row;   // the first of those that open it
                 on?.Rows.Add(row);
                 RowsAdded++;
             }
@@ -368,9 +381,29 @@ namespace BattleOptions
         static Page OpenedBy(Page root, Row row)
         {
             if (root == null || row == null) return null;
+            if (SmartAuto.IsWho(TypeOf(row))) return RulesOf(root, row);
             foreach (var page in AllPages(root))
                 if (page.Entry != null && page.Entry.Pointer == row.Pointer) return page;
             return null;
+        }
+
+        // Smart Auto-Battle's page of rules, made the party member's whose row this is
+        static Page RulesOf(Page root, Row row)
+        {
+            var page = AllPages(root).Find(p => p.Rows.Exists(r => SmartAuto.Rule(TypeOf(r)) != null));
+            if (page == null) return null;
+            SmartAuto.Who = TypeOf(row) - SmartAuto.WhoType;
+            page.Entry = row;
+            page.Name = SmartAuto.MemberName(TypeOf(row));
+            return page;
+        }
+
+        // A page's row that has something to show: not a place no one has in the party, nor Smart Auto-Battle before a
+        // game is loaded (the title screen's Config)
+        static bool Shown(int type)
+        {
+            if (SmartAuto.IsWho(type)) return SmartAuto.Member(type - SmartAuto.WhoType) != null;
+            return type != GroupType + (int)Group.SmartAuto || SmartAuto.Member(0) != null;
         }
 
         // the page and every submenu in it, each before its own submenus
@@ -514,9 +547,12 @@ namespace BattleOptions
             list.Clear();
             foreach (var row in page.Rows)
             {
-                if (row == null) continue;
+                int type = TypeOf(row);
+                if (row == null || !Shown(type)) continue;
                 row.gameObject.SetActive(true);
                 list.Add(row);
+                if (SmartAuto.IsWho(type)) row.SetNameText(SmartAuto.MemberName(type));
+                else if (SmartAuto.Rule(type) is { } rule) ShowRule(row, rule);
             }
             Renumber(list);
             page.Open = true;
@@ -527,6 +563,16 @@ namespace BattleOptions
             if (scroll != null) scroll.verticalNormalizedPosition = 1f;
             Select(menu, 0);
             Kit.Info($"[config] {Title(page)} page open: {list.Count} rows");
+        }
+
+        static void ShowRule(Row row, SmartAuto.RuleRow rule)
+        {
+            var names = row.NameList;
+            if (names == null) return;
+            names.Clear();
+            for (int i = 0; i < rule.Choices.Length; i++) names.Add(SmartAuto.Choice(rule, i));
+            row.targetIndex = SmartAuto.Chosen(rule);
+            row.SetArrowChangeText(names[row.targetIndex]);
         }
 
         static string Title(Page page) => page.Parent == null ? page.Name : Title(page.Parent) + " > " + page.Name;
@@ -613,7 +659,7 @@ namespace BattleOptions
                 if (Opens(t))
                 {
                     // a row that opens a page, like the game's Keyboard Settings: its name only
-                    __0.SetNameText(t == ExtraOptionsType ? Words.ExtraOptionsName : Groups[GroupOf(t)].Name);
+                    __0.SetNameText(t == ExtraOptionsType ? Words.ExtraOptionsName : SmartAuto.IsWho(t) ? SmartAuto.MemberName(t) : Groups[GroupOf(t)].Name);
                     __0.SetArrowChangeText("");   // the copied row's value text, else the prefab's "New Text"
                     __0.SetEnableArrowSelectType(false);
                     __0.SetEnableSliderType(false);
@@ -635,6 +681,7 @@ namespace BattleOptions
             {
                 int t = TypeOf(__0);
                 if (t == BattleMode && GameFeatures.HasAtb) ModeChoices(__instance, __0);
+                else if (SmartAuto.Rule(t) is { } rule) ShowRule(__0, rule);
                 else if (Multipliers.Row(t) is { } rate)
                 {
                     var names = __0.NameList;
@@ -871,6 +918,7 @@ namespace BattleOptions
                     if (pause || BnwNatb) KeepWait();
                     Settings.Set(Settings.Pause, pause);
                 }
+                else if (SmartAuto.Rule(t) is { } rule) SmartAuto.Choose(rule, __0.targetIndex);
                 else if (Multipliers.Row(t) is { } rate)
                 {
                     int index = __0.targetIndex;
@@ -1056,9 +1104,11 @@ namespace BattleOptions
                     {
                         int t = TypeOf(row), at = OurRow(t), group = GroupOf(t);
                         if (at < 0 && group < 0) continue;
-                        string name = at >= 0 ? OurRows[at].Name : Groups[group].Name;
-                        if (!Is(wanted, t, name, at >= 0 ? KeyOf(t) : Groups[group].Key)) continue;
+                        if (!Shown(t)) continue;
+                        string name = at >= 0 ? OurRows[at].Name : SmartAuto.IsWho(t) ? SmartAuto.MemberName(t) : Groups[group].Name;
+                        if (!Is(wanted, t, name, at >= 0 ? KeyOf(t) : SmartAuto.IsWho(t) ? "SmartWho" + (t - SmartAuto.WhoType + 1) : Groups[group].Key)) continue;
                         CloseAll(menu, root);
+                        if (SmartAuto.Rule(t) != null) OpenedBy(root, on.Entry);   // the party member last opened, or the first
                         OpenTo(menu, on);
                         Select(menu, menu.commandList.IndexOf(row));
                         return $"cursor on {Title(on)} > {name}";
