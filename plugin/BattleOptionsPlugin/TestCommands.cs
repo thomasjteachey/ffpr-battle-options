@@ -30,6 +30,8 @@ namespace BattleOptions
     //   bo where               scene, field, script, menus, battle (every ATB PR; the kit's state is FF VI's)
     //   bo battle <party>      a random-encounter battle (the kit's encount needs FF VI's MasterManager)
     //   bo find <name>         the monster parties with a monster of that name
+    //   bo guests [plans on|off]  other mods' windows: where each is drawn and what was done with it; without the plans, the general rule
+    //   bo gui on              call the game's OnGUI every frame (a headless run never does): windows other mods draw from it
     //   bo turnorder           the Turn Order column: each unit's place, phase and time left
     //   bo summary             the Battle Summary: where its window is and each party member's totals this battle (labels: the result menu's text it sizes itself from)
     //   bo walk <frames>       record the field player's position for that many frames; bo walk: the record
@@ -42,6 +44,21 @@ namespace BattleOptions
     static class TestCommands
     {
         static float freezeScale = 1f;
+
+        // bo gui on: a headless run draws no IMGUI, so Unity never calls OnGUI there; the Restoration Project draws its windows from a
+        // hook on the game's one, which is called here instead
+        static bool gui;
+        static Il2CppSystem.Input.InputSystemManager guiOwner;
+        internal static void RunGui()
+        {
+            if (!gui) return;
+            try
+            {
+                if (guiOwner == null) guiOwner = UnityEngine.Object.FindObjectOfType<Il2CppSystem.Input.InputSystemManager>();
+                guiOwner?.OnGUI();
+            }
+            catch (Exception e) { Hooks.WarnOnce("test OnGUI", e); }
+        }
 
         // A screen size for a headless run another plugin's harness drives (one without the kit's `resolution`):
         // BepInEx/battleoptions_test_resolution.txt holding "1280 800", set again whenever the game's own config
@@ -301,6 +318,9 @@ namespace BattleOptions
                 if (args.Length >= 1 && args[0] == "steady")
                     return SteadyAudit.Run(args.Length >= 2 && int.TryParse(args[1], out var steady) ? steady : 0);
                 if (args.Length >= 1 && args[0] == "campstate") return CampState();
+                if (args.Length == 2 && args[0] == "gui") { gui = args[1] == "on"; return $"the game's OnGUI is called every frame: {gui}"; }
+                if (args.Length == 3 && args[0] == "guests" && args[1] == "plans") GuestWindows.Plans = args[2] == "on";
+                if (args.Length >= 1 && args[0] == "guests") return GuestWindows.Describe();
                 if (args.Length >= 1 && args[0] == "rate") return Multipliers.Test(args[1..]);
                 if (args.Length >= 2 && args[0] == "motionclock")
                 {
