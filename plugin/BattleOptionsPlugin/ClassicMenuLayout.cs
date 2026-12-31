@@ -74,7 +74,7 @@ namespace BattleOptions
             TickTransition();
             TickClose();
             FitTitles();
-            if (Time.frameCount % 15 == 0) SyncPortrait();
+            if (Time.frameCount % 15 == 0 || PortraitTurned()) SyncPortrait();
             if (submenus != null)
             {
                 if (TryCamp(submenus.transform, "item_info(Clone)", "Items", theme.Field, Items, theme.Field.WideItems)) return;
@@ -86,7 +86,8 @@ namespace BattleOptions
                         KeepPlaced();
                         SyncOverlays();
                         WatchWindows();
-                        if (Time.frameCount % 15 == 0) { Arrange(); StretchWindows(); RefitRows(); }
+                        if (Time.frameCount % 15 == 0) { Arrange(); StretchWindows(); }
+                        RefitRows();
                         return;
                     }
                 if (theme.Field.Roster && TryCamp(submenus.transform, "status_info(Clone)", "SNES Roster", theme.Field, Roster,
