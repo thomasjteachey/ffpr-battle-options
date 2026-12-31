@@ -415,6 +415,9 @@ namespace BattleOptions
 
             var summary = Find(play, "player_info(Clone)/PlayInfo");
             if (summary == null) return;
+#if FF1_BUILD
+            HideCrystals(Find(play, "player_info(Clone)/CrystalInfoParent"));
+#endif
 #if FF3_BUILD
             DisableFf3SummaryLayouts(summary);
 #endif
@@ -1224,6 +1227,19 @@ namespace BattleOptions
             }
             return false;
         }
+
+#if FF1_BUILD
+        // FF I's box with the four crystals stands where these layouts put the time and gil boxes, and showed between them.
+        // The game fills it in on its own time, so it is made unseen as a whole; the PR's own menu gets it back.
+        static void HideCrystals(Transform box)
+        {
+            if (box == null) return;
+            var group = box.GetComponent<CanvasGroup>();
+            if (group == null) group = box.gameObject.AddComponent<CanvasGroup>();
+            undo.Add(() => { if (group != null) group.alpha = 1f; });
+            group.alpha = 0f;
+        }
+#endif
 
         static void HideImage(Image image)
         {
