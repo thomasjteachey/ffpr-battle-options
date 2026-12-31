@@ -116,7 +116,8 @@ namespace BattleOptions
             Math.Abs(Off0(a.X - b.X)) < .02f && Math.Abs(Off0(a.Y - b.Y)) < .02f;
 
         // how far from a whole number of cells, -n/2 to n/2
-        static float Off0(float v) => v - Mathf.Round(v / cell) * cell;
+        static float Off0(float v) => FromCell(v, cell);
+        static float FromCell(float v, int n) => v - Mathf.Round(v / n) * n;
 
         // where the graphic's origin is on screen and how many screen pixels its units are; false when it is turned or unseen
         static bool Find(Graphic graphic, out Place place)
@@ -152,7 +153,7 @@ namespace BattleOptions
         }
 
         // the whole number of cells nearest to a pixel drawn at size screen pixels; 0: finer than the cells, not pixel art here
-        static int Cells(float size) => size < .7f * cell ? 0 : Math.Max(1, Mathf.RoundToInt(size / cell));
+        static int Cells(float size, int n) => size < .7f * n ? 0 : Math.Max(1, Mathf.RoundToInt(size / n));
 
         // ---- pictures
 
@@ -166,6 +167,29 @@ namespace BattleOptions
             return name.StartsWith("UI_Common_ScrollArrow01", StringComparison.Ordinal) || name.StartsWith("UI_Common_ShopStatusArrow0", StringComparison.Ordinal) ||
                    name.StartsWith("UI_Common_ClearIcon01", StringComparison.Ordinal) || name.StartsWith("UI_Common_SoundIcon02", StringComparison.Ordinal) ||
                    name.StartsWith("UI_FF6_AttributeIcon0", StringComparison.Ordinal) ? 3 : 1;
+        }
+
+        // The NES party in the menus' boxes (FF I and III: the battle sprites, 16x24, where the remaster's are 32x32 of smaller
+        // detail) at half the size the game draws them, 5 units a pixel in the main menu (the user, 2026-12-31): with the filter
+        // off too. FF II's boxes hold NES faces, which are half that size already.
+        const float NesUnits = 2.5f, NesMiddle = 12f;   // units a pixel; a character's middle, in its pixels above the feet
+        static bool NesParty(Sprite sprite)
+        {
+            if (Game.Current is not (PrGame.FF1 or PrGame.FF3)) return false;
+            string name = sprite.texture?.name;             // the pack's file (ArtSwap)
+            return name != null && name.StartsWith("b_bc_", StringComparison.OrdinalIgnoreCase) && name.EndsWith(".png", StringComparison.OrdinalIgnoreCase);
+        }
+
+        // with the filter off: whole screen pixels
+        static void Halve(Image image, VertexHelper mesh)
+        {
+            try
+            {
+                var sprite = image.overrideSprite;
+                if (sprite == null || image.type != Image.Type.Simple || !NesParty(sprite) || !Find(image, out var place)) return;
+                Draw(image, mesh, sprite, place, 1, 0, 0);
+            }
+            catch (Exception e) { Hooks.WarnOnce("nes portrait", e); }
         }
 
         // A window's frame: its lines are whole cells wide already (3 units each), its edges are put on them.
@@ -187,58 +211,69 @@ namespace BattleOptions
 
         public static void Image_Postfix(Image __instance, VertexHelper toFill)
         {
-            if (cell == 0 && !PixelCrt.MenuCells(out _, out _, out _)) { Watch(__instance); return; }
+            if (cell == 0 && !PixelCrt.MenuCells(out _, out _, out _)) { Watch(__instance); Halve(__instance, toFill); return; }
             try
             {
                 ReadGrid();
-                if (cell == 0 || !Hooks.IsA<Image>(__instance)) return;
+                if (!Hooks.IsA<Image>(__instance)) return;
+                if (cell == 0) { Halve(__instance, toFill); return; }
                 var sprite = __instance.overrideSprite;
                 if (sprite == null || __instance.type is not (Image.Type.Simple or Image.Type.Sliced) || !Find(__instance, out var place)) return;
                 if (__instance.type == Image.Type.Sliced) { Frame(__instance, toFill, place); return; }
-                int count = toFill.currentVertCount;
-                if (count < 4) return;
-                var box = __instance.GetPixelAdjustedRect();
-                var art = sprite.rect;
-                // screen pixels a pixel of the art (preserveAspect draws it smaller than its rectangle)
-                float w = box.width, h = box.height;
-                if (__instance.preserveAspect && art.width > 0 && art.height > 0)
-                {
-                    float fit = Math.Min(w / art.width, h / art.height);
-                    w = art.width * fit;
-                    h = art.height * fit;
-                }
-                int stored = Stored(sprite);
-                float px = w * Math.Abs(place.Sx) / art.width * stored, py = h * Math.Abs(place.Sy) / art.height * stored;
-                int cx = Cells(px), cy = Cells(py);
-                if (cx == 0 || cy == 0) { Note(__instance, place, $"finer than the cells ({px:0.##}x{py:0.##})"); return; }
-                if (Math.Abs(px - py) > .02f * Math.Max(px, py)) { Note(__instance, place, $"stretched ({px:0.##}x{py:0.##})"); return; }
-                cx = cy = Math.Min(cx, cy);
-                float fx = cx * cell / px, fy = cy * cell / py;
-
-                UIVertex v = default;
-                Vector2 low = new Vector2(float.MaxValue, float.MaxValue), high = -low;
-                for (int i = 0; i < count; i++)
-                {
-                    toFill.PopulateUIVertex(ref v, i);
-                    low = Vector2.Min(low, v.position);
-                    high = Vector2.Max(high, v.position);
-                }
-                // about the art's own anchor: a character's feet stay where the game has them
-                var pivot = new Vector2(sprite.pivot.x / art.width, sprite.pivot.y / art.height);
-                Vector2 mid = box.min + Vector2.Scale(box.size, new Vector2(.5f, .5f));
-                mid += Vector2.Scale(new Vector2(w, h), pivot - new Vector2(.5f, .5f));
-                // the drawn part's corner is a corner of an art pixel: put it on a cell's
-                float dx = -Off0(place.X + (mid.x + (low.x - mid.x) * fx) * place.Sx - originX) / place.Sx;
-                float dy = -Off0(place.Y + (mid.y + (low.y - mid.y) * fy) * place.Sy - originY) / place.Sy;
-                for (int i = 0; i < count; i++)
-                {
-                    toFill.PopulateUIVertex(ref v, i);
-                    v.position = new Vector3(mid.x + (v.position.x - mid.x) * fx + dx, mid.y + (v.position.y - mid.y) * fy + dy, v.position.z);
-                    toFill.SetUIVertex(v, i);
-                }
-                Note(__instance, place, $"{px:0.##}x{py:0.##} -> {cx * cell}x{cy * cell}", true);
+                Draw(__instance, toFill, sprite, place, cell, originX, originY);
             }
             catch (Exception e) { Hooks.WarnOnce("pixel menus picture", e); }
+        }
+
+        // The picture at a whole number of cells (n screen pixels, from x0, y0) a pixel of the art, on the cells.
+        static void Draw(Image image, VertexHelper mesh, Sprite sprite, Place place, int n, float x0, float y0)
+        {
+            int count = mesh.currentVertCount;
+            if (count < 4) return;
+            var box = image.GetPixelAdjustedRect();
+            var art = sprite.rect;
+            // screen pixels a pixel of the art (preserveAspect draws it smaller than its rectangle)
+            float w = box.width, h = box.height;
+            if (image.preserveAspect && art.width > 0 && art.height > 0)
+            {
+                float fit = Math.Min(w / art.width, h / art.height);
+                w = art.width * fit;
+                h = art.height * fit;
+            }
+            int stored = Stored(sprite);
+            float px = w * Math.Abs(place.Sx) / art.width * stored, py = h * Math.Abs(place.Sy) / art.height * stored;
+            int cx = Cells(px, n), cy = Cells(py, n);
+            if (cx == 0 || cy == 0) { Note(image, place, $"finer than the cells ({px:0.##}x{py:0.##})"); return; }
+            if (Math.Abs(px - py) > .02f * Math.Max(px, py)) { Note(image, place, $"stretched ({px:0.##}x{py:0.##})"); return; }
+            cx = cy = Math.Min(cx, cy);
+            float half = NesUnits * Math.Abs(place.Sy);
+            bool nes = NesParty(sprite) && py > half + .01f;
+            if (nes) cx = cy = Math.Max(1, (int)Math.Floor(half / n + .5f));
+            float fx = cx * n / px, fy = cy * n / py;
+
+            UIVertex v = default;
+            Vector2 low = new Vector2(float.MaxValue, float.MaxValue), high = -low;
+            for (int i = 0; i < count; i++)
+            {
+                mesh.PopulateUIVertex(ref v, i);
+                low = Vector2.Min(low, v.position);
+                high = Vector2.Max(high, v.position);
+            }
+            // about the art's own anchor: a character's feet stay where the game has them
+            var pivot = new Vector2(sprite.pivot.x / art.width, sprite.pivot.y / art.height);
+            Vector2 mid = box.min + Vector2.Scale(box.size, new Vector2(.5f, .5f));
+            mid += Vector2.Scale(new Vector2(w, h), pivot - new Vector2(.5f, .5f));
+            if (nes) mid.y += NesMiddle * h / art.height;       // smaller about its own middle: it stays in the middle of its box
+            // the drawn part's corner is a corner of an art pixel: put it on a cell's
+            float dx = -FromCell(place.X + (mid.x + (low.x - mid.x) * fx) * place.Sx - x0, n) / place.Sx;
+            float dy = -FromCell(place.Y + (mid.y + (low.y - mid.y) * fy) * place.Sy - y0, n) / place.Sy;
+            for (int i = 0; i < count; i++)
+            {
+                mesh.PopulateUIVertex(ref v, i);
+                v.position = new Vector3(mid.x + (v.position.x - mid.x) * fx + dx, mid.y + (v.position.y - mid.y) * fy + dy, v.position.z);
+                mesh.SetUIVertex(v, i);
+            }
+            Note(image, place, $"{px:0.##}x{py:0.##} -> {cx * n}x{cy * n}", true);
         }
 
         // ---- text
