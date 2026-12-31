@@ -654,6 +654,13 @@ namespace BattleOptions
                 if (args.Length == 3 && args[0] == "place" && float.TryParse(args[1], out var placeX) && float.TryParse(args[2], out var placeY))
                     return Place(placeX, placeY);
                 if (args.Length >= 1 && args[0] == "order") return Order();
+                if (args.Length >= 1 && args[0] == "rules")
+                {
+                    // "bo rules TurnOrder=player;PartyMaxHP=150": what a mod would set; "bo rules none" takes them away
+                    if (args.Length > 1) OptionRules.GiveText(args[1] == "none" ? null : string.Join(" ", args, 1, args.Length - 1));
+                    OptionRules.Poll();
+                    return OptionRules.Describe();
+                }
                 if (args.Length >= 1 && args[0] == "turnorder") return TurnOrder.Describe();
                 if (args.Length >= 1 && args[0] == "padpress") return PadPress.Run(args);
                 if (args.Length >= 1 && args[0] == "ngplus") return NewGamePlus.Test(args);
@@ -1115,10 +1122,15 @@ namespace BattleOptions
                     }
                 var focus = Last.Defaine.MenuCommandId.Non;
                 var commands = menu.commandMenuController?.contents;
+                var entries = new List<string>();
                 if (commands != null)
                     foreach (var command in commands)
-                        if (command?.isFocus == true && command.Data != null) focus = command.Data.Id;
-                return $"camp state {menu.stateMachine?.Current}; focus {focus}; formation shortcut {formationShortcut}; key help {string.Join(", ", icons)}";
+                    {
+                        if (command?.Data == null) continue;
+                        entries.Add(command.Data.Id.ToString());
+                        if (command.isFocus) focus = command.Data.Id;
+                    }
+                return $"camp state {menu.stateMachine?.Current}; focus {focus}; formation shortcut {formationShortcut}; key help {string.Join(", ", icons)}; entries {string.Join(" ", entries)}";
             }
             return "camp closed";
         }

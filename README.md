@@ -444,6 +444,11 @@ the four switches is Off until you turn it on, and Off gives the Pixel Remaster'
   Config's battle page; Pause holding gauges while turns are up; a Fight's wait drained on
   the cast bar; saves untouched). Pause and the cast bars apply after Worlds Collide's SNES ATB rates
   and command waits; Worlds Collide 0.6.4's status clock waits with Pause.
+- **A mod can decide the gameplay settings** (0.5.125), so that everyone on one randomizer seed plays the same game.
+  Worlds Collide seeds do, by flags. The rows are still there, but Left and Right do nothing on one the
+  seed has decided, and its help line says so. Your own choices are kept and are back as soon as another
+  game is played. Pause, fonts, graphics and everything else that only changes the look stays yours. For
+  mod authors: the kit's `OptionRules.cs` is how a mod says what it decides, `RunRules.cs` lists the settings it can.
 - **FINAL FANTASY IV PR**: tested in the in-game Config and battle. Pause, Cast Bars and Enemy ATB
   load; enemy gauges track live ATB and disappear with the enemy. FF IV's cast bars measure the
   game's own countdown, since it has no separate wait-time table.

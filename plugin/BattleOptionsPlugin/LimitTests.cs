@@ -33,7 +33,7 @@ namespace BattleOptions
                 Settings.Set<int>(Settings.LevelUpRecovery, pick);
                 return BattleRewards.Describe();
             }
-            ConfigEntry<bool> entry;
+            Choice<bool> entry;
             switch (name)
             {
                 case "damagecap": entry = Settings.DamageCap; break;

@@ -23,6 +23,8 @@ static class Program
         Check("Seed guides follow active checks without leaking prizes", SeedGuides);
         Check("Guide covers every game and keeps full answers separate from hints", Guide);
         Check("Multipliers preserve normal values, zero rewards and safe limits", Rates);
+        Check("A mod's rules: held, left to the player, and gone again", Rules);
+        Check("A mod's rules: every setting counts as gameplay or as looks", RulesCoverSettings);
         Check("Battle HP and MP round-trip, including KO and spent MP", Pools);
         Check("Battle rewards: shares, full amounts and the game's own division", Shares);
         Check("Level-up recovery: none, full and the same percentage", LevelUps);
@@ -41,6 +43,36 @@ static class Program
         Check("Other mods' windows: the menu's column still fits", GuestColumn);
         Console.WriteLine(failed == 0 ? "all passed" : $"{failed} failed");
         return failed;
+    }
+
+    static void Rules()
+    {
+        // (how rules read is the kit's own test, OptionRuleChecks)
+        OptionRules.Follow(RunRules.Gameplay);
+        OptionRules.GiveText("TurnOrder=player;PartyMaxHP=150;RetryBattle=true;*=Set by this seed.");
+        OptionRules.Poll();
+        Is(OptionRules.Held("TurnOrder") == null && OptionRules.Held("PartyMaxHP") == "150" && OptionRules.Allows("RetryBattle"), "named");
+        Is(OptionRules.Held("TagIn") == "false" && OptionRules.Held("SmoothWalking") == "true" && OptionRules.Held("AutoBattleSpeed") == "1.5", "not named: the game's own");
+        Is(OptionRules.Held("CombatLog") == null, "not gameplay");
+        OptionRules.GiveText(null);
+        OptionRules.Poll();
+        Is(!OptionRules.Active && !OptionRules.Locked("PartyMaxHP"), "gone");
+    }
+
+    // A new setting has to be put in one list or the other: RunRules.Gameplay, or here
+    static void RulesCoverSettings()
+    {
+        var looks = new HashSet<string>("PauseMode CastBars CombatLog BattleSummary SaveActions EnemyStatus EnemyStatusGlow SnesGraphics SnesBattleUi SnesBattleBackgrounds InterfaceStyle MenuFont PartyFollowers AlwaysWalk HighContrastMap ReduceFlashes TypewriterText WindowColor WindowRed WindowGreen WindowBlue CrtFilter".Split(' '));
+        string Source(string name)
+        {
+            using var reader = new StreamReader(typeof(Program).Assembly.GetManifestResourceStream(name));
+            return reader.ReadToEnd();
+        }
+        var bound = System.Text.RegularExpressions.Regex.Matches(Source("Settings.cs"), "cfg\\.Bind\\(\"(?:Settings|Limits|Growth)\", \"(\\w+)\"").Select(m => m.Groups[1].Value)
+            .Concat(System.Text.RegularExpressions.Regex.Matches(Source("Multipliers.cs"), "new\\(\"([^\"]+)\", \"").Select(m => m.Groups[1].Value.Replace(" ", ""))).ToHashSet();
+        Is(bound.Count > 50, $"settings found: {bound.Count}");
+        foreach (var key in bound) Is(RunRules.Gameplay.ContainsKey(key) != looks.Contains(key), key + " in one list");
+        foreach (var key in RunRules.Gameplay.Keys) Is(bound.Contains(key) || key == "RetryBattle", key + " is a setting");
     }
 
     static class TestTrack

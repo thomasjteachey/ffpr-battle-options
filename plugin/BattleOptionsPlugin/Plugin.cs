@@ -38,7 +38,7 @@ namespace BattleOptions
     public class Plugin : BasePlugin
     {
         public const string Guid = "prmod.battleoptions";
-        public const string Version = "0.5.124";
+        public const string Version = "0.5.125";
         internal static FeatureHost Features;
 
         public override void Load()
@@ -58,6 +58,7 @@ namespace BattleOptions
             if (TestRun.Headless) TestRun.Mute();
             if (!GameFeatures.Supported) return;
             AppDomain.CurrentDomain.SetData("pr.battleoptions.present", true);
+            OptionRules.Follow(RunRules.Gameplay);
             Settings.Bind(Config);
             InterfaceThemes.Load();
             var harmony = new Harmony(Guid);
@@ -173,6 +174,11 @@ namespace BattleOptions
         void Update()
         {
             if (TestRun.Headless) { TestRun.Mute(); TestCommands.KeepTestResolution(); }
+            if (OptionRules.Poll())   // before anything reads a setting
+            {
+                if (Settings.FreeRespec != null) Settings.PublishFreeRespec();
+                Kit.Info("[rules] " + OptionRules.Describe());
+            }
             BattleLifecycle.Update();
             Plugin.Features?.Update();
         }
