@@ -503,6 +503,8 @@ static class Program
             Is(Math.Abs(commands + time + counters + room + 3f * 8f - 790f) < .01f, "the windows and their gaps fill the column");
             Is(commands >= 9f * 38f, $"room for nine commands (steps {steps}, window {room})");
         }
+        Is(GuestRules.Suits(MoonOnDeck, 334f), "the moon's window goes in the column");
+        Is(!GuestRules.Suits(new Box(169.4f, 17.6f, 941.2f, 129.4f), 334f), "the DS thoughts, a message across the screen, don't");
         Is(GuestRules.RoomFor(MoonOnDeck, 460f, 237f) == 237f, "a tall window takes no more than its share");
         Is(GuestRules.RoomFor(default, 460f, 237f) == 0f, "none, no room");
     }

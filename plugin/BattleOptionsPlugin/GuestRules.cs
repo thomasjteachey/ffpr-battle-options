@@ -25,6 +25,9 @@ namespace BattleOptions
         // a scene, a film or a curtain rather than a window: it covers the screen and is left alone
         internal static bool FillsScreen(Box drawn, Box screen) => drawn.W >= .8f * screen.W && drawn.H >= .8f * screen.H;
 
+        // A window for the menu's column, not a message across the screen: the column would shrink that to an unreadable line.
+        internal static bool Suits(Box window, float columnWidth) => !window.Empty && window.W <= 2f * columnWidth;
+
         // how tall a window is when it is as wide as the menu's column, no taller than most
         internal static float RoomFor(Box window, float columnWidth, float most) =>
             window.Empty ? 0f : Math.Min(most, columnWidth * window.H / window.W);

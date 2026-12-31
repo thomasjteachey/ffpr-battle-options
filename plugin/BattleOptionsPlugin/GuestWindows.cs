@@ -14,7 +14,7 @@ namespace BattleOptions
     // menu. The SNES interface styles lay that menu out anew, and the window then covers it. Only under those styles (in the
     // remaster's own menu it is left as its mod draws it), such a window gets a place of its own:
     //   - the menu's right-hand column makes room under the gil;
-    //   - on the menu's other pages it is at least kept whole on the screen;
+    //   - a message across the screen, and any window on the menu's other pages, stays at its mod's place, whole on the screen;
     //   - it wears the menu's window, and a text too wide for its own box is brought down to it.
     // Nothing of the other mod is changed for good: it goes on placing its window and this puts the pictures where they belong
     // before each frame is drawn. What covers the whole screen (a scene, a film, a curtain) is left alone.
@@ -95,7 +95,9 @@ namespace BattleOptions
                 // a window that was there the last time: its room is kept while the menu opens
                 if (!Look(guest) && !(guest.Room > 0f && (openedAt < 0 || Time.frameCount - openedAt < 60))) { guest.Room = 0f; continue; }
                 if (guest.SeenAt == Time.frameCount)
-                    guest.Room = Plans && guest.Plan != null ? guest.Plan.Height : GuestRules.RoomFor(guest.Drawn, columnWidth, columnHeight * .3f);
+                    guest.Room = Plans && guest.Plan != null ? guest.Plan.Height
+                        : !GuestRules.Suits(guest.Drawn, columnWidth * Math.Min(Screen.width / 1920f, Screen.height / 1080f)) ? 0f
+                        : GuestRules.RoomFor(guest.Drawn, columnWidth, columnHeight * .3f);
                 room = Math.Max(room, guest.Room);
             }
             return room;
@@ -174,7 +176,7 @@ namespace BattleOptions
                     did = $"{guest.Canvas.name} by its plan in {slot}";
                     continue;
                 }
-                bool fits = !slot.Empty && slot.H >= 60f * unit;
+                bool fits = !slot.Empty && slot.H >= 60f * unit && GuestRules.Suits(guest.Drawn, slot.W);
                 Put(guest, fits ? GuestRules.Into(guest.Drawn, slot) : GuestRules.OnScreen(guest.Drawn, screen), fits ? "in its place" : "on the screen");
                 Dress(guest, unit);
             }
