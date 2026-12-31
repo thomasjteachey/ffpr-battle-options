@@ -16,6 +16,7 @@ namespace BattleOptions
     //   bo limits now HP MP             every member's current HP and MP
     //   bo limits stats N               the games' caps on attack and magic power go to N, and the party's attack and strength with them
     //   bo limits power ABILITY N       that ability's own strength is N, so that a calculator can pass its limit
+    //   bo limits fields [N]            every number of N (4) digits or more on the screen, and whether it fits its field
     //   bo limits foes [HP]             the enemies' HP, or every enemy has that much
     //   bo limits cast SLOT ABILITY T   in battle, a party member's act with that ability on T (e0.. p0.. alle allp), at once
     //   bo rewards EXP [POINTS]         a won battle's result for this party, through the game's own builder
@@ -56,6 +57,7 @@ namespace BattleOptions
             if (!TestRun.Running) return "error: test runs only";
             if (a[0] == "rewards") return Rewards(a);
             if (a.Length >= 5 && a[1] == "cast" && int.TryParse(a[2], out int caster) && int.TryParse(a[3], out int ability)) return Cast(caster, ability, a[4]);
+            if (a.Length >= 2 && a[1] == "fields") return "limits fields: " + NumberRoom.Fields(a.Length > 2 && int.TryParse(a[2], out int least) ? least : 4);
             if (a.Length == 2 && a[1] == "foes") return "limits foes: " + Foes();
             if (a.Length >= 4 && a[1] == "power" && int.TryParse(a[2], out int id) && int.TryParse(a[3], out int power))
             {
