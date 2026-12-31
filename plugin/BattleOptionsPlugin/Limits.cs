@@ -69,6 +69,8 @@ namespace BattleOptions
         // the most a scaled hit may do (Multipliers)
         internal static int MostDamage => DamageOff ? LimitRules.MostHit : LimitRules.GameHit;
 
+        static Harmony harmony;
+
         public override void Apply(Harmony h)
         {
             var results = new HookGroup(h, typeof(Limits), "damage and healing limits")
@@ -78,7 +80,8 @@ namespace BattleOptions
             string why = FindLiterals();
             literals = why == null;
             if (why != null) Kit.Warn($"[limits] damage and healing caps not offered: {why}");
-            NumberRoom.Apply(h);
+            harmony = h;
+            WideNumbers.Damage(h);   // the fifth and sixth digit (the kit's, one plugin per game)
 #if FF6_BUILD
             if (literals) PrKit.Ff6.BattleCalcs.RegisterClamp(h, "Extra Options limits", Policy, priority: 1000);
 #endif
@@ -106,7 +109,8 @@ namespace BattleOptions
                 bool cut = hp.Hold(HpOff) && !HpOff;
                 if (HasMp) cut |= mp.Hold(MpOff) && !MpOff;
                 if (cut) CutParty();
-                NumberRoom.Wanted = HpOff || MpOff || Multipliers.RaisesParty;   // (200% of 9999 HP has five digits too)
+                // an HP field holds four digits and an MP field three (200% of 9999 HP has five digits too)
+                WideNumbers.Fields(harmony, HpOff || MpOff || Multipliers.RaisesParty ? 4 : 0);
             }
             catch (Exception e) { Hooks.WarnOnce("limits.refresh", e); }
         }
@@ -218,7 +222,16 @@ namespace BattleOptions
 
         internal static string Describe() =>
             $"limits: hit {hit.Now}{Own(hit)}, HP {hp.Now}{Own(hp)}{(HasMp ? $", MP {mp.Now}{Own(mp)}" : "")}; damage {(DamageOff ? "off" : "on")}, " +
-            $"healing {(HealingOff ? "off" : "on")}, offered {HitsOffered}; {NumberRoom.Describe()}";
+            $"healing {(HealingOff ? "off" : "on")}, offered {HitsOffered}; {Numbers()}";
+
+        static int grownBefore;   // (tests: before the next number)
+        internal static void CountNumbersAgain() => grownBefore = WideNumbers.Done.Grown;
+
+        static string Numbers()
+        {
+            var (grown, _, shrunk, last) = WideNumbers.Done;
+            return $"numbers: {grown - grownBefore} grown, {shrunk} written smaller, last {last}";
+        }
 
         static string Own(Constant c) => c.Raised ? $" (own {c.Own})" : "";
     }

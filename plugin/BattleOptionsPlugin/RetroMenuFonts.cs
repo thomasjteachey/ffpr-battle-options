@@ -478,7 +478,7 @@ namespace BattleOptions
 
         static void SetOverride(Text text, Font native)
         {
-            if (text.font != face) NumberRoom.Release(text);
+            if (text.font != face) WideNumbers.Release(text);
             var fit = FitOf(text);
             // A native font write can leave our best-fit settings in place.
             bool had = originals.TryGetValue(text, out var previous);
@@ -697,7 +697,7 @@ namespace BattleOptions
 
         static void Restore(Text text, LabelStyle original)
         {
-            if (text.font == face) NumberRoom.Release(text);
+            if (text.font == face) WideNumbers.Release(text);
             if (text.font == face) SetFont(text, original.Font);
             if (original.AppliedSize != 0 && text.fontSize == original.AppliedSize) text.fontSize = original.OriginalSize;
             if (original.OriginalFit != original.AppliedFit && FitOf(text) == original.AppliedFit)

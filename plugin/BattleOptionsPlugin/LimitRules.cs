@@ -14,8 +14,6 @@ namespace BattleOptions
 
         internal static int Within(int value, int most) => value > most ? most : value < -most ? -most : value;
 
-        internal static int Digits(int value) => Math.Abs((long)value).ToString().Length;
-
         // Mods whose own battle rules work out the damage, by the tags their saves carry (limits/mods.json): they hold it to
         // a limit of their own.
         static HashSet<string> ownDamage;
