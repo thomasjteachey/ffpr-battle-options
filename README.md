@@ -414,9 +414,11 @@ the three switches is Off until you turn it on, and Off gives the Pixel Remaster
   it is the NES room cell for cell: the cells the party can stand on have to be the NES room's, and
   the tiles have to agree with them. A room the remaster laid out anew (most towns of FF II, all of
   FF I's towns and dungeons) keeps the Pixel Remaster's tiles whole: no room is a patchwork.
-- Doors, chests and other tiles an event changes keep the Pixel Remaster's tiles. The castles, towers
-  and towns the remaster stands on a world map as objects are hidden while the option is on: the NES
-  world's own tiles draw them. NES water is drawn still, and the party is drawn over every tile
+- Doors, chests and secret passages show the NES picture closed and open, and a hidden passage looks like the
+  wall the NES drew there. Where the remaster's event changes a tile the NES leaves alone, that cell keeps
+  its NES picture. The castles, towers and towns the remaster stands on a world map
+  as objects are hidden while the option is on: the NES world's own tiles draw them. So is the haze the
+  remaster slides over its caves. NES water is drawn still, and the party is drawn over every tile
   (the NES hid its legs in tall grass and forest).
 - The earlier converter for third-party packs (`tools/bo_import_nes.py`) is no longer shipped in the
   zips. A pack in the same folder still loads: its `art.json` names sprites by game asset address
