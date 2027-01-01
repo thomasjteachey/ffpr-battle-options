@@ -16,6 +16,8 @@
     <Compile Include="..\BattleOptionsPlugin\RunRules.cs" Link="RunRules.cs" />
     <EmbeddedResource Include="..\BattleOptionsPlugin\Settings.cs" LogicalName="Settings.cs" />
     <EmbeddedResource Include="..\BattleOptionsPlugin\Multipliers.cs" LogicalName="Multipliers.cs" />
+    <EmbeddedResource Include="..\BattleOptionsPlugin\ConfigMenu.cs" LogicalName="ConfigMenu.cs" />
+    <EmbeddedResource Include="..\BattleOptionsPlugin\SmartAutoMenu.cs" LogicalName="SmartAutoMenu.cs" />
     <Compile Include="..\BattleOptionsPlugin\SmartAutoRules.cs" Link="SmartAutoRules.cs" />
     <Compile Include="..\PrKit\OptionRules.cs" Link="OptionRules.cs" />
     <Compile Include="..\PrKit\ArtClaims.cs" Link="ArtClaims.cs" />

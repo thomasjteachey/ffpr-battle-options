@@ -29,6 +29,7 @@ namespace BattleOptions
     class ConfigMenu : Feature
     {
         internal const int BattleMode = 1, BattleMessage = 3;
+        const string RowName = "BattleOptions.";   // our rows' objects: this, then the row's key
         internal const int CastBarsType = 7101, EnemyAtbType = 7102;   // ours: not one of the game's
         internal const int EnemyHpType = 7103, EnemyElementsType = 7104, EnemyItemsType = 7105, EnemyStatusType = 7106;
         internal const int FreeRespecType = 7107;   // Brave New World's ELs only
@@ -287,7 +288,8 @@ namespace BattleOptions
             {
                 var r = list[i];
                 int t = TypeOf(r);
-                if (Ours(t) || Opens(t)) return;                // this menu has them already
+                // this menu has them already (by name: another mod's row can have a number of ours)
+                if (r != null && r.gameObject.name.StartsWith(RowName)) return;
                 if (t == BattleMessage || GameFeatures.HasAtb && t >= BattleMode && t < BattleMessage)
                 {
                     anchor = r;
@@ -333,7 +335,7 @@ namespace BattleOptions
             foreach (var (type, key, on, opens) in plan)
             {
                 var go = UnityEngine.Object.Instantiate(source.gameObject, parent);
-                go.name = "BattleOptions." + key;
+                go.name = RowName + key;
                 go.transform.SetSiblingIndex(++sibling);
                 var row = go.GetComponent<Row>();
                 var data = row == null ? null : row.commandsData;
