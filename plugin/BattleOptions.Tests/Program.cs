@@ -41,6 +41,7 @@ static class Program
         Check("Other mods' windows: a scene over the whole screen is no window", GuestScenes);
         Check("Other mods' windows: whole, in proportion, inside their place", GuestPlaces);
         Check("Other mods' windows: the menu's column still fits", GuestColumn);
+        Check("Config rows: each a number of its own, none of Brave New World's", RowNumbers);
         Console.WriteLine(failed == 0 ? "all passed" : $"{failed} failed");
         return failed;
     }
@@ -524,6 +525,22 @@ static class Program
         Is(Deck.Holds(back, .01f) && back.W == MoonOnDeck.W && back.Y == 0f, "one that ran off the side comes back in, as large as it was");
         Is(GuestRules.OnScreen(small, Deck) == small, "one that is whole stays put");
         Is(Deck.Holds(GuestRules.OnScreen(new Box(-50f, -50f, 1600f, 400f), Deck), .01f), "one too large for the screen");
+    }
+
+    // Brave New World's Config rows are 7201, 7202 and 7301 (ff6pr-bnw-rules); a clash hid every row of ours (0.5.113-0.5.131)
+    static void RowNumbers()
+    {
+        var ours = new List<int>();
+        foreach (string file in new[] { "ConfigMenu.cs", "Multipliers.cs", "SmartAutoMenu.cs" })
+        {
+            using var reader = new StreamReader(typeof(Program).Assembly.GetManifestResourceStream(file));
+            string text = reader.ReadToEnd();
+            foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(text, "\\b\\w+Type = (7\\d{3})\\b"))
+                ours.Add(int.Parse(m.Groups[1].Value));
+        }
+        Is(ours.Count > 40, $"only {ours.Count} row numbers found");
+        Is(ours.Distinct().Count() == ours.Count, "two rows with one number");
+        Is(!ours.Any(n => n >= 7200 && n < 7400), "a number of Brave New World's");
     }
 
     static void GuestColumn()

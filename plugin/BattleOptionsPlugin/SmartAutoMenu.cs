@@ -12,9 +12,10 @@ namespace BattleOptions
     // stands for the member whose row opened it (ConfigMenu.cs draws them like its own).
     sealed partial class SmartAuto
     {
-        internal const int WhoType = 7200, Members = 5;   // the member rows: WhoType + place in the party (FF IV has five)
-        internal const int SwitchType = 7209;             // above them: Smart Auto-Battle itself, On or Off
-        internal const int RuleType = 7210;               // the rules: RuleType + place in RuleRows
+        // 7200-7399 are Brave New World's own rows (Encounters 7201, XP Gain 7202, its dialogue 7301): never ours
+        internal const int WhoType = 7400, Members = 5;   // the member rows: WhoType + place in the party (FF IV has five)
+        internal const int SwitchType = 7409;             // above them: Smart Auto-Battle itself, On or Off
+        internal const int RuleType = 7410;               // the rules: RuleType + place in RuleRows
 
         internal sealed class RuleRow
         {
