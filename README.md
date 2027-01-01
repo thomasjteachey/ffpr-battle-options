@@ -495,7 +495,7 @@ does `python <ffpr-kit>/pr/tools/layer_check.py --repo . --base origin/main`.
   and help-line methods. They sit under one Extra Options row at the top of the list, in submenus
   (`Group` in the row table says which): Confirm swaps `commandList` for the submenu rows and again for a
   submenu's own, and Cancel swaps back a level. Setting types 7200-7399 are left to other mods' rows: until 0.5.132,
-  Smart Auto-Battle's numbers were also Brave New World's, and the Extra Options row was missing there.
+  Smart Auto-Battle's numbers were also another mod's, and the Extra Options row was missing beside it.
 - `Limits.cs`: the limits are rows of the games' master table `game_constant_int` (`MAX_HIT_VALUE`, `MAX_HP`, `MAX_MP`), and
   9999 is also written into some damage calculators (`PrKit.NativeLiterals`). The kit's `WideNumbers` gives a damage number its
   fifth and sixth digit and writes HP and MP that don't fit their field smaller. With every cap on, nothing is changed.
