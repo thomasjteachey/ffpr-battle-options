@@ -104,6 +104,7 @@ namespace BattleOptions
                     var mapAtlasPrefix = $"MO_FF{(int)Game.Current}_";
                     ArtSwap.Install(h, name => name.StartsWith(mapAtlasPrefix, StringComparison.OrdinalIgnoreCase));
                 }
+                if (EnemiesOffered) EnemyArtKeep.Install(h);
                 if (TilesOffered) InstallTiles(h);
                 if (BackgroundsOffered) SnesBattleBg.Install(h);
                 Kit.Info($"[nes art] {Status}; tiles {(TilesOffered ? "offered" : "none")}");
@@ -129,6 +130,7 @@ namespace BattleOptions
             TilesOffered = OfferTiles(folder);
             var fieldAtlasPrefix = $"MO_FF{(int)Game.Current}_";
             ArtSwap.Install(h, name => name.StartsWith(fieldAtlasPrefix, StringComparison.OrdinalIgnoreCase));
+            EnemyArtKeep.Install(h);
 #if FF4_BUILD || FF5_BUILD || FF6_BUILD
             SnesSkin.Install(h);
 #endif
@@ -194,11 +196,13 @@ namespace BattleOptions
             string skinFolder = party ? folder : null;
             if (skinFolder != skinApplied) { SnesSkin.Use(skinFolder); skinApplied = skinFolder; }
 #endif
+            bool monsters = false;
             if (enemies != enemyApplied)
             {
                 Kit.Info($"[snes art] enemies: {ArtSwap.SetLayer(EnemyLayer, enemies ? folder : null, IncludeEnemy,
                     _ => false)}");
                 enemyApplied = enemies;
+                monsters = true;
             }
             string enemyRoot = PackRoot("enemies");
             bool externalEnemy = enemies && File.Exists(Path.Combine(ExternalSnesArt.Folder(enemyRoot, "enemies"), "art.json"));
@@ -207,7 +211,10 @@ namespace BattleOptions
                 Kit.Info($"[snes art] imported enemies: {ArtSwap.SetLayer(ExternalEnemyLayer,
                     externalEnemy ? ExternalSnesArt.Folder(enemyRoot, "enemies") : null)}");
                 externalEnemyApplied = externalEnemy;
+                monsters = true;
             }
+            if (monsters) EnemyArtKeep.Changed(enemies);
+            EnemyArtKeep.Tick();
             if (TilesOffered)
                 UpdateTiles(tiles, folder);
             // a background pack draws on the remaster's own layout: the SNES picture (and its framing) stays off
@@ -231,7 +238,9 @@ namespace BattleOptions
                 Kit.Info($"{tag} enemies: {ArtSwap.SetLayer(EnemyLayer, enemies ? folder : null, IncludeEnemy,
                     _ => false)}");
                 enemyApplied = enemies;
+                EnemyArtKeep.Changed(enemies);
             }
+            EnemyArtKeep.Tick();
         }
 
         internal static bool PartyAddress(string address) => address.Contains("/Chara/", StringComparison.OrdinalIgnoreCase);
@@ -359,7 +368,7 @@ namespace BattleOptions
 
         internal static string Describe() =>
             $"{GameFeatures.ArtSystem} Graphics: party {Settings.SnesParty?.Value}, enemies {Settings.SnesEnemies?.Value}, tiles {Settings.SnesTiles?.Value}, backgrounds {Settings.BackgroundMode}, offered {Offered}, layer {(partyApplied || enemyApplied ? "applied" : "off")}, {Status}; " +
-            $"ArtSwap {ArtSwap.Count} entries, served {ArtSwap.Served} sprites / {ArtSwap.AtlasServed} atlas frames, field rows set {ArtSwap.RowsSet}; " +
+            $"ArtSwap {ArtSwap.Count} entries, served {ArtSwap.Served} sprites / {ArtSwap.AtlasServed} atlas frames, field rows set {ArtSwap.RowsSet}; {EnemyArtKeep.Describe()}; " +
             $"additional packs {AdditionalArtOffered}, imported party {externalPartyApplied}, enemies {externalEnemyApplied}; " +
             (PackOffered ? BattleBackdropTextures.Describe() : "no background pack");
     }

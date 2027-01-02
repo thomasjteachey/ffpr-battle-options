@@ -389,7 +389,7 @@ namespace BattleOptions
                         (SnesArt.PackOffered ? $"pack '{SnesArt.PackName}' {BattleBackdropTextures.Describe()}" : "no background pack");
                 }
                 if (args.Length >= 1 && (args[0] == "snes" || args[0] == "nes" || args[0] == "art"))
-                    return args.Length > 1 && args[1] == "bodies" ? SnesArt.DescribeBodies() : args.Length > 1 && args[1] == "cover" ? SnesArt.DescribeCover() : args.Length > 1 && args[1] == "screen" ? ArtSwap.DescribeScreen() : SnesArt.Describe();
+                    return args.Length > 1 && args[1] == "bodies" ? SnesArt.DescribeBodies() : args.Length > 1 && args[1] == "cover" ? SnesArt.DescribeCover() : args.Length > 1 && args[1] == "screen" ? ArtSwap.DescribeScreen() : args.Length > 1 && args[1] == "monsters" ? EnemyArtKeep.DescribeBattle() : args.Length > 2 && args[1] == "keep" ? $"monster art kept: {!(EnemyArtKeep.Off = args[2] == "off")}" : SnesArt.Describe();
                 if (args.Length >= 1 && args[0] == "enemies") return EnemyAtb.Describe();
                 if (args.Length >= 1 && args[0] == "bodies") return EnemyAtb.DescribeBodies();
                 if (args.Length >= 1 && args[0] == "phase")
