@@ -15,7 +15,7 @@ on:
         default: false
         type: boolean
       only:
-        description: Only this game's page (VI, IV or V); empty for all three
+        description: Only this game's page (I to VI); empty for all six
         required: false
         default: ''
         type: string
@@ -38,15 +38,21 @@ jobs:
         ${{ github.event_name == 'release' &&
             (contains(github.event.release.body, '<!-- nexus:VI -->') && 'VI' ||
              contains(github.event.release.body, '<!-- nexus:IV -->') && 'IV' ||
-             contains(github.event.release.body, '<!-- nexus:V -->') && 'V') || '' }}
+             contains(github.event.release.body, '<!-- nexus:V -->') && 'V' ||
+             contains(github.event.release.body, '<!-- nexus:I -->') && 'I' ||
+             contains(github.event.release.body, '<!-- nexus:II -->') && 'II' ||
+             contains(github.event.release.body, '<!-- nexus:III -->') && 'III') || '' }}
     strategy:
       fail-fast: false
       max-parallel: 1
       matrix:
         include:
-          - { game: VI, game_id: 4335, mod_id: 166, zip: ExtraOptions-PR }
-          - { game: IV, game_id: 4022, mod_id: 115, zip: ExtraOptions-FF4-PR }
-          - { game: V, game_id: 4137, mod_id: 100, zip: ExtraOptions-FF5-PR }
+          - { game: VI, game_id: 4335, mod_id: 166, zip: ExtraOptions-PR, about: 'Pause battle mode, Enemy ATB' }
+          - { game: IV, game_id: 4022, mod_id: 115, zip: ExtraOptions-FF4-PR, about: 'Pause battle mode, Enemy ATB' }
+          - { game: V, game_id: 4137, mod_id: 100, zip: ExtraOptions-FF5-PR, about: 'Pause battle mode, Enemy ATB' }
+          - { game: I, game_id: 3934, mod_id: 170, zip: ExtraOptions-FF1-PR, about: 'NES tiles and sprites, auto-battle' }
+          - { game: II, game_id: 3958, mod_id: 89, zip: ExtraOptions-FF2-PR, about: 'NES tiles and sprites, auto-battle' }
+          - { game: III, game_id: 3942, mod_id: 105, zip: ExtraOptions-FF3-PR, about: 'NES tiles and sprites, auto-battle' }
 
     steps:
       - name: Resolve release version
@@ -100,7 +106,8 @@ jobs:
               path = pathlib.PurePosixPath(name)
               if path.is_absolute() or ".." in path.parts:
                   raise SystemExit(f"Unsafe archive path: {name}")
-              art_folder = {"IV": "snes_art_ff4", "V": "snes_art_ff5", "VI": "snes_art"}["${{ matrix.game }}"]
+              art_folder = {"I": "nes_art_ff1", "II": "nes_art_ff2", "III": "nes_art_ff3",
+                            "IV": "snes_art_ff4", "V": "snes_art_ff5", "VI": "snes_art"}["${{ matrix.game }}"]
               art = name.startswith(f"BepInEx/BattleOptions/{art_folder}/") and len(path.parts) == 4
               # a background pack drawn for the remaster's layout (snes_art_ff5/bg_pack: PNGs, pack.json, CREDITS.txt)
               if name.startswith(f"BepInEx/BattleOptions/{art_folder}/bg_pack/") and len(path.parts) == 5:
@@ -185,7 +192,7 @@ jobs:
           filename: release/${{ steps.version.outputs.zip }}
           version: ${{ steps.version.outputs.version }}
           display_name: Extra Options ${{ steps.version.outputs.version }}
-          description: Extra Options (formerly Battle Options) for FINAL FANTASY ${{ matrix.game }} Pixel Remaster (Pause battle mode, Enemy ATB and more in the Config menu). The install steps are on the mod page.
+          description: Extra Options (formerly Battle Options) for FINAL FANTASY ${{ matrix.game }} Pixel Remaster (${{ matrix.about }} and more in the Config menu). The install steps are on the mod page.
           category: main
           archive_existing_version: "true"
           primary_mod_manager_download: "true"
